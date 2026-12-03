@@ -1,45 +1,53 @@
 /**
- * MARSAD backend — Google Apps Script web app, running as Ahmed (View access on the sheets).
- * Every request must carry a Google ID token from a company account (gie.xyz / gie.ae).
- * Personal data (ID numbers / photos, IP, emails) never leaves this script. Counts and groupings go to the app;
- * the only names and phones sent are the supervisor follow-up lists shown to the team in More details.
+ * MARSAD backend — Google Apps Script web app, running as Ahmed (View access on the project sheets).
+ * Every request carries a Google ID token from a company account (gie.xyz / gie.ae).
  *
- * Script properties (Project settings → Script properties):
- *   CLIENT_ID   = the OAuth web client id used by the app
- *   ADMINS      = comma-separated emails allowed to change Settings (e.g. ahmed.emad@gie.xyz)
+ * Who sees what
+ *   - Overview-only people (Settings → "Overview only", e.g. senior management): numbers and charts only.
+ *     No More details, no names, phones or emails, no money. Enforced HERE, not only in the app.
+ *   - Everyone else with a company account: everything, including the follow-up lists with contacts.
+ *   - Admins (script property ADMINS): can also change Settings.
+ * Never sent to anyone: ID numbers / ID pictures, IP addresses.
+ *
+ * Script properties: CLIENT_ID (OAuth web client id) · ADMINS (comma-separated emails) · DATA_SHEET (set by setup()).
+ * Run setup() once: it creates the "MARSAD — Data" sheet (kit shipping log) in Ahmed's Drive.
  */
 
 var DOMAINS = ['gie.xyz', 'gie.ae'];
 
 // ---------- per-project reading rules (Settings can override any of these) ----------
-// teamsTab: one row = one team · status/paid: only paid rows count (paid projects) ·
-// membersTab: one row = one team with Member 1…N columns, joined by team name.
 var PRESETS = {
   'seaperch-na': {
     sheet: 'https://docs.google.com/spreadsheets/d/1MGiLkhQWDOL8SWrRkbGw6nowfLjL86yJukVXTLyA7xw',
     teamsTab: 'Supervisor Registration', team: 'Team Name', track: 'Competition class',
-    paidId: 'Order ID',            // robotics: a team has paid when it has an order ID (even 0 with a voucher)
-    status: 'Status', amount: 'Amount', currency: 'EGP',
-    supervisor: 'Full name', phone: 'Phone', org: 'School or organisation', kitType: 'Which kit?',
+    paidId: 'Order ID',            // robotics: paid = has an order ID (even 0 with a voucher)
+    status: 'Status', amount: 'Amount', currency: 'EGP', usdRate: 54,
+    country: 'Country', place: 'State/Province', city: 'City', kit: 'Do you need a SeaPerch kit?', kitType: 'Which kit?',
+    date: 'Date', email: ['Email'], supervisor: 'Full name', phone: 'Phone', org: 'School or organisation',
+    testFields: ['Team Name', 'School or organisation', 'Organisation'],
     fee: { registration: 250, kits: { 'Drive pack': 140, 'Kit without battery': 170, 'Full kit': 200 }, currency: 'USD' },
-    contactTab: 'Contact Us Responses', contactDate: 'Date',
-    country: 'Country', place: 'State/Province', city: 'City', kit: 'Do you need a SeaPerch kit?',
-    date: 'Date', email: ['Email'], testFields: ['Team Name', 'School or organisation', 'Organisation'],
     membersTab: 'Members Data Information', membersTeam: 'Team Name', membersCount: 'How many team members? (1–4)',
-    memberGender: /^Member \d+ Gender$/, memberEmail: /^Member \d+ Email Address$/
+    memberGender: /^Member \d+ Gender$/,
+    contactTab: 'Contact Us Responses', contactDate: 'Date',
+    target: 45, lastYear: 35
   }
 };
+var NAMES = { 'seaperch-na': 'SeaPerch North Africa' };
 
 function doPost(e) {
   var out;
   try {
     var req = JSON.parse(e.postData.contents || '{}');
     var user = verify_(req.idToken);
+    user.viewer = isViewer_(user.email);
+    user.admin = isAdmin_(user.email);
     switch (req.action) {
+      case 'me': out = { ok: true, email: user.email, admin: user.admin, viewer: user.viewer }; break;
       case 'summary': out = { ok: true, projects: summary_() }; break;
-      case 'project': out = { ok: true, project: project_(req.id) }; break;
+      case 'project': out = { ok: true, project: forUser_(project_(req.id), user) }; break;
+      case 'markKit': out = markKit_(user, req.id, req.key, req.shipped, req.note); break;
+      case 'report': out = report_(user, req.ids || [], req.part || 'overview'); break;
       case 'saveSettings': out = saveSettings_(user, req.id, req.settings); break;
-      case 'me': out = { ok: true, email: user.email, admin: isAdmin_(user.email) }; break;
       default: out = { ok: false, error: 'Unknown action' };
     }
   } catch (err) {
@@ -48,7 +56,7 @@ function doPost(e) {
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
-// ---------- auth ----------
+// ---------- auth & roles ----------
 function verify_(idToken) {
   if (!idToken) throw new Error('Sign in with your GIE account.');
   var cache = CacheService.getScriptCache();
@@ -72,55 +80,58 @@ function isAdmin_(email) {
   var list = (PropertiesService.getScriptProperties().getProperty('ADMINS') || '').toLowerCase().split(',');
   return list.map(function (s) { return s.trim(); }).indexOf(String(email).toLowerCase()) >= 0;
 }
+function isViewer_(email) {
+  return (getSettings_('_app').viewers || []).map(function (s) { return String(s).trim().toLowerCase(); }).indexOf(String(email).toLowerCase()) >= 0;
+}
 
 // ---------- settings ----------
 function getSettings_(id) {
   var raw = PropertiesService.getScriptProperties().getProperty('settings:' + id);
   return raw ? JSON.parse(raw) : {};
 }
-
 function saveSettings_(user, id, settings) {
-  if (!isAdmin_(user.email)) throw new Error('Only admins can change Settings.');
+  if (!user.admin) throw new Error('Only admins can change Settings.');
   if (!/^[a-z0-9_-]+$/.test(id || '')) throw new Error('Bad project id.');
   var merged = Object.assign(getSettings_(id), settings || {});
   PropertiesService.getScriptProperties().setProperty('settings:' + id, JSON.stringify(merged));
   CacheService.getScriptCache().removeAll(['proj:' + id, 'summary']);
   return { ok: true };
 }
-
 function config_(id) {
   var s = getSettings_(id), app = getSettings_('_app');
   var c = Object.assign({}, PRESETS[id] || {}, s);
   if (s.regSheet) c.sheet = s.regSheet;
+  if (s.usdRate) c.usdRate = +s.usdRate;
   c.hideTests = !!app.hideTests;
   return c;
 }
 
 // ---------- reading sheets ----------
-// Forminator headers look like "Label|type-n" → keep the label.
 function readTab_(url, tab) {
   var ss = SpreadsheetApp.openByUrl(url);
   var sh = tab ? ss.getSheetByName(tab) : ss.getSheets()[0];
   if (!sh) throw new Error('Tab not found: ' + tab);
   var values = sh.getDataRange().getDisplayValues();
-  var heads = values.shift().map(function (h) { return String(h).split('|')[0].trim(); });
+  var heads = values.shift().map(function (h) { return String(h).split('|')[0].trim(); }); // Forminator "Label|type-n"
   return values.filter(function (r) { return r.join('').trim() !== ''; }).map(function (r) {
     var o = {}; heads.forEach(function (h, i) { o[h] = r[i]; }); return o;
   });
 }
 
 function project_(id) {
-  var cache = CacheService.getScriptCache(), hit = cache.get('proj:' + id);
-  if (hit) return JSON.parse(hit);
-  var c = config_(id);
-  if (!c.sheet) return null;
-  var teams = readTab_(c.sheet, c.teamsTab);
-  var members = c.membersTab ? readTab_(c.sheet, c.membersTab) : [];
-  var contacts = [];
-  if (c.contactTab) { try { contacts = readTab_(c.sheet, c.contactTab); } catch (e) { contacts = null; } } // tab may not exist
-  c.usdRate = c.usdRate || usdRate_();
-  var out = summarize_(teams, members, c, new Date(), contacts);
-  cache.put('proj:' + id, JSON.stringify(out), 120);
+  var cache = CacheService.getScriptCache(), hit = cache.get('proj:' + id), out;
+  if (hit) out = JSON.parse(hit);
+  else {
+    var c = config_(id);
+    if (!c.sheet) return null;
+    var teams = readTab_(c.sheet, c.teamsTab);
+    var members = c.membersTab ? readTab_(c.sheet, c.membersTab) : [];
+    var contacts = null;
+    if (c.contactTab) { try { contacts = readTab_(c.sheet, c.contactTab); } catch (e) { contacts = null; } } // tab may not exist
+    out = summarize_(teams, members, c, new Date(), contacts);
+    try { cache.put('proj:' + id, JSON.stringify(out), 120); } catch (e) { /* too large for cache: fine */ }
+  }
+  applyShipping_(out, shipping_(id)); // always fresh
   return out;
 }
 
@@ -132,22 +143,59 @@ function summary_() {
     .map(function (k) { return k.slice(9); }));
   var out = {};
   ids.filter(function (v, i) { return ids.indexOf(v) === i; }).forEach(function (id) {
-    try { var p = project_(id); if (p) out[id] = { teams: p.teams, people: p.people, girlsPct: p.girlsPct, byTrack: p.byTrack, weekNew: p.weekNew, pending: p.pending, questionsToday: p.questions ? p.questions.today : null }; }
+    try { var p = project_(id); if (p) out[id] = { teams: p.teams, people: p.people, girlsPct: p.girlsPct, byTrack: p.byTrack, weekNew: p.weekNew, pending: p.pending }; }
     catch (e) { out[id] = { error: 'Could not read the sheet.' }; }
   });
   cache.put('summary', JSON.stringify(out), 120);
   return out;
 }
 
-// USD → EGP, refreshed twice a day (Settings can fix a rate instead).
-function usdRate_() {
-  var cache = CacheService.getScriptCache(), hit = cache.get('usd');
-  if (hit) return +hit;
+// ---------- kit shipping log (MARSAD — Data → tab "Kits") ----------
+function setup() {
+  var p = PropertiesService.getScriptProperties();
+  if (p.getProperty('DATA_SHEET')) return p.getProperty('DATA_SHEET');
+  var ss = SpreadsheetApp.create('MARSAD — Data');
+  var sh = ss.getSheets()[0]; sh.setName('Kits');
+  sh.appendRow(['Project', 'Team key', 'Team', 'Shipped', 'Shipped on', 'By', 'Note']);
+  sh.setFrozenRows(1);
+  p.setProperty('DATA_SHEET', ss.getId());
+  return ss.getId();
+}
+function kitsSheet_() {
+  var id = PropertiesService.getScriptProperties().getProperty('DATA_SHEET') || setup();
+  return SpreadsheetApp.openById(id).getSheetByName('Kits');
+}
+function shipping_(projectId) {
+  var rows = kitsSheet_().getDataRange().getValues().slice(1), m = {};
+  rows.forEach(function (r) { if (r[0] === projectId) m[String(r[1])] = { shipped: r[3] === true || r[3] === 'TRUE', on: r[4] ? Utilities.formatDate(new Date(r[4]), 'Africa/Cairo', 'yyyy-MM-dd') : '', by: r[5], note: r[6] }; });
+  return m;
+}
+function markKit_(user, projectId, key, shipped, note) {
+  if (user.viewer) throw new Error('Not allowed.');
+  if (!key) throw new Error('Missing team.');
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
-    var r = JSON.parse(UrlFetchApp.fetch('https://open.er-api.com/v6/latest/USD', { muteHttpExceptions: true }).getContentText()).rates.EGP;
-    if (r) { cache.put('usd', String(r), 43200); return r; }
-  } catch (e) { /* no rate */ }
-  return null;
+    var sh = kitsSheet_(), rows = sh.getDataRange().getValues();
+    var team = ((project_(projectId).lists || {}).teams || []).filter(function (t) { return t.key === String(key); })[0];
+    var row = [projectId, String(key), team ? team.team : '', !!shipped, shipped ? new Date() : '', user.email, note || ''];
+    for (var i = 1; i < rows.length; i++) if (rows[i][0] === projectId && String(rows[i][1]) === String(key)) { sh.getRange(i + 1, 1, 1, row.length).setValues([row]); return { ok: true }; }
+    sh.appendRow(row);
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+// ---------- one-page PDF report ----------
+function report_(user, ids, part) {
+  if (part === 'details' && user.viewer) throw new Error('Not allowed.');
+  var blocks = ids.map(function (id) { var p = forUser_(project_(id), user); return p ? reportHtml_(id, p, part) : ''; }).join('');
+  var date = Utilities.formatDate(new Date(), 'Africa/Cairo', 'd MMM yyyy, HH:mm');
+  var html = '<html><head><style>body{font-family:Arial,sans-serif;color:#14161a;margin:28px}h1{font-size:22px;margin:0}h2{font-size:17px;margin:22px 0 6px;border-bottom:2px solid #14161a;padding-bottom:4px}'
+    + '.sub{color:#555;font-size:11px;margin:4px 0 14px}table{border-collapse:collapse;width:100%;font-size:11px;margin:6px 0 10px}td,th{border-bottom:1px solid #ddd;padding:5px 4px;text-align:left}th{color:#555}'
+    + '.k{display:inline-block;width:23%;margin:0 1% 8px 0;vertical-align:top}.k b{display:block;font-size:22px}.k span{font-size:10px;color:#555}.bar{background:#eee;height:8px}.bar i{display:block;height:8px;background:#5B3FD9}.t{font-size:11px;margin:4px 0}</style></head><body>'
+    + '<h1>MARSAD — ' + (part === 'details' ? 'Project details' : 'Management overview') + '</h1><p class="sub">' + date + ' · Prepared by ' + esc_(user.email) + '</p>' + blocks + '</body></html>';
+  var name = 'MARSAD ' + (part === 'details' ? 'details' : 'overview') + ' ' + Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd') + '.pdf';
+  var pdf = Utilities.newBlob(html, 'text/html', 'r.html').getAs('application/pdf').setName(name);
+  return { ok: true, name: name, base64: Utilities.base64Encode(pdf.getBytes()) };
 }
 
 // =====================================================================
@@ -164,10 +212,13 @@ function isTest_(row, c) {
   return (c.testFields || [c.team]).some(function (k) { return TEST_WORD.test(String(row[k] || '').trim()); });
 }
 
+function esc_(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]; }); }
+
 function parseDate_(s) {
   var m = String(s || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); // dd/mm/yyyy (Forminator)
   return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null;
 }
+function iso_(d) { return d ? d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) : ''; }
 
 function count_(rows, fn) {
   var m = {};
@@ -194,62 +245,8 @@ function governorate_(state, city) {
   return 'Needs review';
 }
 
-function summarize_(teamRows, memberRows, c, now, contactRows) {
-  var hidden = 0;
-  var rows = teamRows.filter(function (r) { if (c.hideTests && isTest_(r, c)) { hidden++; return false; } return true; });
-  var isPaid = c.paidId ? function (r) { return String(r[c.paidId] || '').trim() !== ''; }
-    : function (r) { return !c.status || String(r[c.status] || '').trim().toLowerCase() === String(c.paidValue || '').toLowerCase(); };
-  var paid = rows.filter(isPaid), pending = rows.filter(function (r) { return !isPaid(r); });
-
-  // members joined by team name (paid teams only)
-  var paidNames = {}; paid.forEach(function (r) { paidNames[String(r[c.team] || '').trim().toLowerCase()] = true; });
-  var people = 0, girls = 0, boys = 0, gendered = 0, withMembers = {};
-  memberRows.forEach(function (m) {
-    var nm = String(m[c.membersTeam] || '').trim().toLowerCase();
-    if (!paidNames[nm]) return;
-    withMembers[nm] = true;
-    var keys = Object.keys(m).filter(function (k) { return c.memberGender && c.memberGender.test(k); });
-    var n = parseInt(m[c.membersCount], 10) || keys.filter(function (k) { return m[k]; }).length;
-    people += n;
-    keys.forEach(function (k) { var g = String(m[k] || '').toLowerCase(); if (!g) return; gendered++; if (/female|girl|أنثى|انثى/.test(g)) girls++; else if (/male|boy|ذكر/.test(g)) boys++; });
-  });
-
-  var weekAgo = now.getTime() - 7 * 864e5, twoWeeks = now.getTime() - 14 * 864e5;
-  var day = function (r) { var d = parseDate_(r[c.date]); return d ? d.getTime() : 0; };
-  var byDay = count_(paid, function (r) { var d = parseDate_(r[c.date]); return d ? d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) : null; });
-  var income = c.amount ? paid.reduce(function (s, r) { return s + (parseFloat(String(r[c.amount]).replace(/[^\d.]/g, '')) || 0); }, 0) : null;
-
-  return {
-    teams: paid.length,
-    pending: pending.length,                       // started registration, did not pay
-    hiddenTests: hidden,
-    people: people || null,
-    girls: gendered ? girls : null,
-    girlsPct: gendered ? Math.round(girls / gendered * 100) : null,
-    byTrack: count_(paid, function (r) { return cleanTrack_(r[c.track]); }),
-    byCountry: c.country ? count_(paid, function (r) { return String(r[c.country] || 'Not set').trim(); }) : {},
-    byGovernorate: c.place ? count_(paid.filter(function (r) { return /egypt|مصر/i.test(String(r[c.country] || 'Egypt')); }), function (r) { return governorate_(r[c.place], r[c.city]); }) : {},
-    kits: c.kit ? count_(paid, function (r) { return kitOf_(r, c); }) : {},
-    byDay: byDay,
-    weekNew: paid.filter(function (r) { return day(r) >= weekAgo; }).length,
-    prevWeekNew: paid.filter(function (r) { return day(r) >= twoWeeks && day(r) < weekAgo; }).length,
-    income: income, currency: c.currency || null,
-    questions: contactRows ? questions_(contactRows, c, now) : null,
-    // follow-up lists for the team (More details only) — the only place names and phones appear
-    followUp: c.supervisor ? {
-      noMembers: paid.filter(function (r) { return !withMembers[String(r[c.team] || '').trim().toLowerCase()]; }).map(function (r) { return contact_(r, c); }),
-      notPaid: pending.map(function (r) { return contact_(r, c); })
-    } : null,
-    updated: now.toISOString()
-  };
-}
-
-function contact_(r, c) {
-  return { team: r[c.team] || '', supervisor: r[c.supervisor] || '', phone: r[c.phone] || '', org: r[c.org] || '', track: cleanTrack_(r[c.track]), date: r[c.date] || '' };
-}
-
-// Kit: "Do you need a kit?" = No → Has a kit. Yes → the type from "Which kit?" text, Settings kitMap
-// (form option value → name), or worked out from the amount paid: amount ≈ (registration + kit) × USD rate.
+// Kit: "Do you need a kit?" = No → Has a kit. Yes → type from the "Which kit?" text, Settings kitMap
+// (form option value → name), or worked out from the amount: amount (EGP) = (registration + kit) × dollar rate.
 function kitOf_(r, c) {
   if (!/^y|نعم/i.test(String(r[c.kit] || ''))) return 'Has a kit';
   var t = String(r[c.kitType] || '').trim();
@@ -260,22 +257,133 @@ function kitOf_(r, c) {
   var amt = parseFloat(String(r[c.amount] || '').replace(/[^\d.]/g, '')) || 0, f = c.fee;
   if (amt > 0 && f && c.usdRate) {
     var usd = amt / c.usdRate, best = null;
-    Object.keys(f.kits).forEach(function (k) { var d = Math.abs(usd - (f.registration + f.kits[k])) / (f.registration + f.kits[k]); if (d < .04 && (!best || d < best.d)) best = { k: k, d: d }; });
+    Object.keys(f.kits).forEach(function (k) { var d = Math.abs(usd - (f.registration + f.kits[k])) / (f.registration + f.kits[k]); if (d < .03 && (!best || d < best.d)) best = { k: k, d: d }; });
     if (best) return best.k;
   }
   return 'Kit type unknown';
 }
 
-// Questions from the Contact Us tab: today, yesterday, last 7 days, total.
-function questions_(rows, c, now) {
+function s_target_(c) { return c.target ? +c.target : (c.lastYear ? Math.round(c.lastYear * 1.1) : null); }
+
+// Pick a column by name pattern (Contact Us forms differ per project).
+function pick_(row, re) { for (var k in row) if (re.test(k)) return row[k]; return ''; }
+
+function summarize_(teamRows, memberRows, c, now, contactRows) {
+  var hidden = 0;
+  var rows = teamRows.filter(function (r) { if (c.hideTests && isTest_(r, c)) { hidden++; return false; } return true; });
+  var isPaid = c.paidId ? function (r) { return String(r[c.paidId] || '').trim() !== ''; }
+    : function (r) { return !c.status || String(r[c.status] || '').trim().toLowerCase() === String(c.paidValue || '').toLowerCase(); };
+  var paid = rows.filter(isPaid), pending = rows.filter(function (r) { return !isPaid(r); });
+
+  // members joined by team name (paid teams only)
+  var paidNames = {}; paid.forEach(function (r) { paidNames[String(r[c.team] || '').trim().toLowerCase()] = true; });
+  var people = 0, girls = 0, gendered = 0, withMembers = {};
+  (memberRows || []).forEach(function (m) {
+    var nm = String(m[c.membersTeam] || '').trim().toLowerCase();
+    if (!paidNames[nm]) return;
+    withMembers[nm] = true;
+    var keys = Object.keys(m).filter(function (k) { return c.memberGender && c.memberGender.test(k); });
+    people += parseInt(m[c.membersCount], 10) || keys.filter(function (k) { return m[k]; }).length;
+    keys.forEach(function (k) { var g = String(m[k] || '').toLowerCase(); if (!g) return; gendered++; if (/female|girl|أنثى|انثى/.test(g)) girls++; });
+  });
+
+  var weekAgo = now.getTime() - 7 * 864e5, twoWeeks = now.getTime() - 14 * 864e5;
+  var day = function (r) { var d = parseDate_(r[c.date]); return d ? d.getTime() : 0; };
+  var egypt = function (r) { return /egypt|مصر/i.test(String(r[c.country] || 'Egypt')); };
+  var income = c.amount ? paid.reduce(function (s, r) { return s + (parseFloat(String(r[c.amount]).replace(/[^\d.]/g, '')) || 0); }, 0) : null;
+
+  // one record per team — the app filters these for every drill-down
+  var record = function (r, isP) {
+    return {
+      key: String(r[c.paidId] || r['Submission ID'] || r[c.team] || ''), paid: isP,
+      team: r[c.team] || '', track: cleanTrack_(r[c.track]), date: iso_(parseDate_(r[c.date])),
+      country: String(r[c.country] || '').trim(), governorate: c.place && egypt(r) ? governorate_(r[c.place], r[c.city]) : '',
+      kit: c.kit && isP ? kitOf_(r, c) : '', members: isP ? !!withMembers[String(r[c.team] || '').trim().toLowerCase()] : null,
+      supervisor: r[c.supervisor] || '', phone: r[c.phone] || '', email: (c.email || []).map(function (k) { return r[k]; }).filter(String)[0] || '',
+      org: r[c.org] || '', amount: c.amount ? (parseFloat(String(r[c.amount]).replace(/[^\d.]/g, '')) || 0) : null
+    };
+  };
+  var teams = paid.map(function (r) { return record(r, true); }).concat(pending.map(function (r) { return record(r, false); }));
+  var paidRecs = teams.filter(function (t) { return t.paid; });
   var start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  var t = rows.map(function (r) { var d = parseDate_(r[c.contactDate]); return d ? d.getTime() : 0; });
+  var questions = contactRows ? contactRows.map(function (r) {
+    var d = parseDate_(r[c.contactDate]);
+    return { date: iso_(d), t: d ? d.getTime() : 0, name: pick_(r, /name/i), email: pick_(r, /mail/i), phone: pick_(r, /phone|mobile/i), subject: pick_(r, /subject|topic/i), message: pick_(r, /message|question|details/i) };
+  }) : null;
+
   return {
-    total: rows.length,
-    today: t.filter(function (x) { return x >= start; }).length,
-    yesterday: t.filter(function (x) { return x >= start - 864e5 && x < start; }).length,
-    week: t.filter(function (x) { return x >= start - 6 * 864e5; }).length
+    teams: paid.length,
+    pending: pending.length,
+    hiddenTests: hidden,
+    people: people || null,
+    girls: gendered ? girls : null,
+    girlsPct: gendered ? Math.round(girls / gendered * 100) : null,
+    byTrack: count_(paid, function (r) { return cleanTrack_(r[c.track]); }),
+    byCountry: c.country ? count_(paid, function (r) { return String(r[c.country] || 'Not set').trim(); }) : {},
+    byGovernorate: c.place ? count_(paid.filter(egypt), function (r) { return governorate_(r[c.place], r[c.city]); }) : {},
+    kits: c.kit ? count_(paidRecs, function (t) { return t.kit; }) : {},
+    byDay: count_(paidRecs, function (t) { return t.date; }),
+    weekNew: paid.filter(function (r) { return day(r) >= weekAgo; }).length,
+    prevWeekNew: paid.filter(function (r) { return day(r) >= twoWeeks && day(r) < weekAgo; }).length,
+    income: income, currency: c.currency || null, usdRate: c.usdRate || null,
+    target: s_target_(c), lastYear: c.lastYear || null,
+    questions: questions ? {
+      total: questions.length,
+      today: questions.filter(function (q) { return q.t >= start; }).length,
+      yesterday: questions.filter(function (q) { return q.t >= start - 864e5 && q.t < start; }).length,
+      week: questions.filter(function (q) { return q.t >= start - 6 * 864e5; }).length
+    } : null,
+    lists: { teams: teams, questions: questions || [] },
+    updated: now.toISOString()
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { summarize_: summarize_, isTest_: isTest_, governorate_: governorate_, kitOf_: kitOf_, PRESETS: PRESETS };
+// Kit shipping state from the MARSAD log onto each team that needs a kit.
+function applyShipping_(p, ship) {
+  if (!p || !p.lists) return p;
+  var need = 0, shipped = 0;
+  p.lists.teams.forEach(function (t) {
+    if (!t.paid || !t.kit || t.kit === 'Has a kit') return;
+    need++;
+    var s = ship[t.key];
+    t.shipped = !!(s && s.shipped); t.shippedOn = s && s.shipped ? s.on : ''; t.shipNote = s ? s.note || '' : '';
+    if (t.shipped) shipped++;
+  });
+  p.kitShipping = { need: need, shipped: shipped, left: need - shipped };
+  return p;
+}
+
+// Overview-only people get numbers and charts only: no names, contacts, money or More details.
+function forUser_(p, user) {
+  if (!p || !user.viewer) return p;
+  var safe = JSON.parse(JSON.stringify(p));
+  ['income', 'currency', 'usdRate', 'kits', 'kitShipping', 'questions', 'hiddenTests', 'byCountry'].forEach(function (k) { delete safe[k]; });
+  safe.lists = { teams: safe.lists.teams.map(function (t) { return { key: t.key, paid: t.paid, team: t.team, track: t.track, date: t.date, governorate: t.governorate }; }), questions: [] };
+  safe.limited = true;
+  return safe;
+}
+
+function reportHtml_(id, p, part) {
+  var name = NAMES[id] || id, h = '<h2>' + esc_(name) + '</h2>';
+  var k = function (v, l) { return '<div class="k"><b>' + esc_(v) + '</b><span>' + esc_(l) + '</span></div>'; };
+  var table = function (map) { return '<table>' + Object.keys(map || {}).sort(function (a, b) { return map[b] - map[a]; }).map(function (x) { return '<tr><td>' + esc_(x) + '</td><td style="text-align:right">' + map[x] + '</td></tr>'; }).join('') + '</table>'; };
+  if (part !== 'details') {
+    if (p.target) h += '<p class="t">' + p.teams + ' of ' + p.target + ' target (' + Math.round(p.teams / p.target * 100) + '%)' + (p.lastYear ? ' · last year ' + p.lastYear : '') + '</p><div class="bar"><i style="width:' + Math.min(100, Math.round(p.teams / p.target * 100)) + '%"></i></div><br>';
+    h += k(p.teams, 'paid teams') + k(p.weekNew, 'new this week') + k(p.pending, 'registered, not paid') + k(p.girlsPct == null ? '—' : p.girlsPct + '%', 'girls');
+    h += '<p class="t"><b>By class</b></p>' + table(p.byTrack);
+    return h;
+  }
+  var t = p.lists.teams, row = function (x) { return '<tr><td>' + esc_(x.team) + '</td><td>' + esc_(x.supervisor) + '</td><td>' + esc_(x.phone) + '</td><td>' + esc_(x.email) + '</td><td>' + esc_(x.track) + '</td></tr>'; };
+  var head = '<tr><th>Team</th><th>Supervisor</th><th>Mobile</th><th>Email</th><th>Class</th></tr>';
+  h += k(p.income == null ? '—' : Math.round(p.income).toLocaleString() + ' ' + (p.currency || ''), 'income') + k(p.kitShipping ? p.kitShipping.left : '—', 'kits left to ship') + k(p.questions ? p.questions.today : '—', 'questions today') + k(p.pending, 'not paid yet');
+  h += '<p class="t"><b>Kits by type</b></p>' + table(p.kits);
+  var left = t.filter(function (x) { return x.paid && x.kit && x.kit !== 'Has a kit' && !x.shipped; });
+  if (left.length) h += '<p class="t"><b>Kits not shipped yet</b></p><table>' + head + left.map(row).join('') + '</table>';
+  var noMem = t.filter(function (x) { return x.paid && !x.members; });
+  if (noMem.length) h += '<p class="t"><b>Paid, team names not added</b></p><table>' + head + noMem.map(row).join('') + '</table>';
+  var notPaid = t.filter(function (x) { return !x.paid; });
+  if (notPaid.length) h += '<p class="t"><b>Registered, not paid</b></p><table>' + head + notPaid.map(row).join('') + '</table>';
+  return h;
+}
+
+if (typeof module !== 'undefined') module.exports = { summarize_: summarize_, isTest_: isTest_, governorate_: governorate_, kitOf_: kitOf_, applyShipping_: applyShipping_, forUser_: forUser_, reportHtml_: reportHtml_, PRESETS: PRESETS };
