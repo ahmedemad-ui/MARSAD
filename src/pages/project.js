@@ -6,7 +6,7 @@
 import { byId } from '../data/projects.js';
 import { statusOf, targetOf } from '../lib/status.js';
 import { getSettings } from '../lib/store.js';
-import { getProject, getMe, markKit, getReport } from '../lib/api.js';
+import { getProject, getMe, markKit, getReport, confirmMatch } from '../lib/api.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num } from './ui.js';
 import { openDrawer, col, copyText } from './drawer.js';
 import { openCompose, listTable } from './mail.js';
@@ -87,6 +87,9 @@ export function renderProject(root, id) {
     nomembers: () => show('Paid, team names not added yet', 'Call them to fill in their team members.', paid().filter(t => !t.members)),
     stage: v => { const st = data.funnel?.map(x => x.stage) || [], i = st.indexOf(v); show(i ? `Reached: ${v}` : 'All registered teams', 'Teams at this stage or further.', paid().filter(t => st.indexOf(t.stage) >= i)); },
     kit: v => kitDrawer(v === 'all' ? null : v, null),
+    review: () => reviewDrawer(),
+    notfound: () => { const nc = Object.keys(data.lists?.notFound?.[0]?.filtration || {}).map(k => ({ key: k, label: k, html: r => esc(r.filtration[k]), text: r => r.filtration[k] })).concat([{ key: 'reason', label: 'Why' }]);
+      openDrawer({ title: 'In the filtration sheet, not found in registration', desc: 'Not counted. Check the spelling in the filtration sheet.', rows: data.lists?.notFound || [], columns: nc, actions: [sendList('Not found in registration', nc)] }); },
     kitleft: () => kitDrawer(null, false),
     kitsent: () => kitDrawer(null, true),
     questions: () => { const qc = [{ key: 'date', label: 'Date', cls: 'nowrap' }, { key: 'name', label: 'Name' }, col.email, col.phone, { key: 'message', label: 'Message', html: r => esc([r.subject, r.message].filter(Boolean).join(' — ')), text: r => [r.subject, r.message].filter(Boolean).join(' — ') }];
@@ -94,6 +97,24 @@ export function renderProject(root, id) {
       columns: qc,
       actions: [sendList('Questions from the website', qc), { label: 'Reply to these', run: list => openCompose({ title: 'Reply to these people', bcc: list.filter(r => r.email).map(r => ({ name: r.name, email: r.email })), subject: `${p.name}: your question`, text: '' }) }] }); }
   };
+
+  // Uncertain matches between the after-filtration sheet and registrations: the team decides, MARSAD remembers.
+  function reviewDrawer() {
+    const rowsR = data.lists?.review || [];
+    const det = o => Object.entries(o || {}).map(([k, v]) => `<small>${esc(k)}: <b>${esc(v || '—')}</b></small>`).join('');
+    openDrawer({ title: 'Approved teams to check', desc: 'We are not 100% sure these are the same teams, so they are NOT counted yet. Pick the right team, or say it is not in registration.', rows: rowsR,
+      columns: [{ key: 'reason', label: 'Why we are not sure' }, { key: 'f', label: 'In the filtration sheet', html: r => det(r.filtration) },
+        { key: 'c', label: 'Closest registrations', html: r => r.candidates.map(c => `<div class="cand">${det(c.registration)}<small class="ok">Same: ${esc(c.same.join(', ') || '—')}</small>${c.differ.length ? `<small class="warnt">Different: ${esc(c.differ.join(', '))}</small>` : ''}<button class="ghost sm" type="button" data-same="${esc(r.id)}" data-reg="${esc(c.key)}">Same team</button></div>`).join('') + `<button class="link" type="button" data-same="${esc(r.id)}" data-reg="">None of these</button>` }],
+      onClick: async (e, shown, redraw) => {
+        const b = e.target.closest('[data-same]'); if (!b) return;
+        b.disabled = true;
+        try {
+          await confirmMatch(id, b.dataset.same, b.dataset.reg);
+          data.lists.review = data.lists.review.filter(r => r.id !== b.dataset.same);
+          shown.splice(0, shown.length, ...data.lists.review); redraw(); toast(b.dataset.reg ? 'Saved — counted after the next refresh' : 'Saved as not in registration');
+        } catch (x) { b.disabled = false; toast(x.message); }
+      } });
+  }
 
   // Kits: who needs which kit, shipped or not; mark shipped with an optional note (courier, tracking number).
   function kitDrawer(type, shipped) {
@@ -198,6 +219,9 @@ export function renderProject(root, id) {
     if (p.governorates === 'details') parts.push(qcard({ q: 'Teams by governorate', desc: 'Egyptian teams. Arabic or English spellings are matched to one name.', body: rows(data.byGovernorate, { drill: 'gov' }) }));
     if (data.byCountry && Object.keys(data.byCountry).length) parts.push(qcard({ q: 'Teams by country', desc: 'Where paid teams registered from.', body: rows(data.byCountry, { drill: 'country' }) }));
     parts.push(qcard({ q: 'Data checks', desc: 'Things to clean in the sheet.', body: `<ul class="list">
+      ${data.matching ? `<li><span>Approved teams matched for sure (${esc(data.matching.keys.join(' + '))})</span><b>${num(data.matching.sure)}</b></li>
+      <li class="drill" role="button" tabindex="0" data-drill="review"><span>Approved teams to check by hand</span><b class="${data.matching.review ? 'warnt' : ''}">${num(data.matching.review)}</b></li>
+      <li class="drill" role="button" tabindex="0" data-drill="notfound"><span>In the filtration sheet but not in registration</span><b>${num(data.matching.notFound)}</b></li>` : ''}
       <li><span>Governorate needs review</span><b>${num(data.byGovernorate?.['Needs review'] || 0)}</b></li>
       <li><span>Kit type unknown</span><b>${num(data.kits?.['Kit type unknown'] || 0)}</b></li>
       <li><span>Test registrations hidden</span><b>${num(data.hiddenTests || 0)}</b></li></ul>` }));
