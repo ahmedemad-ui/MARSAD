@@ -9,12 +9,12 @@ export const QUOTES = [
 ];
 
 export function startQuotes(el, seconds) {
-  let i = Math.floor(Math.random() * QUOTES.length);
+  let i = Math.floor(Math.random() * QUOTES.length), stopped = false, t = 0;
   const show = () => {
     el.classList.remove('on');
-    setTimeout(() => { el.textContent = QUOTES[i++ % QUOTES.length]; el.classList.add('on'); }, 400);
+    t = setTimeout(() => { if (stopped) return; el.textContent = QUOTES[i++ % QUOTES.length]; el.classList.add('on'); }, 400);
   };
   show();
   const id = setInterval(show, seconds * 1000);
-  return () => { clearInterval(id); el.classList.remove('on'); };
+  return () => { stopped = true; clearInterval(id); clearTimeout(t); el.classList.remove('on'); };
 }

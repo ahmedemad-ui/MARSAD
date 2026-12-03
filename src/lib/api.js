@@ -37,7 +37,11 @@ function demoSummary() {
   return {
     'iot-eg': { teams: 412, people: 1284, girlsPct: 46, byTrack: { 'Graduation Projects': 238, STEM: 174 }, weekNew: 63 },
     'deeptech': { teams: 158, people: 511, girlsPct: 41, byTrack: { 'Graduation Projects': 96, STEM: 62 }, weekNew: 22 },
-    'seaperch-na': { teams: 0, people: 0 },
+    'seaperch-na': { teams: 6, pending: 3, people: 21, girls: 9, girlsPct: 43, weekNew: 6, prevWeekNew: 0,
+      byTrack: { High: 3, Middle: 2, Open: 1 }, byCountry: { Egypt: 5, Tunisia: 1 }, byGovernorate: { Alexandria: 2, Cairo: 2, Giza: 1 },
+      kits: { 'Needs a kit': 4, 'Has a kit': 2 }, income: 136080, currency: 'EGP', hiddenTests: 0,
+      byDay: (() => { const t = new Date(), k = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return { [k(t)]: 6 }; })(),
+      updated: new Date().toISOString() },
     'safe-ai': { teams: 372, people: 1190, girlsPct: 51, weekNew: 40 },
     'iot-ae': { teams: 298, people: 640, girlsPct: 48, weekNew: 35 },
     'nasa': { teams: 246, people: 1006 },
