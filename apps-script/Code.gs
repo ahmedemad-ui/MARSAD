@@ -60,6 +60,7 @@ function doPost(e) {
       case 'summary': out = { ok: true, projects: summary_() }; break;
       case 'project': out = { ok: true, project: forUser_(project_(req.id), user) }; break;
       case 'markKit': out = markKit_(user, req.id, req.key, req.shipped, req.note); break;
+      case 'confirmMatch': out = confirmMatch_(user, req.id, req.filId, req.regKey); break;
       case 'report': out = report_(user, req.ids || [], req.part || 'overview'); break;
       case 'saveSettings': out = saveSettings_(user, req.id, req.settings); break;
       default: out = { ok: false, error: 'Unknown action' };
@@ -117,7 +118,8 @@ function config_(id) {
   if (s.regSheet) c.sheet = s.regSheet;
   if (s.usdRate) c.usdRate = +s.usdRate;
   if (s.filSheet) c.filSheet = s.filSheet;
-  if (s.join) c.join = s.join;
+  ['filTeam', 'filEmail', 'member1Email', 'filMember1Email', 'filTab'].forEach(function (k) { if (s[k]) c[k] = s[k]; });
+  c.confirmed = matches_(id);
   c.hideTests = !!app.hideTests;
   return c;
 }
@@ -178,6 +180,26 @@ function setup() {
   sh.setFrozenRows(1);
   p.setProperty('DATA_SHEET', ss.getId());
   return ss.getId();
+}
+// Team decisions on uncertain matches (tab "Matches" in MARSAD — Data).
+function dataTab_(name, head) {
+  var id = PropertiesService.getScriptProperties().getProperty('DATA_SHEET') || setup();
+  var ss = SpreadsheetApp.openById(id), sh = ss.getSheetByName(name);
+  if (!sh) { sh = ss.insertSheet(name); sh.appendRow(head); sh.setFrozenRows(1); }
+  return sh;
+}
+function matches_(projectId) {
+  var m = {};
+  try { dataTab_('Matches', ['Project', 'Filtration row', 'Registration team', 'By', 'On']).getDataRange().getValues().slice(1).forEach(function (r) { if (r[0] === projectId) m[String(r[1])] = String(r[2]); }); } catch (e) { /* no data sheet yet */ }
+  return m;
+}
+function confirmMatch_(user, projectId, filId, regKey) {
+  if (user.viewer) throw new Error('Not allowed.');
+  var sh = dataTab_('Matches', ['Project', 'Filtration row', 'Registration team', 'By', 'On']), rows = sh.getDataRange().getValues();
+  var row = [projectId, String(filId), String(regKey || 'none'), user.email, new Date()];
+  for (var i = 1; i < rows.length; i++) if (rows[i][0] === projectId && String(rows[i][1]) === String(filId)) { sh.getRange(i + 1, 1, 1, 5).setValues([row]); CacheService.getScriptCache().remove('proj:' + projectId); return { ok: true }; }
+  sh.appendRow(row); CacheService.getScriptCache().remove('proj:' + projectId);
+  return { ok: true };
 }
 function kitsSheet_() {
   var id = PropertiesService.getScriptProperties().getProperty('DATA_SHEET') || setup();
@@ -310,14 +332,14 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
   var egypt = function (r) { return /egypt|مصر/i.test(String(r[c.country] || 'Egypt')); };
   var income = c.amount ? paid.reduce(function (s, r) { return s + (parseFloat(String(r[c.amount]).replace(/[^\d.]/g, '')) || 0); }, 0) : null;
 
-  // stages (idea competitions). Approved = found in the after-filtration sheet, linked by c.join (default: team name).
-  var norm = function (v) { return String(v || '').trim().toLowerCase().replace(/\s+/g, ' '); };
-  var joinKey = c.join || c.team, filIndex = null;
-  if (filteredRows) { filIndex = {}; filteredRows.forEach(function (f) { var k = norm(f[joinKey]); if (k) filIndex[k] = f; }); }
+  // stages (idea competitions). Approved = matched FOR SURE to a row of the after-filtration sheet
+  // (see matchFiltration_: at least two details must agree; anything less goes to the team for review).
+  var match = filteredRows ? matchFiltration_(rows, filteredRows, c, c.confirmed || {}) : null;
+  var filOf = function (r) { return match ? match.byReg[rows.indexOf(r)] || null : null; };
   var stageOf = function (r) {
     if (!c.stages) return '';
-    var f = filIndex ? filIndex[norm(r[joinKey])] : null;
-    var later = String((f && c.stage ? f[c.stage] : (!filIndex && c.stage ? r[c.stage] : '')) || '').trim().toLowerCase();
+    var f = filOf(r);
+    var later = String((f && c.stage ? f[c.stage] : (!match && c.stage ? r[c.stage] : '')) || '').trim().toLowerCase();
     if (later) { // exact name first, then the longest stage name inside the text ("semi-final" is not "final")
       var hit = c.stages.filter(function (st) { return st.toLowerCase() === later; })[0]
         || c.stages.slice(1).filter(function (st) { return later.indexOf(st.toLowerCase()) >= 0; }).sort(function (x, y) { return y.length - x.length; })[0];
@@ -375,9 +397,56 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
       yesterday: questions.filter(function (q) { return q.t >= start - 864e5 && q.t < start; }).length,
       week: questions.filter(function (q) { return q.t >= start - 6 * 864e5; }).length
     } : null,
-    lists: { teams: teams, questions: questions || [] },
+    lists: { teams: teams, questions: questions || [], review: match ? match.review : [], notFound: match ? match.notFound : [] },
+    matching: match ? { sure: match.sure, review: match.review.length, notFound: match.notFound.length, keys: match.keys } : null,
     updated: now.toISOString()
   };
+}
+
+// ---------- matching the after-filtration sheet to registrations ----------
+// A team counts as approved only when we are sure it is the same team: at least TWO details agree
+// (team name, supervisor email, first member's email — whichever both sheets have), and no other team fits as well.
+// One detail only, two teams fitting equally, or nothing at all → listed for the team to check ("Same team" / "Not this team").
+function normEmail_(v) { return String(v || '').trim().toLowerCase(); }
+function normName_(v) {
+  return String(v || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064B-\u0652\u0640]/g, '')
+    .replace(/\bteam\b|فريق/g, '').replace(/[^a-z0-9\u0600-\u06FF]+/g, '').trim();
+}
+function matchKeys_(c) {
+  if (c.matchKeys && c.matchKeys.length) return c.matchKeys;
+  return [{ label: 'Team name', reg: c.team, fil: c.filTeam || c.team, kind: 'name' },
+          { label: 'Supervisor email', reg: (c.email || [])[0], fil: c.filEmail || (c.email || [])[0], kind: 'email' },
+          { label: 'First member email', reg: c.member1Email, fil: c.filMember1Email || c.member1Email, kind: 'email' }].filter(function (k) { return k.reg && k.fil; });
+}
+function matchFiltration_(regRows, filRows, c, confirmed) {
+  var keys = matchKeys_(c);
+  var val = function (row, k, side) { var v = row[side === 'reg' ? k.reg : k.fil]; return k.kind === 'email' ? normEmail_(v) : normName_(v); };
+  var regKey = function (r) { return String(r[c.paidId] || r['Submission ID'] || r[c.team] || ''); };
+  var filId = function (f) { return keys.map(function (k) { return val(f, k, 'fil'); }).join('|'); };
+  var brief = function (row, side) { var o = {}; keys.forEach(function (k) { o[k.label] = row[side === 'reg' ? k.reg : k.fil] || ''; }); return o; };
+  var regByKey = {}; regRows.forEach(function (r, i) { regByKey[regKey(r)] = i; });
+  var byReg = {}, review = [], notFound = [], sure = 0, taken = {};
+  filRows.forEach(function (f) {
+    var id = filId(f); if (!id.replace(/\|/g, '')) return;
+    var dec = confirmed[id];
+    if (dec && dec !== 'none' && regByKey[dec] != null) { byReg[regByKey[dec]] = f; taken[regByKey[dec]] = true; sure++; return; }
+    var scored = regRows.map(function (r, i) {
+      var same = keys.filter(function (k) { var a = val(r, k, 'reg'), b = val(f, k, 'fil'); return a && b && a === b; }).map(function (k) { return k.label; });
+      var differ = keys.filter(function (k) { var a = val(r, k, 'reg'), b = val(f, k, 'fil'); return a && b && a !== b; }).map(function (k) { return k.label; });
+      return { i: i, n: same.length, same: same, differ: differ };
+    }).filter(function (x) { return x.n > 0; }).sort(function (a, b) { return b.n - a.n || a.differ.length - b.differ.length; });
+    var top = scored[0], second = scored[1];
+    var need = Math.min(2, keys.length);
+    if (dec === 'none') { notFound.push({ id: id, filtration: brief(f, 'fil'), reason: 'Marked as not in registration' }); return; }
+    if (top && top.n >= need && top.differ.length === 0 && !(second && second.n === top.n) && !taken[top.i]) {
+      byReg[top.i] = f; taken[top.i] = true; sure++; return;
+    }
+    if (!top) { notFound.push({ id: id, filtration: brief(f, 'fil'), reason: 'No registration has these details' }); return; }
+    review.push({ id: id, filtration: brief(f, 'fil'),
+      reason: taken[top.i] ? 'Another approved row already matched this team' : second && second.n === top.n ? 'Two teams fit equally' : top.differ.length ? 'Some details match, but ' + top.differ.join(' and ') + (top.differ.length > 1 ? ' differ' : ' differs') : 'Only ' + top.same.join(' and ') + ' match',
+      candidates: scored.slice(0, 3).map(function (x) { return { key: regKey(regRows[x.i]), registration: brief(regRows[x.i], 'reg'), same: x.same, differ: x.differ }; }) });
+  });
+  return { byReg: byReg, review: review, notFound: notFound, sure: sure, keys: keys.map(function (k) { return k.label; }) };
 }
 
 // Kit shipping state from the MARSAD log onto each team that needs a kit.
@@ -400,6 +469,7 @@ function forUser_(p, user) {
   if (!p || !user.viewer) return p;
   var safe = JSON.parse(JSON.stringify(p));
   ['income', 'currency', 'usdRate', 'kits', 'kitShipping', 'questions', 'hiddenTests', 'byCountry'].forEach(function (k) { delete safe[k]; });
+  delete safe.matching;
   safe.lists = { teams: safe.lists.teams.map(function (t) { return { key: t.key, paid: t.paid, team: t.team, track: t.track, date: t.date, governorate: t.governorate }; }), questions: [] };
   safe.limited = true;
   return safe;
@@ -428,4 +498,4 @@ function reportHtml_(id, p, part) {
   return h;
 }
 
-if (typeof module !== 'undefined') module.exports = { summarize_: summarize_, isTest_: isTest_, governorate_: governorate_, kitOf_: kitOf_, applyShipping_: applyShipping_, forUser_: forUser_, reportHtml_: reportHtml_, PRESETS: PRESETS };
+if (typeof module !== 'undefined') module.exports = { matchFiltration_: matchFiltration_, summarize_: summarize_, isTest_: isTest_, governorate_: governorate_, kitOf_: kitOf_, applyShipping_: applyShipping_, forUser_: forUser_, reportHtml_: reportHtml_, PRESETS: PRESETS };
