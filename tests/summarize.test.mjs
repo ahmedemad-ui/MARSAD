@@ -37,12 +37,27 @@ ok(B.forUser_(a, { viewer: false }).lists.teams[0].phone, 'team members still se
 const html = B.reportHtml_('seaperch-na', a, 'details');
 ok(/Kits not shipped yet/.test(html) && !/2117</.test(html), 'details report lists kits left to ship');
 
-// Idea competition: approved = in the after-filtration sheet; kits only for approved teams (Fanni Mobtaker)
-const f = { ...B.PRESETS['fanni'], team: 'Team', join: 'Email', stage: 'Result', supervisor: 'Name', phone: 'Phone', email: ['Email'], date: 'Date' };
-const fr = [{ Team: 'A', Email: 'a@x.com', Date: '03/12/2026' }, { Team: 'B', Email: 'b@x.com', Date: '03/12/2026' }, { Team: 'C', Email: 'c@x.com', Date: '03/12/2026' }, { Team: 'D', Email: 'd@x.com', Date: '02/12/2026' }];
-const fil = [{ Email: 'B@x.com ', Result: '' }, { Email: 'c@x.com', Result: 'Semi-final' }];
+// Idea competition: approved = matched FOR SURE to the after-filtration sheet (two details must agree)
+const f = { ...B.PRESETS['fanni'], team: 'Team', email: ['Email'], member1Email: 'M1', stage: 'Result', supervisor: 'Name', phone: 'Phone', date: 'Date' };
+const fr = [
+  { Team: 'Nile Bots', Email: 'a@x.com', M1: 'a1@x.com', Date: '03/12/2026' },
+  { Team: 'فريق الأمل', Email: 'b@x.com', M1: 'b1@x.com', Date: '03/12/2026' },
+  { Team: 'Sky', Email: 'c@x.com', M1: 'c1@x.com', Date: '03/12/2026' },
+  { Team: 'Sky', Email: 'd@x.com', M1: 'd1@x.com', Date: '02/12/2026' },
+  { Team: 'Volt', Email: 'e@x.com', M1: 'e1@x.com', Date: '02/12/2026' }];
+const fil = [
+  { Team: 'NILE  BOTS!', Email: 'A@x.com ', M1: 'a1@x.com', Result: '' },      // 3 of 3 → sure
+  { Team: 'الامل', Email: 'b@x.com', M1: '', Result: 'Semi-final' },            // name (Arabic spelling) + email → sure
+  { Team: 'Sky', Email: '', M1: '' },                                            // only the name, two teams called Sky → review
+  { Team: 'Volt', Email: 'zz@x.com', M1: 'e1@x.com' },                           // two agree but the email differs → review
+  { Team: 'Ghost', Email: 'g@x.com', M1: 'g1@x.com' }];                          // nobody → not found
 const fa = B.summarize_(fr, [], f, now, null, fil);
-ok(fa.teams === 4 && fa.pending === 0, 'ideas: every registration counts (no payment)');
-ok(JSON.stringify(fa.funnel.map(x => x.n)) === '[4,2,1,0,0]', 'funnel registered 4 → approved (in filtration sheet) 2 → semi-final 1: ' + JSON.stringify(fa.funnel));
+ok(fa.matching.sure === 2 && fa.matching.review === 2 && fa.matching.notFound === 1, 'matching: 2 sure, 2 to review, 1 not found ' + JSON.stringify(fa.matching));
+ok(JSON.stringify(fa.funnel.map(x => x.n)) === '[5,2,1,0,0]', 'only sure matches count as approved: ' + JSON.stringify(fa.funnel.map(x => x.n)));
+ok(/equally/.test(fa.lists.review[0].reason) && /differ/.test(fa.lists.review[1].reason), 'review reasons: ' + fa.lists.review.map(r => r.reason).join(' / '));
 B.applyShipping_(fa, {});
-ok(fa.kitShipping.need === 2 && fa.kits.Kit === 2, 'Fanni kits only for teams in the filtration sheet: ' + JSON.stringify(fa.kits));
+ok(fa.kitShipping.need === 2, 'Fanni kits only for surely-approved teams');
+// the team confirms "Volt" is the same team → it counts
+const fb = B.summarize_(fr, [], { ...f, confirmed: { [fa.lists.review[1].id]: 'Volt' } }, now, null, fil);
+ok(fb.matching.sure === 3 && fb.funnel[1].n === 3, 'after the team confirms a match, it counts');
+ok(B.forUser_(fa, { viewer: true }).matching === undefined, 'overview-only people do not get matching details');

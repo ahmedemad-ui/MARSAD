@@ -1,16 +1,17 @@
 // Talks to the Apps Script backend. Every call carries the Google ID token;
 // the backend checks it is a company account, and what this person may see, before it returns any data.
 import { CONFIG } from '../config.js';
-import { session } from './auth.js';
+import { idToken } from './auth.js';
 
 export const isDemo = () => !CONFIG.API_URL;
 
 async function call(action, body = {}) {
   // text/plain avoids the CORS pre-flight Apps Script cannot answer.
   const res = await fetch(CONFIG.API_URL, {
+    redirect: 'follow',
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action, idToken: session()?.idToken, ...body })
+    body: JSON.stringify({ action, idToken: await idToken(), ...body })
   });
   const data = await res.json();
   if (!data.ok) throw new Error(data.error || 'Request failed');
@@ -40,6 +41,12 @@ export async function getProject(id) {
 export async function markKit(id, key, shipped, note = '') {
   if (isDemo()) { demoShip[key] = shipped ? { on: new Date().toISOString().slice(0, 10), note } : null; return { ok: true }; }
   return call('markKit', { id, key, shipped, note });
+}
+
+// The team settles an uncertain match: same team (regKey) or not in registration (null).
+export async function confirmMatch(id, filId, regKey) {
+  if (isDemo()) return { ok: true };
+  return call('confirmMatch', { id, filId, regKey: regKey || 'none' });
 }
 
 // One-page PDF of the management overview or of More details, for one or more projects.
