@@ -74,6 +74,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{o
 .loading,.ph,.empty{color:var(--mute)}
 .hero h1{font:200 clamp(30px,4vw,52px) Sora,sans-serif;margin:24px 0 4px}
 .hero p{color:var(--mute);margin:0 0 8px}
+.hero{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px}
 .sec{font:300 13px Manrope;letter-spacing:.16em;text-transform:uppercase;color:var(--mute);margin:40px 0 14px}
 .grid{display:grid;gap:16px}
 .live-grid{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
@@ -185,3 +186,64 @@ label.check span{flex-basis:100%;color:var(--mute);font-size:13px;padding-inline
 .lite .pin .chip,.lite #card{backdrop-filter:none}
 .lite .pcard.live::before{display:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ---------- clickable numbers ---------- */
+button.big{background:none;border:0;padding:0;color:inherit;font:100 clamp(44px,5vw,68px)/1 Sora,sans-serif;cursor:pointer;text-align:left;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:8px;text-decoration-color:rgba(255,255,255,.2)}
+button.big:hover{text-decoration-color:var(--accent)}
+button.big.good{color:var(--ok)}button.big.warn{color:var(--warn)}button.big.dim{color:var(--mute)}
+.hbars li.drill{cursor:pointer;border-radius:8px;margin:-3px -6px;padding:3px 6px}
+.hbars li.drill:hover,.list li.drill:hover{background:rgba(255,255,255,.05)}
+.list li.drill{cursor:pointer;padding:12px 6px}
+.cols button{all:unset;height:100%;display:flex;align-items:flex-end;cursor:pointer}
+.cols button i{display:block;width:100%;min-height:2px;border-radius:3px 3px 0 0;background:var(--accent)}
+.cols button:last-child i{background:#fff}
+.cols button:hover i{filter:brightness(1.3)}
+.cols button:focus-visible,.drill:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.phead .send{margin-inline-start:auto}
+.phead{flex-wrap:wrap}
+
+/* ---------- side panel (who is behind a number) ---------- */
+.drawer,.compose{position:fixed;inset:0;z-index:50}
+.dw-veil{position:absolute;inset:0;background:rgba(2,3,12,.6);opacity:0;transition:opacity .25s}
+.drawer.on .dw-veil,.compose.on .dw-veil{opacity:1}
+.dw-panel{position:absolute;top:0;right:0;bottom:0;width:min(980px,100%);background:#0A0C24;border-left:1px solid var(--line);display:flex;flex-direction:column;transform:translateX(100%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.drawer.on .dw-panel{transform:none}
+.dw-panel>header{display:flex;justify-content:space-between;gap:16px;padding:22px 24px 8px}
+.dw-panel h2,.cm-panel h2{font:300 24px Sora,sans-serif;margin:0}
+.dw-panel header p{color:var(--mute);margin:4px 0 0;font-size:14px}
+.dw-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 24px;border-bottom:1px solid var(--line)}
+.dw-tools input{flex:1 1 200px}
+.dw-n{color:var(--mute);font-size:13px;margin-inline-end:auto}
+.dw-body{overflow:auto;padding:8px 24px 40px}
+.dw-body td small{display:block;color:var(--mute);font-size:12px}
+.okb{color:var(--ok);font-weight:700;white-space:nowrap}
+.note{min-height:36px;font-size:14px;width:170px;margin-inline-end:6px}
+.ghost.sm{min-height:36px;padding:0 12px;font-size:13px}
+.link{background:none;border:0;color:var(--mute);text-decoration:underline;font-size:12px;padding:0 4px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);z-index:60;background:var(--ink);color:var(--bg);border-radius:99px;padding:10px 18px;font-weight:600;opacity:0;transition:all .25s;margin:0}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- compose (send by email) ---------- */
+.cm-panel{position:absolute;right:24px;bottom:24px;width:min(620px,calc(100% - 32px));max-height:calc(100% - 48px);overflow:auto;background:#0E1030;border:1px solid var(--line);border-radius:20px;padding:18px 22px;display:flex;flex-direction:column;gap:10px;transform:translateY(20px);opacity:0;transition:all .25s}
+.compose.on .cm-panel{transform:none;opacity:1}
+.cm-panel>header{display:flex;justify-content:space-between;align-items:center}
+.cm-row{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;border-bottom:1px solid var(--line);padding:4px 0}
+.cm-row label{color:var(--mute);font-size:14px}
+.cm-row input,.chips input{border:0;background:none;min-height:40px;padding:0 4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chips input{flex:1 1 140px}
+.chip-p{display:inline-flex;align-items:center;gap:4px;background:rgba(142,116,255,.18);border:1px solid rgba(142,116,255,.4);border-radius:99px;padding:3px 4px 3px 12px;font-size:14px}
+.chip-p button{background:none;border:0;color:var(--ink);font-size:16px;line-height:1;width:24px;height:24px;border-radius:50%}
+.chip-p button:hover{background:rgba(255,255,255,.1)}
+.cm-list{position:absolute;left:86px;right:22px;z-index:3;list-style:none;margin:0;padding:6px;background:#151842;border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.cm-list li{display:flex;flex-direction:column;padding:8px 10px;border-radius:10px;cursor:pointer}
+.cm-list li span{color:var(--mute);font-size:13px}
+.cm-list li[aria-selected=true],.cm-list li:hover{background:rgba(142,116,255,.22)}
+#cm-m{font:15px/1.5 Manrope,sans-serif;color:var(--ink);background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;resize:vertical}
+.cm-file{display:flex;align-items:center;gap:10px;font-size:14px}
+.cm-file .pdf{background:#E5484D;color:#fff;font:700 11px Manrope;border-radius:6px;padding:4px 6px}
+.cm-frame{width:100%;height:360px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.cm-panel footer{display:flex;justify-content:space-between;align-items:center;gap:12px}
+textarea{font:15px/1.5 Manrope,sans-serif;color:var(--ink);background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+@media(max-width:600px){.cm-panel{right:8px;left:8px;bottom:8px;width:auto}.dw-panel>header,.dw-tools,.dw-body{padding-inline:16px}}
+[hidden]{display:none!important}
