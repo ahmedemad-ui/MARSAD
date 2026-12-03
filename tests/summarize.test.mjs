@@ -36,3 +36,13 @@ ok(v.limited && v.income === undefined && v.kits === undefined && !('phone' in v
 ok(B.forUser_(a, { viewer: false }).lists.teams[0].phone, 'team members still see contacts');
 const html = B.reportHtml_('seaperch-na', a, 'details');
 ok(/Kits not shipped yet/.test(html) && !/2117</.test(html), 'details report lists kits left to ship');
+
+// Idea competition: approved = in the after-filtration sheet; kits only for approved teams (Fanni Mobtaker)
+const f = { ...B.PRESETS['fanni'], team: 'Team', join: 'Email', stage: 'Result', supervisor: 'Name', phone: 'Phone', email: ['Email'], date: 'Date' };
+const fr = [{ Team: 'A', Email: 'a@x.com', Date: '03/12/2026' }, { Team: 'B', Email: 'b@x.com', Date: '03/12/2026' }, { Team: 'C', Email: 'c@x.com', Date: '03/12/2026' }, { Team: 'D', Email: 'd@x.com', Date: '02/12/2026' }];
+const fil = [{ Email: 'B@x.com ', Result: '' }, { Email: 'c@x.com', Result: 'Semi-final' }];
+const fa = B.summarize_(fr, [], f, now, null, fil);
+ok(fa.teams === 4 && fa.pending === 0, 'ideas: every registration counts (no payment)');
+ok(JSON.stringify(fa.funnel.map(x => x.n)) === '[4,2,1,0,0]', 'funnel registered 4 → approved (in filtration sheet) 2 → semi-final 1: ' + JSON.stringify(fa.funnel));
+B.applyShipping_(fa, {});
+ok(fa.kitShipping.need === 2 && fa.kits.Kit === 2, 'Fanni kits only for teams in the filtration sheet: ' + JSON.stringify(fa.kits));
