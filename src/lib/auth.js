@@ -9,6 +9,26 @@ const keep = s => { current = s; try { s ? sessionStorage.setItem(SKEY, JSON.str
 
 export const session = () => current;
 
+// Desktop (Electron): Google sign-in runs in the main process (browser + loopback), tokens never touch the page.
+const G = () => window.marsadShell?.google;
+export const isDesktop = () => !!G();
+export async function initDesktop() {
+  if (!G()) return;
+  const url = await G().backendUrl().catch(() => '');
+  if (url) CONFIG.API_URL = url;
+  const st = await G().status().catch(() => ({ signedIn: false }));
+  if (st.signedIn) keep({ email: st.email, name: st.name, picture: st.picture, desktop: true });
+  else if (current?.desktop) keep(null);
+}
+export const desktopReady = () => isDesktop() && !!CONFIG.API_URL;
+export async function signInDesktop() {
+  const st = await G().signIn();
+  return keep({ email: st.email, name: st.name, picture: st.picture, desktop: true });
+}
+// ID token for the backend: desktop asks the main process (refreshed there), web uses the Google button's token.
+export async function idToken() { return current?.desktop ? G().idToken() : current?.idToken; }
+export async function desktopAccessToken() { return G().accessToken(); }
+
 function decode(jwt) {
   const b = jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
   return JSON.parse(decodeURIComponent(escape(atob(b))));
@@ -25,6 +45,7 @@ export function signInDemo() {
 }
 
 export function signOut() {
+  if (current?.desktop) G()?.signOut();
   keep(null);
   window.google?.accounts?.id?.disableAutoSelect();
 }
