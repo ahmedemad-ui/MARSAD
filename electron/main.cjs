@@ -2,6 +2,9 @@
 // After install (and after each update) a short setup screen plays first: stars fly up,
 // the telescope swings up, MARSAD loads — then the app opens.
 const { app, BrowserWindow, shell, ipcMain } = require('electron');
+const google = require('./google.cjs');
+let autoUpdater = null;
+try { ({ autoUpdater } = require('electron-updater')); } catch { /* dev without the updater */ }
 const path = require('path');
 const fs = require('fs');
 
@@ -46,7 +49,22 @@ function createSetup() {
   });
 }
 
+// Google sign-in and tokens live in the main process; the page only asks for them.
+ipcMain.handle('app:version', () => app.getVersion());
+ipcMain.handle('g:signIn', () => google.signIn());
+ipcMain.handle('g:signOut', () => google.signOut());
+ipcMain.handle('g:status', () => google.status());
+ipcMain.handle('g:idToken', () => google.idToken());
+ipcMain.handle('g:accessToken', () => google.accessToken());
+ipcMain.handle('g:backendUrl', () => google.backendUrl());
+
+// One app at a time.
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
+
 app.whenReady().then(async () => {
+  // Updates download quietly from MARSAD-downloads and install when the app closes.
+  if (app.isPackaged && autoUpdater) { autoUpdater.autoInstallOnAppQuit = true; autoUpdater.checkForUpdatesAndNotify().catch(() => {}); setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 4 * 3600 * 1000); }
   if (needsSetup()) {
     inSetup = true;
     const setup = await createSetup();
