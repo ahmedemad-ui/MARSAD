@@ -66,7 +66,7 @@ function mime({ to, cc, bcc, subject, html, file }) {
 
 // ---------- the compose window ----------
 /**
- * openCompose({ title, to:[{name,email}], bcc:[...], subject, text, file: () => Promise<{name, base64}> | null, note })
+ * openCompose({ title, to:[{name,email}], bcc:[...], subject, text, html (added under the message, e.g. a table), file: () => Promise<{name, base64}> | null, note })
  */
 export function openCompose(o) {
   document.querySelector('.compose')?.remove();
@@ -78,6 +78,7 @@ export function openCompose(o) {
     <ul class="cm-list" id="cm-list" role="listbox" hidden></ul>
     <div class="cm-row"><label for="cm-s">Subject</label><input id="cm-s" value="${esc(o.subject || '')}"></div>
     <textarea id="cm-m" rows="6" aria-label="Message">${esc(o.text || '')}</textarea>
+    ${o.html ? `<details class="cm-inc"><summary>${esc(o.htmlLabel || 'Included in the email')}</summary><div class="cm-prev">${o.html}</div></details>` : ''}
     <div class="cm-file" id="cm-file">${o.file ? '<span>Preparing the PDF…</span>' : ''}</div>
     ${o.note ? `<p class="fine">${esc(o.note)}</p>` : ''}
     <footer><p class="err" id="cm-err" role="alert"></p><button class="primary" type="submit" id="cm-send">Send from my Gmail</button></footer>
@@ -143,7 +144,7 @@ export function openCompose(o) {
     btn.disabled = true; btn.textContent = 'Sending…'; err.textContent = '';
     try {
       const body = $('#cm-m').value.split('\n').map(esc).join('<br>');
-      const raw = b64url(mime({ to, cc, bcc, subject: $('#cm-s').value, html: `<div style="font-family:Arial,sans-serif;font-size:14px">${body}</div>`, file }));
+      const raw = b64url(mime({ to, cc, bcc, subject: $('#cm-s').value, html: `<div style="font-family:Arial,sans-serif;font-size:14px">${body}${o.html ? `<br><br>${o.html}` : ''}</div>`, file }));
       await gapi('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ raw }) });
       remember([...lists.to, ...lists.cc]);
       el.querySelector('form').innerHTML = `<header><h2>Sent</h2><button class="ghost" type="button" data-x>Close</button></header><p>Sent from your Gmail to ${esc([...to, ...cc].join(', ') || `${bcc.length} people (Bcc)`)}. You will find it in Gmail → Sent.</p>`;
@@ -152,4 +153,11 @@ export function openCompose(o) {
   setTimeout(() => $(o.to?.length || o.bcc?.length ? '#cm-s' : '#cm-to').focus(), 50);
   // Ask Google once when the window opens, so suggestions come from Gmail while typing.
   if (CONFIG.GOOGLE_CLIENT_ID && !token) accessToken().catch(() => {});
+}
+
+// A list as an email-safe HTML table (inline styles, plain text cells).
+export function listTable(columns, rows) {
+  const th = 'style="text-align:left;padding:6px 8px;border-bottom:2px solid #14161a;font:600 12px Arial,sans-serif"';
+  const td = 'style="padding:6px 8px;border-bottom:1px solid #ddd;font:13px Arial,sans-serif;vertical-align:top"';
+  return `<table cellspacing="0" style="border-collapse:collapse;min-width:60%"><thead><tr>${columns.map(c => `<th ${th}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${columns.map(c => `<td ${td}>${esc(c.text ? c.text(r) : r[c.key] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }

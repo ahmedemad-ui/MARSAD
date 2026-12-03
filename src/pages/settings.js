@@ -13,7 +13,7 @@ export function renderSettings(root) {
     <section class="panel"><h2>App</h2>
       <label>Quote every (seconds) on intro / loading<input type="number" min="2" id="qi" value="${a.quoteSecondsIntro}"></label>
       <label>Quote every (seconds) on Home<input type="number" min="5" id="qh" value="${a.quoteSecondsHome}"></label>
-      <label>Overview only — these people see the overview and nothing else (one email per line)<textarea id="vw" rows="3" placeholder="name@gie.xyz">${esc((a.viewers || []).join('\n'))}</textarea></label>
+      <label>Overview only — these people see the overview and nothing else. Tarek Salah and Mohamed Abboud are always included. Add more, one email per line<textarea id="vw" rows="3" placeholder="name@gie.xyz">${esc((a.viewers || []).join('\n'))}</textarea></label>
       <label class="check"><input type="checkbox" id="ht" ${a.hideTests ? 'checked' : ''}> Hide test registrations <span>GIE emails, and teams or schools named "test" or "GIE". Keep off while IT is testing.</span></label>
     </section>
     ${PROJECTS.map(p => {
@@ -21,7 +21,8 @@ export function renderSettings(root) {
       return `<details class="panel" data-id="${p.id}"><summary><img src="logos/${p.logo}" alt=""> ${esc(p.name)}</summary>
         <div class="fields">
           <label>Registration sheet link<input type="url" name="regSheet" value="${esc(s.regSheet || '')}" placeholder="https://docs.google.com/spreadsheets/…"></label>
-          ${p.hasFiltration ? `<label>Filtration sheet link<input type="url" name="filSheet" value="${esc(s.filSheet || '')}"></label>` : ''}
+          ${p.hasFiltration ? `<label>After-filtration sheet link (approved teams)<input type="url" name="filSheet" value="${esc(s.filSheet || '')}"></label>
+          <label>Column that is in both sheets (e.g. Email or Team Name)<input type="text" name="join" value="${esc(s.join || '')}" placeholder="Team Name"></label>` : ''}
           <label>Last-year sheet link (optional)<input type="url" name="lastSheet" value="${esc(s.lastSheet || '')}"></label>
           <label>Target (teams)<input type="number" name="target" value="${esc(s.target || '')}" placeholder="${p.target?.total || (p.lastYear?.total ? Math.round(p.lastYear.total * 1.1) : '')}"></label>
           <label>Opens<input type="date" name="opens" value="${esc(d.opens || '')}"></label>
@@ -51,7 +52,7 @@ export function renderSettings(root) {
     const box = btn.closest('[data-id]'), id = box.dataset.id, f = n => box.querySelector(`[name=${n}]`)?.value || '';
     const dates = { opens: f('opens'), closes: f('closes'), done: f('done') };
     Object.keys(dates).forEach(k => { if (!dates[k]) delete dates[k]; });
-    const patch = { usdRate: +f('usdRate') || undefined, regSheet: f('regSheet'), filSheet: f('filSheet'), lastSheet: f('lastSheet'), target: +f('target') || null, ministry: f('ministry'), dates: Object.keys(dates).length ? dates : undefined };
+    const patch = { join: f('join') || undefined, usdRate: +f('usdRate') || undefined, regSheet: f('regSheet'), filSheet: f('filSheet'), lastSheet: f('lastSheet'), target: +f('target') || null, ministry: f('ministry'), dates: Object.keys(dates).length ? dates : undefined };
     setSettings(id, patch);
     const msg = box.querySelector('.saved');
     try { await saveProjectSettings(id, patch); msg.textContent = 'Saved'; } catch (e) { msg.textContent = 'Saved on this device only — ' + e.message; }
