@@ -7,3 +7,4 @@ android/app/build/
 .env
 .env.*
 src/config.local.js
+electron/oauth.json
