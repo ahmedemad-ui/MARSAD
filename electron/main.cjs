@@ -1,0 +1,63 @@
+// MARSAD desktop shell (Windows + Mac). Loads the same web build as the browser and Android.
+// After install (and after each update) a short setup screen plays first: stars fly up,
+// the telescope swings up, MARSAD loads — then the app opens.
+const { app, BrowserWindow, shell, ipcMain } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+const stamp = () => path.join(app.getPath('userData'), 'setup-done.json');
+function needsSetup() {
+  try { return JSON.parse(fs.readFileSync(stamp(), 'utf8')).version !== app.getVersion(); } catch { return true; }
+}
+function markSetup() {
+  try { fs.writeFileSync(stamp(), JSON.stringify({ version: app.getVersion(), at: new Date().toISOString() })); } catch { /* ignore */ }
+}
+
+function createMain() {
+  const win = new BrowserWindow({
+    width: 1440, height: 900, minWidth: 1024, minHeight: 680,
+    backgroundColor: '#05061A', title: 'MARSAD', autoHideMenuBar: true, show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  // Links to the outside world (sheets, gmail) open in the user's browser, not inside the app.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.once('ready-to-show', () => win.show());
+  if (process.env.MARSAD_DEV_URL) win.loadURL(process.env.MARSAD_DEV_URL);
+  else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  return win;
+}
+
+function createSetup() {
+  return new Promise(resolve => {
+    const setup = new BrowserWindow({
+      width: 760, height: 460, frame: false, resizable: false, center: true,
+      backgroundColor: '#05061A', title: 'Setting up MARSAD', show: false,
+      webPreferences: { preload: path.join(__dirname, 'setup-preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+    });
+    let done = false;
+    const finish = () => { if (done) return; done = true; markSetup(); resolve(setup); };
+    ipcMain.once('setup:finished', finish);
+    setup.once('closed', finish);
+    setup.once('ready-to-show', () => setup.show());
+    setup.loadFile(path.join(__dirname, 'setup.html'));
+  });
+}
+
+app.whenReady().then(async () => {
+  if (needsSetup()) {
+    inSetup = true;
+    const setup = await createSetup();
+    inSetup = false;
+    const main = createMain();
+    main.once('ready-to-show', () => { if (!setup.isDestroyed()) setup.close(); });
+  } else {
+    createMain();
+  }
+  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createMain(); });
+});
+
+let inSetup = false;
+app.on('window-all-closed', () => { if (!inSetup && process.platform !== 'darwin') app.quit(); });

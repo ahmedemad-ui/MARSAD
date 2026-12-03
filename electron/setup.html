@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Setting up MARSAD</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<style>
+/* First-run setup screen (shown after install and after each update).
+   Stars fly up from the horizon and settle in the sky, a telescope swings up to watch them,
+   and the word MARSAD fills in as the app gets ready. Credit: Ahmed Emad. */
+:root{--bg:#05061A;--ink:#EEF0FF;--mute:#8C91BE;--v:#8E74FF;--v2:#C9BDFF}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:14px/1.4 "Segoe UI",system-ui,-apple-system,sans-serif;user-select:none;-webkit-app-region:drag}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+.word{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);display:flex;gap:.55em;font-weight:200;font-size:56px;letter-spacing:0}
+.word span{position:relative;color:rgba(238,240,255,.12)}
+.word span i{position:absolute;inset:0;font-style:normal;color:var(--ink);clip-path:inset(100% 0 0 0);text-shadow:0 0 18px rgba(142,116,255,.8);transition:clip-path .7s cubic-bezier(.2,.8,.2,1)}
+.word span.on i{clip-path:inset(0 0 0 0)}
+.tag{position:fixed;left:50%;top:calc(38% + 52px);transform:translateX(-50%);font-size:11px;font-weight:600;letter-spacing:.32em;text-transform:uppercase;color:var(--v2);opacity:0;transition:opacity .8s}
+.tag.on{opacity:.9}
+.load{position:fixed;left:50%;bottom:74px;transform:translateX(-50%);width:min(300px,56vw)}
+.load .row{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-bottom:8px}
+.load .row b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.track{height:3px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+.track i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--v),#fff);box-shadow:0 0 12px var(--v)}
+.by{position:fixed;left:0;right:0;bottom:22px;text-align:center;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.by b{color:var(--ink);font-weight:600;letter-spacing:.16em}
+.gie{position:fixed;top:18px;right:22px;height:22px;opacity:.85}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<img class="gie" src="../dist/logos/giew.png" alt="" onerror="this.remove()">
+<div class="word" id="w" aria-label="MARSAD"></div>
+<p class="tag" id="tag">See every project. Decide faster.</p>
+<div class="load"><div class="row"><span id="step">Preparing the sky…</span><b id="pct">0%</b></div><div class="track"><i id="bar"></i></div></div>
+<p class="by">Designed &amp; developed by <b>Ahmed Emad</b></p>
+<script>
+(() => {
+const cv = document.getElementById('c'), x = cv.getContext('2d');
+let W, H, dpr = Math.min(2, devicePixelRatio || 1);
+const size = () => { W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0); };
+size(); addEventListener('resize', size);
+
+const DUR = 6.8;                       // seconds; main process may also call window.done()
+const T0 = performance.now();
+const ease = t => 1 - Math.pow(1 - t, 3);
+
+// background sky (still)
+const SKY = Array.from({ length: 260 }, () => ({ x: Math.random(), y: Math.random() * .8, r: Math.random() * 1 + .2, p: Math.random() * 6.3 }));
+// flying stars: launch from the horizon, curve up, settle in place
+const FLY = Array.from({ length: 70 }, (_, i) => {
+  const tx = Math.random(), ty = .06 + Math.random() * .55;
+  return { sx: .2 + Math.random() * .6, tx, ty, d: .2 + i * .035 + Math.random() * .4, s: 1.1 + Math.random() * .9, bend: (Math.random() - .5) * .5 };
+});
+
+// letters
+const wEl = document.getElementById('w');
+'MARSAD'.split('').forEach(ch => { const s = document.createElement('span'); s.textContent = ch; const i = document.createElement('i'); i.textContent = ch; s.appendChild(i); wEl.appendChild(s); });
+const letters = [...wEl.children];
+const STEPS = [[0, 'Preparing the sky…'], [.25, 'Placing the stars…'], [.5, 'Pointing the telescope…'], [.78, 'Loading your projects…'], [.97, 'Ready.']];
+
+// telescope: tube on a tripod, bottom-left, swings from flat to ~38° up
+function telescope(k) {
+  const bx = W * .085, by = H - 34, ang = -(.08 + .58 * ease(k));
+  x.save(); x.strokeStyle = 'rgba(201,189,255,.9)'; x.fillStyle = 'rgba(201,189,255,.9)'; x.lineWidth = 1.6; x.lineCap = 'round';
+  // tripod
+  const hx = bx, hy = by - 46;
+  [[-26, 0], [24, 0], [3, 4]].forEach(([dx, dy]) => { x.beginPath(); x.moveTo(hx, hy); x.lineTo(bx + dx, by + dy); x.stroke(); });
+  x.beginPath(); x.arc(hx, hy, 3.4, 0, 6.3); x.fill();
+  // tube
+  x.translate(hx, hy); x.rotate(ang);
+  const L = 70;
+  x.beginPath(); x.moveTo(-26, -5); x.lineTo(L, -9); x.lineTo(L, 9); x.lineTo(-26, 5); x.closePath(); x.stroke();
+  x.beginPath(); x.moveTo(L - 14, -10); x.lineTo(L - 14, 10); x.stroke();          // lens ring
+  x.beginPath(); x.moveTo(-26, -3); x.lineTo(-38, -2); x.lineTo(-38, 2); x.lineTo(-26, 3); x.stroke(); // eyepiece
+  x.beginPath(); x.moveTo(18, -7); x.lineTo(46, -16); x.lineTo(52, -14); x.lineTo(26, -6); x.stroke(); // finder
+  // view beam
+  const g = x.createLinearGradient(L, 0, L + 520, 0);
+  g.addColorStop(0, `rgba(142,116,255,${.16 * k})`); g.addColorStop(1, 'rgba(142,116,255,0)');
+  x.fillStyle = g; x.beginPath(); x.moveTo(L, -9); x.lineTo(L + 520, -120); x.lineTo(L + 520, 120); x.lineTo(L, 9); x.fill();
+  x.restore();
+  // horizon line
+  const hg = x.createLinearGradient(0, 0, W, 0);
+  hg.addColorStop(0, 'rgba(142,116,255,0)'); hg.addColorStop(.5, 'rgba(142,116,255,.35)'); hg.addColorStop(1, 'rgba(142,116,255,0)');
+  x.strokeStyle = hg; x.lineWidth = 1; x.beginPath(); x.moveTo(0, by + 4); x.lineTo(W, by + 4); x.stroke();
+}
+
+let finished = false;
+window.done = () => { finished = true; };
+
+function frame(now) {
+  const t = (now - T0) / 1000, p = Math.min(1, t / DUR);
+  x.fillStyle = '#05061A'; x.fillRect(0, 0, W, H);
+  const glow = x.createRadialGradient(W * .5, H * .38, 0, W * .5, H * .38, W * .55);
+  glow.addColorStop(0, 'rgba(90,60,220,.22)'); glow.addColorStop(1, 'rgba(90,60,220,0)');
+  x.fillStyle = glow; x.fillRect(0, 0, W, H);
+
+  for (const s of SKY) { const a = (.25 + .3 * Math.abs(Math.sin(t * .8 + s.p))) * Math.min(1, t * 1.5); x.fillStyle = `rgba(235,230,255,${a})`; x.beginPath(); x.arc(s.x * W, s.y * H, s.r, 0, 6.3); x.fill(); }
+
+  for (const f of FLY) {
+    const k = Math.max(0, Math.min(1, (t - f.d) / 1.5)); if (!k) continue;
+    const e = ease(k), sx = f.sx * W, sy = H - 30, tx = f.tx * W, ty = f.ty * H;
+    const cx = (sx + tx) / 2 + f.bend * W, cy = sy - (sy - ty) * .2;
+    const qx = (1 - e) * (1 - e) * sx + 2 * (1 - e) * e * cx + e * e * tx, qy = (1 - e) * (1 - e) * sy + 2 * (1 - e) * e * cy + e * e * ty;
+    if (k < 1) { // trail
+      const e2 = ease(Math.max(0, k - .08));
+      const px = (1 - e2) * (1 - e2) * sx + 2 * (1 - e2) * e2 * cx + e2 * e2 * tx, py = (1 - e2) * (1 - e2) * sy + 2 * (1 - e2) * e2 * cy + e2 * e2 * ty;
+      const tg = x.createLinearGradient(px, py, qx, qy); tg.addColorStop(0, 'rgba(201,189,255,0)'); tg.addColorStop(1, 'rgba(255,255,255,.9)');
+      x.strokeStyle = tg; x.lineWidth = f.s; x.beginPath(); x.moveTo(px, py); x.lineTo(qx, qy); x.stroke();
+    }
+    const tw = k === 1 ? .7 + .3 * Math.sin(t * 3 + f.tx * 20) : 1;
+    x.fillStyle = `rgba(255,255,255,${tw})`; x.beginPath(); x.arc(qx, qy, f.s * (k === 1 ? .9 : 1.2), 0, 6.3); x.fill();
+  }
+
+  telescope(Math.min(1, Math.max(0, (t - .8) / 2.2)));
+
+  // word fills letter by letter between 25% and 85%
+  letters.forEach((l, i) => l.classList.toggle('on', p > .25 + i * .1));
+  document.getElementById('tag').classList.toggle('on', p > .88);
+  const shown = Math.round(p * p * (3 - 2 * p) * 100);
+  document.getElementById('pct').textContent = shown + '%';
+  document.getElementById('bar').style.width = shown + '%';
+  let label = STEPS[0][1]; for (const [at, s] of STEPS) if (shown / 100 >= at) label = s;
+  document.getElementById('step').textContent = label;
+
+  if (p < 1 || !finished) requestAnimationFrame(frame);
+  else window.marsadSetup?.finished();
+}
+requestAnimationFrame(frame);
+setTimeout(() => window.marsadSetup?.finished(), (DUR + .6) * 1000); // never block the app
+})();
+</script>
+</body>
+</html>
