@@ -1,15 +1,30 @@
 /**
  * MARSAD backend — Google Apps Script web app, running as Ahmed (View access on the sheets).
  * Every request must carry a Google ID token from a company account (gie.xyz / gie.ae).
- * Personal data (phones, ID numbers / photos, IP) never leaves this script.
+ * Personal data (phones, ID numbers / photos, IP, emails, names) never leaves this script:
+ * only counts and groupings go back to the app.
  *
- * Script properties to set (Project settings → Script properties):
+ * Script properties (Project settings → Script properties):
  *   CLIENT_ID   = the OAuth web client id used by the app
  *   ADMINS      = comma-separated emails allowed to change Settings (e.g. ahmed.emad@gie.xyz)
  */
 
 var DOMAINS = ['gie.xyz', 'gie.ae'];
-var PII = /(phone|mobile|whats ?app|national|id ?(no|number|card)|passport|\bip\b|ip address|photo|image|upload|رقم|هاتف|موبايل|تليفون|بطاق|قومي|صورة)/i;
+
+// ---------- per-project reading rules (Settings can override any of these) ----------
+// teamsTab: one row = one team · status/paid: only paid rows count (paid projects) ·
+// membersTab: one row = one team with Member 1…N columns, joined by team name.
+var PRESETS = {
+  'seaperch-na': {
+    sheet: 'https://docs.google.com/spreadsheets/d/1MGiLkhQWDOL8SWrRkbGw6nowfLjL86yJukVXTLyA7xw',
+    teamsTab: 'Supervisor Registration', team: 'Team Name', track: 'Competition class',
+    status: 'Status', paidValue: 'completed', amount: 'Amount', currency: 'EGP',
+    country: 'Country', place: 'State/Province', city: 'City', kit: 'Do you need a SeaPerch kit?',
+    date: 'Date', email: ['Email'], testFields: ['Team Name', 'School or organisation', 'Organisation'],
+    membersTab: 'Members Data Information', membersTeam: 'Team Name', membersCount: 'How many team members? (1–4)',
+    memberGender: /^Member \d+ Gender$/, memberEmail: /^Member \d+ Email Address$/
+  }
+};
 
 function doPost(e) {
   var out;
@@ -32,7 +47,8 @@ function doPost(e) {
 // ---------- auth ----------
 function verify_(idToken) {
   if (!idToken) throw new Error('Sign in with your GIE account.');
-  var cache = CacheService.getScriptCache(), key = 'tok:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, idToken));
+  var cache = CacheService.getScriptCache();
+  var key = 'tok:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, idToken));
   var hit = cache.get(key);
   if (hit) return JSON.parse(hit);
   var res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken), { muteHttpExceptions: true });
@@ -40,9 +56,9 @@ function verify_(idToken) {
   var t = JSON.parse(res.getContentText());
   var clientId = PropertiesService.getScriptProperties().getProperty('CLIENT_ID');
   if (clientId && t.aud !== clientId) throw new Error('Wrong app.');
-  var domain = String(t.email || '').split('@')[1];
-  if (t.email_verified !== 'true' && t.email_verified !== true) throw new Error('Email not verified.');
-  if (DOMAINS.indexOf(String(domain).toLowerCase()) < 0) throw new Error('Use your GIE account (gie.xyz or gie.ae).');
+  if (String(t.email_verified) !== 'true') throw new Error('Email not verified.');
+  var domain = String(t.email || '').split('@')[1] || '';
+  if (DOMAINS.indexOf(domain.toLowerCase()) < 0) throw new Error('Use your GIE account (gie.xyz or gie.ae).');
   var user = { email: t.email, name: t.given_name || t.name || '' };
   cache.put(key, JSON.stringify(user), 600);
   return user;
@@ -61,75 +77,144 @@ function getSettings_(id) {
 
 function saveSettings_(user, id, settings) {
   if (!isAdmin_(user.email)) throw new Error('Only admins can change Settings.');
-  if (!/^[a-z0-9-]+$/.test(id || '')) throw new Error('Bad project id.');
+  if (!/^[a-z0-9_-]+$/.test(id || '')) throw new Error('Bad project id.');
   var merged = Object.assign(getSettings_(id), settings || {});
   PropertiesService.getScriptProperties().setProperty('settings:' + id, JSON.stringify(merged));
-  CacheService.getScriptCache().remove('proj:' + id);
+  CacheService.getScriptCache().removeAll(['proj:' + id, 'summary']);
   return { ok: true };
 }
 
-function allIds_() {
-  return Object.keys(PropertiesService.getScriptProperties().getProperties())
-    .filter(function (k) { return k.indexOf('settings:') === 0; })
-    .map(function (k) { return k.slice(9); });
+function config_(id) {
+  var s = getSettings_(id), app = getSettings_('_app');
+  var c = Object.assign({}, PRESETS[id] || {}, s);
+  if (s.regSheet) c.sheet = s.regSheet;
+  c.hideTests = !!app.hideTests;
+  return c;
 }
 
 // ---------- reading sheets ----------
-// Forminator headers look like "Label|type-n" → keep the label, remember the type.
-function cleanHeader_(h) {
-  var parts = String(h).split('|');
-  return { label: parts[0].trim(), type: (parts[1] || '').replace(/-\d+$/, '').trim() };
-}
-
-function readSheet_(url, tab) {
+// Forminator headers look like "Label|type-n" → keep the label.
+function readTab_(url, tab) {
   var ss = SpreadsheetApp.openByUrl(url);
   var sh = tab ? ss.getSheetByName(tab) : ss.getSheets()[0];
-  var values = sh.getDataRange().getValues();
-  var heads = values.shift().map(cleanHeader_);
-  var keep = heads.map(function (h) { return !PII.test(h.label) && h.type !== 'upload'; });
-  var rows = values.filter(function (r) { return r.join('').trim() !== ''; }).map(function (r) {
-    var o = {};
-    heads.forEach(function (h, i) { if (keep[i]) o[h.label] = r[i]; });
-    return o;
+  if (!sh) throw new Error('Tab not found: ' + tab);
+  var values = sh.getDataRange().getDisplayValues();
+  var heads = values.shift().map(function (h) { return String(h).split('|')[0].trim(); });
+  return values.filter(function (r) { return r.join('').trim() !== ''; }).map(function (r) {
+    var o = {}; heads.forEach(function (h, i) { o[h] = r[i]; }); return o;
   });
-  return { headers: heads.filter(function (h, i) { return keep[i]; }).map(function (h) { return h.label; }), rows: rows };
 }
 
-function countBy_(rows, col) {
-  var m = {};
-  if (!col) return m;
-  rows.forEach(function (r) { var k = String(r[col] || 'Not set').trim(); m[k] = (m[k] || 0) + 1; });
-  return m;
-}
-
-// Settings per project may name: regSheet, regTab, trackCol, genderCol, girlsValue, placeCol, dateCol.
 function project_(id) {
   var cache = CacheService.getScriptCache(), hit = cache.get('proj:' + id);
   if (hit) return JSON.parse(hit);
-  var s = getSettings_(id);
-  if (!s.regSheet) return null;
-  var data = readSheet_(s.regSheet, s.regTab);
-  var rows = data.rows, weekAgo = Date.now() - 7 * 864e5;
-  var out = {
-    teams: rows.length,
-    headers: data.headers,
-    byTrack: countBy_(rows, s.trackCol),
-    byPlace: countBy_(rows, s.placeCol),
-    weekNew: s.dateCol ? rows.filter(function (r) { return new Date(r[s.dateCol]).getTime() >= weekAgo; }).length : null
-  };
-  if (s.genderCol) {
-    var girls = rows.filter(function (r) { return String(r[s.genderCol]).toLowerCase().indexOf((s.girlsValue || 'female').toLowerCase()) >= 0; }).length;
-    out.girlsPct = rows.length ? Math.round(girls / rows.length * 100) : 0;
-  }
-  cache.put('proj:' + id, JSON.stringify(out), 300);
+  var c = config_(id);
+  if (!c.sheet) return null;
+  var teams = readTab_(c.sheet, c.teamsTab);
+  var members = c.membersTab ? readTab_(c.sheet, c.membersTab) : [];
+  var out = summarize_(teams, members, c, new Date());
+  cache.put('proj:' + id, JSON.stringify(out), 120);
   return out;
 }
 
 function summary_() {
+  var cache = CacheService.getScriptCache(), hit = cache.get('summary');
+  if (hit) return JSON.parse(hit);
+  var ids = Object.keys(PRESETS).concat(Object.keys(PropertiesService.getScriptProperties().getProperties())
+    .filter(function (k) { return k.indexOf('settings:') === 0 && k !== 'settings:_app'; })
+    .map(function (k) { return k.slice(9); }));
   var out = {};
-  allIds_().forEach(function (id) {
-    try { var p = project_(id); if (p) out[id] = { teams: p.teams, girlsPct: p.girlsPct, byTrack: p.byTrack, weekNew: p.weekNew }; }
+  ids.filter(function (v, i) { return ids.indexOf(v) === i; }).forEach(function (id) {
+    try { var p = project_(id); if (p) out[id] = { teams: p.teams, people: p.people, girlsPct: p.girlsPct, byTrack: p.byTrack, weekNew: p.weekNew, pending: p.pending }; }
     catch (e) { out[id] = { error: 'Could not read the sheet.' }; }
   });
+  cache.put('summary', JSON.stringify(out), 120);
   return out;
 }
+
+// =====================================================================
+// Pure part (no Google services) — also run by tests/summarize.test.mjs
+// =====================================================================
+
+var TEST_WORD = /(^|[^a-z])(test|gie)([^a-z]|$)/i;   // a team / school named "test" or "GIE"
+
+// A row is a test when any email is a GIE address, or the team / school / organisation says "test" or "GIE".
+// Only applied when Settings → "Hide test registrations" is on (off by default, so IT tests count while we check the numbers).
+function isTest_(row, c) {
+  var emails = (c.email || []).map(function (k) { return String(row[k] || ''); });
+  if (emails.some(function (e) { return /@gie\.(xyz|ae)\s*$/i.test(e); })) return true;
+  return (c.testFields || [c.team]).some(function (k) { return TEST_WORD.test(String(row[k] || '').trim()); });
+}
+
+function parseDate_(s) {
+  var m = String(s || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); // dd/mm/yyyy (Forminator)
+  return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null;
+}
+
+function count_(rows, fn) {
+  var m = {};
+  rows.forEach(function (r) { var k = fn(r); if (k) m[k] = (m[k] || 0) + 1; });
+  return m;
+}
+
+function cleanTrack_(s) { return String(s || '').replace(/\s*class\s*$/i, '').replace(/\s*school\s*$/i, '').trim() || 'Not set'; }
+
+// Egyptian governorates: Arabic or English spellings → one English name. Anything else → "Needs review".
+var GOVS = {
+  'Cairo': ['cairo', 'القاهرة', 'القاهره'], 'Giza': ['giza', 'الجيزة', 'الجيزه'], 'Alexandria': ['alexandria', 'alex', 'الإسكندرية', 'الاسكندرية', 'اسكندرية', 'الاسكندريه'],
+  'Qalyubia': ['qalyubia', 'qaliubiya', 'القليوبية'], 'Sharqia': ['sharqia', 'sharkia', 'الشرقية'], 'Dakahlia': ['dakahlia', 'dakahleya', 'الدقهلية'],
+  'Gharbia': ['gharbia', 'الغربية'], 'Monufia': ['monufia', 'menofia', 'المنوفية'], 'Beheira': ['beheira', 'البحيرة'], 'Kafr El Sheikh': ['kafr el sheikh', 'kafr elsheikh', 'كفر الشيخ'],
+  'Damietta': ['damietta', 'دمياط'], 'Port Said': ['port said', 'بورسعيد', 'بور سعيد'], 'Ismailia': ['ismailia', 'الإسماعيلية', 'الاسماعيلية'], 'Suez': ['suez', 'السويس'],
+  'Fayoum': ['fayoum', 'faiyum', 'الفيوم'], 'Beni Suef': ['beni suef', 'بني سويف'], 'Minya': ['minya', 'المنيا'], 'Assiut': ['assiut', 'asyut', 'أسيوط', 'اسيوط'],
+  'Sohag': ['sohag', 'سوهاج'], 'Qena': ['qena', 'قنا'], 'Luxor': ['luxor', 'الأقصر', 'الاقصر'], 'Aswan': ['aswan', 'أسوان', 'اسوان'],
+  'Red Sea': ['red sea', 'hurghada', 'البحر الأحمر', 'البحر الاحمر', 'الغردقة'], 'New Valley': ['new valley', 'الوادي الجديد'], 'Matrouh': ['matrouh', 'marsa matrouh', 'مطروح'],
+  'North Sinai': ['north sinai', 'شمال سيناء'], 'South Sinai': ['south sinai', 'جنوب سيناء']
+};
+function governorate_(state, city) {
+  var txt = (String(state || '') + ' | ' + String(city || '')).toLowerCase();
+  for (var g in GOVS) if (GOVS[g].some(function (w) { return txt.indexOf(w) >= 0; })) return g;
+  return 'Needs review';
+}
+
+function summarize_(teamRows, memberRows, c, now) {
+  var hidden = 0;
+  var rows = teamRows.filter(function (r) { if (c.hideTests && isTest_(r, c)) { hidden++; return false; } return true; });
+  var isPaid = function (r) { return !c.status || String(r[c.status] || '').trim().toLowerCase() === String(c.paidValue || '').toLowerCase(); };
+  var paid = rows.filter(isPaid), pending = rows.filter(function (r) { return !isPaid(r); });
+
+  // members joined by team name (paid teams only)
+  var paidNames = {}; paid.forEach(function (r) { paidNames[String(r[c.team] || '').trim().toLowerCase()] = true; });
+  var people = 0, girls = 0, boys = 0, gendered = 0;
+  memberRows.forEach(function (m) {
+    if (!paidNames[String(m[c.membersTeam] || '').trim().toLowerCase()]) return;
+    var keys = Object.keys(m).filter(function (k) { return c.memberGender && c.memberGender.test(k); });
+    var n = parseInt(m[c.membersCount], 10) || keys.filter(function (k) { return m[k]; }).length;
+    people += n;
+    keys.forEach(function (k) { var g = String(m[k] || '').toLowerCase(); if (!g) return; gendered++; if (/female|girl|أنثى|انثى/.test(g)) girls++; else if (/male|boy|ذكر/.test(g)) boys++; });
+  });
+
+  var weekAgo = now.getTime() - 7 * 864e5, twoWeeks = now.getTime() - 14 * 864e5;
+  var day = function (r) { var d = parseDate_(r[c.date]); return d ? d.getTime() : 0; };
+  var byDay = count_(paid, function (r) { var d = parseDate_(r[c.date]); return d ? d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) : null; });
+  var income = c.amount ? paid.reduce(function (s, r) { return s + (parseFloat(String(r[c.amount]).replace(/[^\d.]/g, '')) || 0); }, 0) : null;
+
+  return {
+    teams: paid.length,
+    pending: pending.length,                       // started registration, did not pay
+    hiddenTests: hidden,
+    people: people || null,
+    girls: gendered ? girls : null,
+    girlsPct: gendered ? Math.round(girls / gendered * 100) : null,
+    byTrack: count_(paid, function (r) { return cleanTrack_(r[c.track]); }),
+    byCountry: c.country ? count_(paid, function (r) { return String(r[c.country] || 'Not set').trim(); }) : {},
+    byGovernorate: c.place ? count_(paid.filter(function (r) { return /egypt|مصر/i.test(String(r[c.country] || 'Egypt')); }), function (r) { return governorate_(r[c.place], r[c.city]); }) : {},
+    kits: c.kit ? count_(paid, function (r) { return /^y|نعم/i.test(String(r[c.kit] || '')) ? 'Needs a kit' : 'Has a kit'; }) : {},
+    byDay: byDay,
+    weekNew: paid.filter(function (r) { return day(r) >= weekAgo; }).length,
+    prevWeekNew: paid.filter(function (r) { return day(r) >= twoWeeks && day(r) < weekAgo; }).length,
+    income: income, currency: c.currency || null,
+    updated: now.toISOString()
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { summarize_: summarize_, isTest_: isTest_, governorate_: governorate_, PRESETS: PRESETS };
