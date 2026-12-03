@@ -37,14 +37,21 @@ public/logos/         project logos + GIE white logo
 
 1. New Apps Script project on Ahmed's account → paste `apps-script/Code.gs` and `appsscript.json`.
 2. Script properties: `CLIENT_ID` (OAuth web client id) and `ADMINS` (emails who can change Settings).
+   Run `setup()` once — it creates the **MARSAD — Data** sheet (kit shipping log) in your Drive.
 3. Deploy → Web app → Execute as **me**, access **Anyone** (every call still checks the company Google token).
 4. Put the `/exec` URL in `src/config.js` → `API_URL`, and the client id in `GOOGLE_CLIENT_ID`.
+5. Google Cloud (same project as GIE Pulse is fine): enable **Gmail API** and **People API**; on the OAuth consent screen add the scopes
+   `gmail.send`, `contacts.readonly`, `contacts.other.readonly`, `directory.readonly` (used only when someone sends a report by email).
 
 ## Rules the app follows
 
 - Company accounts only (gie.xyz / gie.ae) — checked again in the backend before any data.
 - Phones, ID numbers / photos and IP addresses are dropped in the backend and never reach the app.
 - Management tab: every number has a question title, a description line, a takeaway and ⓘ for detail.
+- Overview-only people (Settings → Overview only) see the overview and nothing else — the backend strips names, contacts, money and More details for them.
+- Robotics: a team has paid when it has an order ID (a 0 amount with a voucher still counts).
+- Every number opens the teams behind it; More details lists open with names, mobiles and emails, and kits can be marked as shipped.
+- Send by email: one-page PDF of the overview or More details, from the user's own Gmail, with Gmail-style suggestions.
 - No money on Home or in the management tab. Robotics only: More details shows fee × paying teams. Ministry teams are added by hand (they are not in the sheet).
 - Status comes from the dates (Settings can override). Target = Settings, else agreed target, else last year + 10%.
 
