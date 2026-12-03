@@ -14,6 +14,8 @@
  */
 
 var DOMAINS = ['gie.xyz', 'gie.ae'];
+// Overview-only people (Settings can add more).
+var DEFAULT_VIEWERS = ['tarek.salah@gie.xyz', 'm.aboud@gie.xyz'];
 
 // ---------- per-project reading rules (Settings can override any of these) ----------
 var PRESETS = {
@@ -32,7 +34,18 @@ var PRESETS = {
     target: 45, lastYear: 35
   }
 };
-var NAMES = { 'seaperch-na': 'SeaPerch North Africa' };
+// Same model as SeaPerch for the other robotics competitions (paid = order ID, kits shipped to paying teams).
+// Sheet links and column names come in Settings when the new forms open; fees are per class in EGP.
+PRESETS['minesweepers'] = { kind: 'robotics', paidId: 'Order ID', amount: 'Amount', currency: 'EGP', target: 50, lastYear: 49,
+  fee: { byTrack: { Scouts: 5000, Junior: 10000, Academia: 10000 }, kits: {}, currency: 'EGP' } };
+PRESETS['metal-monsters'] = { kind: 'robotics', paidId: 'Order ID', amount: 'Amount', currency: 'EGP', target: 50, lastYear: 20,
+  fee: { byTrack: { 'Light weight': 5000, 'Mid weight': 10000 }, kits: {}, currency: 'EGP' } };
+// Idea competitions: no payment. Teams apply; the best ideas are selected into the after-filtration sheet and move up.
+// stages: in order. A later stage (semi-final, final, winner) can come from a column in the filtration sheet (stage).
+// Fanni Mobtaker also ships kits, only to approved teams (kitFor: 'approved').
+// Approved = the team is in the "after filtration" sheet (Settings → Filtration sheet link; linked by a shared column).
+PRESETS['fanni'] = { kind: 'ideas', stages: ['Registered', 'Approved', 'Semi-final', 'Final', 'Winner'], approvedStage: 'Approved', kitFor: 'approved', target: 3300, lastYear: 3000 };
+var NAMES = { 'seaperch-na': 'SeaPerch North Africa', 'minesweepers': 'Minesweepers', 'metal-monsters': 'Metal Monsters', 'fanni': 'Fanni Mobtaker' };
 
 function doPost(e) {
   var out;
@@ -81,7 +94,7 @@ function isAdmin_(email) {
   return list.map(function (s) { return s.trim(); }).indexOf(String(email).toLowerCase()) >= 0;
 }
 function isViewer_(email) {
-  return (getSettings_('_app').viewers || []).map(function (s) { return String(s).trim().toLowerCase(); }).indexOf(String(email).toLowerCase()) >= 0;
+  return DEFAULT_VIEWERS.concat(getSettings_('_app').viewers || []).map(function (s) { return String(s).trim().toLowerCase(); }).indexOf(String(email).toLowerCase()) >= 0;
 }
 
 // ---------- settings ----------
@@ -102,6 +115,8 @@ function config_(id) {
   var c = Object.assign({}, PRESETS[id] || {}, s);
   if (s.regSheet) c.sheet = s.regSheet;
   if (s.usdRate) c.usdRate = +s.usdRate;
+  if (s.filSheet) c.filSheet = s.filSheet;
+  if (s.join) c.join = s.join;
   c.hideTests = !!app.hideTests;
   return c;
 }
@@ -128,7 +143,9 @@ function project_(id) {
     var members = c.membersTab ? readTab_(c.sheet, c.membersTab) : [];
     var contacts = null;
     if (c.contactTab) { try { contacts = readTab_(c.sheet, c.contactTab); } catch (e) { contacts = null; } } // tab may not exist
-    out = summarize_(teams, members, c, new Date(), contacts);
+    var filtered = null;
+    if (c.filSheet) { try { filtered = readTab_(c.filSheet, c.filTab); } catch (e) { filtered = null; } }
+    out = summarize_(teams, members, c, new Date(), contacts, filtered);
     try { cache.put('proj:' + id, JSON.stringify(out), 120); } catch (e) { /* too large for cache: fine */ }
   }
   applyShipping_(out, shipping_(id)); // always fresh
@@ -268,7 +285,7 @@ function s_target_(c) { return c.target ? +c.target : (c.lastYear ? Math.round(c
 // Pick a column by name pattern (Contact Us forms differ per project).
 function pick_(row, re) { for (var k in row) if (re.test(k)) return row[k]; return ''; }
 
-function summarize_(teamRows, memberRows, c, now, contactRows) {
+function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
   var hidden = 0;
   var rows = teamRows.filter(function (r) { if (c.hideTests && isTest_(r, c)) { hidden++; return false; } return true; });
   var isPaid = c.paidId ? function (r) { return String(r[c.paidId] || '').trim() !== ''; }
@@ -292,13 +309,36 @@ function summarize_(teamRows, memberRows, c, now, contactRows) {
   var egypt = function (r) { return /egypt|مصر/i.test(String(r[c.country] || 'Egypt')); };
   var income = c.amount ? paid.reduce(function (s, r) { return s + (parseFloat(String(r[c.amount]).replace(/[^\d.]/g, '')) || 0); }, 0) : null;
 
+  // stages (idea competitions). Approved = found in the after-filtration sheet, linked by c.join (default: team name).
+  var norm = function (v) { return String(v || '').trim().toLowerCase().replace(/\s+/g, ' '); };
+  var joinKey = c.join || c.team, filIndex = null;
+  if (filteredRows) { filIndex = {}; filteredRows.forEach(function (f) { var k = norm(f[joinKey]); if (k) filIndex[k] = f; }); }
+  var stageOf = function (r) {
+    if (!c.stages) return '';
+    var f = filIndex ? filIndex[norm(r[joinKey])] : null;
+    var later = String((f && c.stage ? f[c.stage] : (!filIndex && c.stage ? r[c.stage] : '')) || '').trim().toLowerCase();
+    if (later) { // exact name first, then the longest stage name inside the text ("semi-final" is not "final")
+      var hit = c.stages.filter(function (st) { return st.toLowerCase() === later; })[0]
+        || c.stages.slice(1).filter(function (st) { return later.indexOf(st.toLowerCase()) >= 0; }).sort(function (x, y) { return y.length - x.length; })[0];
+      if (hit && hit !== c.stages[0]) return hit;
+    }
+    if (f) return c.approvedStage || c.stages[1];
+    return c.stages[0];
+  };
+  var approvedIdx = c.stages && c.approvedStage ? c.stages.indexOf(c.approvedStage) : -1;
+  var isApproved = function (r) { return approvedIdx >= 0 && c.stages.indexOf(stageOf(r)) >= approvedIdx; };
+  var kitFor = function (r, isP) {
+    if (c.kitFor === 'approved') return isApproved(r) ? (c.kit ? kitOf_(r, c) : 'Kit') : '';
+    return c.kit && isP ? kitOf_(r, c) : '';
+  };
+
   // one record per team — the app filters these for every drill-down
   var record = function (r, isP) {
     return {
       key: String(r[c.paidId] || r['Submission ID'] || r[c.team] || ''), paid: isP,
       team: r[c.team] || '', track: cleanTrack_(r[c.track]), date: iso_(parseDate_(r[c.date])),
       country: String(r[c.country] || '').trim(), governorate: c.place && egypt(r) ? governorate_(r[c.place], r[c.city]) : '',
-      kit: c.kit && isP ? kitOf_(r, c) : '', members: isP ? !!withMembers[String(r[c.team] || '').trim().toLowerCase()] : null,
+      stage: stageOf(r), kit: kitFor(r, isP), members: isP ? !!withMembers[String(r[c.team] || '').trim().toLowerCase()] : null,
       supervisor: r[c.supervisor] || '', phone: r[c.phone] || '', email: (c.email || []).map(function (k) { return r[k]; }).filter(String)[0] || '',
       org: r[c.org] || '', amount: c.amount ? (parseFloat(String(r[c.amount]).replace(/[^\d.]/g, '')) || 0) : null
     };
@@ -321,7 +361,8 @@ function summarize_(teamRows, memberRows, c, now, contactRows) {
     byTrack: count_(paid, function (r) { return cleanTrack_(r[c.track]); }),
     byCountry: c.country ? count_(paid, function (r) { return String(r[c.country] || 'Not set').trim(); }) : {},
     byGovernorate: c.place ? count_(paid.filter(egypt), function (r) { return governorate_(r[c.place], r[c.city]); }) : {},
-    kits: c.kit ? count_(paidRecs, function (t) { return t.kit; }) : {},
+    kits: count_(paidRecs, function (t) { return t.kit; }),
+    funnel: c.stages ? c.stages.map(function (st, i) { return { stage: st, n: paidRecs.filter(function (t) { return c.stages.indexOf(t.stage) >= i; }).length }; }) : null,
     byDay: count_(paidRecs, function (t) { return t.date; }),
     weekNew: paid.filter(function (r) { return day(r) >= weekAgo; }).length,
     prevWeekNew: paid.filter(function (r) { return day(r) >= twoWeeks && day(r) < weekAgo; }).length,
