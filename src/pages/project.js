@@ -78,7 +78,7 @@ export function renderProject(root, id) {
         take: trend == null ? '' : trend > 0 ? `Up ${trend} on the week before.` : trend < 0 ? `Down ${-trend} on the week before.` : 'Same as the week before.' }),
       qcard({ q: 'Which class is strongest?', desc: 'Paid teams per class this year.', body: rows(data.byTrack, { last: lastTracks }),
         take: topTrack ? `${topTrack[0]} leads with ${num(topTrack[1])} teams.` : '' }),
-      data.pending != null ? qcard({ q: 'Who started but did not pay?', desc: 'Teams that opened the form but have no completed payment yet.',
+      data.pending != null ? qcard({ q: 'Who registered but did not pay?', desc: 'Teams with no order ID yet — they have not finished the payment step.',
         body: `<span class="big ${data.pending ? 'warn' : ''}">${num(data.pending)}</span><span class="of">teams waiting</span>`,
         take: data.pending ? 'Follow up with these supervisors this week — each one is a team we nearly have.' : 'No one is stuck at payment.',
         info: 'They are listed for the team in More details. They are not counted as teams.' }) : '',
@@ -99,11 +99,26 @@ export function renderProject(root, id) {
         body: `<span class="big">${data.income != null ? num(Math.round(data.income)) : '—'}</span><span class="of">${esc(data.currency || p.fee?.currency || '')} · ${num(data.teams)} paying teams</span>${ministry ? `<p class="of">Ministry teams (added by hand): ${esc(ministry)}</p>` : ''}`,
         info: `Fee: ${p.fee?.amount ? num(p.fee.amount) + ' ' + p.fee.currency + ' per team (EGP equivalent at the day’s rate)' : Object.entries(p.fee?.byTrack || {}).map(([k, v]) => `${k} ${num(v)} ${p.fee.currency}`).join(' · ')}. Amounts come from the payment column.`, cls: 'wide' }));
     }
-    if (data.kits && Object.keys(data.kits).length) parts.push(qcard({ q: 'How many teams need a kit?', desc: 'From the registration form.', body: rows(data.kits) }));
-    if (p.governorates === 'details') parts.push(qcard({ q: 'Teams by governorate', desc: 'Egyptian teams. Spelling in Arabic or English is matched to one name; unclear entries show as Needs review.', body: rows(data.byGovernorate) }));
-    if (data.byCountry && Object.keys(data.byCountry).length) parts.push(qcard({ q: 'Teams by country', desc: 'Where paid teams registered from.', body: rows(data.byCountry) }));
+    if (data.kits && Object.keys(data.kits).length) {
+      const need = Object.entries(data.kits).filter(([k]) => k !== 'Has a kit').reduce((n, [, v]) => n + v, 0);
+      parts.push(qcard({ q: 'Who needs a kit, and which one?', desc: 'Paid teams that asked for a kit, by kit type.', body: rows(data.kits),
+        take: `${num(need)} kits to prepare.`, info: 'Kit type comes from the form, or from the amount paid: registration $250 + Drive pack $140 / Kit without battery $170 / Full kit $200, at the day\u2019s dollar rate. If it cannot be told apart it shows as Kit type unknown.' }));
+    }
+    if (data.questions) {
+      const qd = data.questions;
+      parts.push(qcard({ q: 'Questions from the website', desc: 'Messages from the Contact us form.',
+        body: `<div class="duo"><div><span class="big ${qd.today ? 'warn' : ''}">${num(qd.today)}</span><span class="of">today</span></div><div><span class="big dim">${num(qd.yesterday)}</span><span class="of">yesterday</span></div></div><p class="of">${num(qd.week)} this week · ${num(qd.total)} in total</p>`,
+        take: qd.today ? 'Answer today\u2019s questions before the end of the day.' : 'No new questions today.' }));
+    }
+    const fu = data.followUp;
+    const table = list => list.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>Team</th><th>Supervisor</th><th>Mobile</th><th>School / organisation</th><th>Class</th></tr></thead><tbody>${list.map(r => `<tr><td>${esc(r.team)}</td><td>${esc(r.supervisor)}</td><td class="nowrap"><a href="tel:${esc(String(r.phone).replace(/[^+\d]/g, ''))}">${esc(r.phone)}</a></td><td>${esc(r.org)}</td><td>${esc(r.track)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="ok">\u2713 Nobody to follow up.</p>';
+    if (fu) {
+      parts.push(qcard({ q: 'Paid, but team names not added yet', desc: 'These supervisors paid but have not filled in their team members. Call them to finish.', body: table(fu.noMembers), cls: 'wide' }));
+      parts.push(qcard({ q: 'Registered, but not paid yet', desc: 'No order ID yet, so they are not counted as teams.', body: table(fu.notPaid), cls: 'wide' }));
+    }
     parts.push(qcard({ q: 'Data checks', desc: 'Things to clean in the sheet.', body: `<ul class="list">
-      <li><span>Started, not paid</span><b>${num(data.pending || 0)}</b></li>
+      <li><span>Registered, not paid</span><b>${num(data.pending || 0)}</b></li>
+      <li><span>Paid, team names missing</span><b>${num(data.followUp?.noMembers?.length || 0)}</b></li>
       <li><span>Governorate needs review</span><b>${num(data.byGovernorate?.['Needs review'] || 0)}</b></li>
       <li><span>Test registrations hidden</span><b>${num(data.hiddenTests || 0)}</b></li></ul>`, cls: 'wide' }));
     return `<div class="grid q-grid">${parts.join('')}</div>`;

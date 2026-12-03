@@ -37,6 +37,9 @@ export function qcard({ q, desc, take, info, body, cls = '' }) {
   </section>`;
 }
 
+// Phone layout: label each table cell with its column name.
+new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { const t = c.closest('table'); c.dataset.l = t.rows[0].cells[c.cellIndex]?.textContent || ''; } }).observe(document.documentElement, { childList: true, subtree: true });
+
 export function wireInfo(root) {
   root.addEventListener('click', e => {
     const b = e.target.closest('.info'); if (!b) return;
