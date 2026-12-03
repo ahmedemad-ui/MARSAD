@@ -1,6 +1,6 @@
 // MARSAD — one code base for web, Windows/Mac (Electron) and Android (Capacitor).
 // Routes: #/login · #/ (intro globe) · #/home · #/p/<id> · #/settings
-import { session } from './lib/auth.js';
+import { session, initDesktop } from './lib/auth.js';
 import { getApp } from './lib/store.js';
 import { startQuotes } from './lib/quotes.js';
 import { isLite } from './lib/device.js';
@@ -38,4 +38,5 @@ function route() {
 }
 
 addEventListener('hashchange', route);
-route();
+// Desktop: read the saved sign-in and the backend address first, then show the first screen.
+initDesktop().catch(() => {}).finally(route);
