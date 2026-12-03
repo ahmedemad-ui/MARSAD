@@ -2,16 +2,18 @@
 // last-year numbers. Saved on this device now; saved for everyone once the backend is set up.
 import { PROJECTS } from '../data/projects.js';
 import { getSettings, setSettings, getApp, setApp } from '../lib/store.js';
-import { saveProjectSettings } from '../lib/api.js';
+import { saveProjectSettings, getMe } from '../lib/api.js';
 import { topbar, wireTopbar, esc } from './ui.js';
 
 export function renderSettings(root) {
+  getMe().then(m => { if (m.viewer) location.hash = '/home'; }).catch(() => {});
   const a = getApp();
   root.innerHTML = topbar('settings') + `<main class="page settings">
     <h1>Settings</h1>
     <section class="panel"><h2>App</h2>
       <label>Quote every (seconds) on intro / loading<input type="number" min="2" id="qi" value="${a.quoteSecondsIntro}"></label>
       <label>Quote every (seconds) on Home<input type="number" min="5" id="qh" value="${a.quoteSecondsHome}"></label>
+      <label>Overview only — these people see the overview and nothing else (one email per line)<textarea id="vw" rows="3" placeholder="name@gie.xyz">${esc((a.viewers || []).join('\n'))}</textarea></label>
       <label class="check"><input type="checkbox" id="ht" ${a.hideTests ? 'checked' : ''}> Hide test registrations <span>GIE emails, and teams or schools named "test" or "GIE". Keep off while IT is testing.</span></label>
     </section>
     ${PROJECTS.map(p => {
@@ -25,6 +27,7 @@ export function renderSettings(root) {
           <label>Opens<input type="date" name="opens" value="${esc(d.opens || '')}"></label>
           <label>Closes<input type="date" name="closes" value="${esc(d.closes || '')}"></label>
           <label>Event / done<input type="date" name="done" value="${esc(d.done || '')}"></label>
+          ${p.kind === 'robotics' ? `<label>Dollar rate (EGP for $1)<input type="number" step="0.01" name="usdRate" value="${esc(s.usdRate || (p.id === 'seaperch-na' ? 54 : ''))}"></label>` : ''}
           ${p.kind === 'robotics' ? '<label>Ministry teams (per track, added by hand)<input type="text" name="ministry" value="' + esc(s.ministry || '') + '" placeholder="e.g. High 3, Middle 2"></label>' : ''}
           <button class="primary save" type="button">Save</button><span class="saved" role="status"></span>
         </div></details>`;
@@ -37,13 +40,18 @@ export function renderSettings(root) {
     setApp({ ...getApp(), hideTests: e.target.checked });
     try { await saveProjectSettings('_app', { hideTests: e.target.checked }); } catch { /* saved on this device */ }
   };
+  root.querySelector('#vw').onchange = async e => {
+    const viewers = e.target.value.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(x => /@/.test(x));
+    setApp({ ...getApp(), viewers });
+    try { await saveProjectSettings('_app', { viewers }); } catch { /* saved on this device */ }
+  };
   root.querySelector('#qh').onchange = e => setApp({ ...getApp(), quoteSecondsHome: +e.target.value || 15 });
 
   root.querySelectorAll('.save').forEach(btn => btn.onclick = async () => {
     const box = btn.closest('[data-id]'), id = box.dataset.id, f = n => box.querySelector(`[name=${n}]`)?.value || '';
     const dates = { opens: f('opens'), closes: f('closes'), done: f('done') };
     Object.keys(dates).forEach(k => { if (!dates[k]) delete dates[k]; });
-    const patch = { regSheet: f('regSheet'), filSheet: f('filSheet'), lastSheet: f('lastSheet'), target: +f('target') || null, ministry: f('ministry'), dates: Object.keys(dates).length ? dates : undefined };
+    const patch = { usdRate: +f('usdRate') || undefined, regSheet: f('regSheet'), filSheet: f('filSheet'), lastSheet: f('lastSheet'), target: +f('target') || null, ministry: f('ministry'), dates: Object.keys(dates).length ? dates : undefined };
     setSettings(id, patch);
     const msg = box.querySelector('.saved');
     try { await saveProjectSettings(id, patch); msg.textContent = 'Saved'; } catch (e) { msg.textContent = 'Saved on this device only — ' + e.message; }

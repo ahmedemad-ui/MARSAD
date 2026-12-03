@@ -2,7 +2,8 @@
 // No money on Home.
 import { PROJECTS } from '../data/projects.js';
 import { statusOf, targetOf } from '../lib/status.js';
-import { getSummary } from '../lib/api.js';
+import { getSummary, getReport } from '../lib/api.js';
+import { openCompose } from './mail.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num } from './ui.js';
 
 export function renderHome(root) {
@@ -38,7 +39,8 @@ export function renderHome(root) {
         <span><span class="nm">${esc(r.p.short)}</span><span class="of">${esc(line)}</span></span></a>`;
 
     root.querySelector('main').innerHTML = `
-      <section class="hero"><h1>Good to see you.</h1><p>${live.length} project${live.length === 1 ? ' is' : 's are'} open now.</p></section>
+      <section class="hero"><div><h1>Good to see you.</h1><p>${live.length} project${live.length === 1 ? ' is' : 's are'} open now.</p></div>
+        <button class="primary" type="button" id="send-all">Send overview by email</button></section>
 
       <h2 class="sec">Live now</h2>
       <div class="grid live-grid">${live.map(liveCard).join('') || '<p class="empty">No project is open right now.</p>'}</div>
@@ -56,6 +58,13 @@ export function renderHome(root) {
       <h2 class="sec">Completed</h2>
       <div class="grid small-grid">${done.map(r => smallCard(r, `${r.st.label}${r.p.lastYear?.total ? ' · final ' + num(r.s.teams || r.p.lastYear.total) + ' teams' : ''}`)).join('')}</div>
     `;
+    root.querySelector('#send-all').onclick = () => {
+      const ids = rows.filter(r => r.v || r.st.key === 'live').map(r => r.p.id);
+      const when = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+      openCompose({ title: 'Send the management overview', subject: `GIE projects — registration overview · ${when}`,
+        text: `Hello,\n\nPlease find attached the registration overview of our open projects as of ${when}.\n\nBest regards`,
+        file: () => getReport(ids, 'overview') });
+    };
   });
   return () => { alive = false; };
 }

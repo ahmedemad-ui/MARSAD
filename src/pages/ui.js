@@ -2,6 +2,7 @@
 // Rule for the management tab: title is a question + a description line + a takeaway + ⓘ for the extra detail.
 import { isDemo } from '../lib/api.js';
 import { session, signOut } from '../lib/auth.js';
+import { getMe, resetMe } from '../lib/api.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const num = n => (n ?? 0).toLocaleString('en');
@@ -13,7 +14,7 @@ export function topbar(active = '') {
     <nav class="links">
       <a href="#/" ${active === 'globe' ? 'aria-current="page"' : ''}>Globe</a>
       <a href="#/home" ${active === 'home' ? 'aria-current="page"' : ''}>Home</a>
-      <a href="#/settings" ${active === 'settings' ? 'aria-current="page"' : ''}>Settings</a>
+      <a href="#/settings" id="nav-set" hidden ${active === 'settings' ? 'aria-current="page"' : ''}>Settings</a>
     </nav>
     <div class="who">
       ${isDemo() ? '<span class="tag">Demo numbers</span>' : ''}
@@ -24,7 +25,8 @@ export function topbar(active = '') {
 }
 
 export function wireTopbar(root) {
-  root.querySelector('#signout')?.addEventListener('click', () => { signOut(); location.hash = '/login'; });
+  root.querySelector('#signout')?.addEventListener('click', () => { signOut(); resetMe(); location.hash = '/login'; });
+  getMe().then(m => { const a = root.querySelector('#nav-set'); if (a) a.hidden = !!m.viewer; }).catch(() => {});
 }
 
 // q: question title · desc: always-visible line · take: takeaway · info: extra detail behind ⓘ · body: the number/infographic
