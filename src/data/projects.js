@@ -36,7 +36,7 @@ export const PROJECTS = [
     tracks: ['High', 'Middle', 'Open'],
     fee: { amount: 250, currency: 'USD', alsoEGP: true },
     target: { total: 45 }, lastYear: { total: 35 },
-    dates: { opens: '2026-12-10', closes: '2027-03-15', event: '2027-04-15' }
+    dates: { opens: '2026-12-04', closes: '2027-03-15', event: '2027-04-15' }
   },
   {
     id: 'minesweepers', name: 'Minesweepers', short: 'Minesweepers', logo: 'mine.png', kind: 'robotics', region: 'EG',
