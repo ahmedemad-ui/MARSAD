@@ -4,10 +4,11 @@
 // kind: 'robotics' → paid teams, ministry teams join free, money only in More details.
 //       'ideas'    → teams register project ideas, AI labels each idea.
 // region: 'EG' | 'AE' | 'ARAB' — where the project sits on the globe.
+// liveNow / closedNow: status until dates are set in Settings. Open now (Dec 2026): SeaPerch North Africa, Deep Tech, Egypt AI & IoT.
 
 export const PROJECTS = [
   {
-    id: 'iot-eg', name: 'Egypt AI & IoT', short: 'AI & IoT', logo: 'iot.png', kind: 'ideas', region: 'EG',
+    id: 'iot-eg', name: 'Egypt AI & IoT', short: 'AI & IoT', logo: 'iot.png', kind: 'ideas', region: 'EG', liveNow: true,
     lat: 30.0, lon: 31.2, theme: 'iot', hasFiltration: true, governorates: 'management',
     tracks: ['Graduation Projects', 'STEM'],
     target: { total: 550, byTrack: { 'Graduation Projects': [250, 300], STEM: [200, 250] } },
@@ -15,7 +16,7 @@ export const PROJECTS = [
     labels: ['HealthTech', 'AgriTech', 'Smart Cities & Transport', 'Energy & Environment', 'EdTech', 'Industrial & Safety', 'FinTech', 'Networks & Communications']
   },
   {
-    id: 'deeptech', name: 'Deep Tech Geeks Egypt', short: 'Deep Tech', logo: 'dt.png', kind: 'ideas', region: 'EG',
+    id: 'deeptech', name: 'Deep Tech Geeks Egypt', short: 'Deep Tech', logo: 'dt.png', kind: 'ideas', region: 'EG', liveNow: true,
     lat: 31.2, lon: 29.9, theme: 'deeptech', hasFiltration: true, governorates: 'management',
     tracks: ['Graduation Projects', 'STEM'],
     target: { total: 550, byTrack: { 'Graduation Projects': [250, 300], STEM: [200, 250] } },
@@ -43,26 +44,24 @@ export const PROJECTS = [
     id: 'minesweepers', name: 'Minesweepers', short: 'Minesweepers', logo: 'mine.png', kind: 'robotics', region: 'EG',
     lat: 29.3, lon: 30.8, theme: 'mine', governorates: 'details',
     tracks: ['Scouts', 'Junior', 'Academia'],
-    fee: { currency: 'EGP', byTrack: { Scouts: 5000, Junior: 10000, Academia: 10000 } },
-    target: { total: 50 }, lastYear: { total: 49, byTrack: { Scouts: 20, Junior: 17, Academia: 12 } },
-    dates: { opens: '2027-05-01' }
+    fee: { currency: 'EGP', byTrack: { Scouts: 5000, Junior: 10000, Academia: 10000 } }, hasKits: true, // kit prices: to add
+    target: { total: 50 }, lastYear: { total: 49, byTrack: { Scouts: 20, Junior: 17, Academia: 12 } }, closedNow: true
   },
   {
     id: 'metal-monsters', name: 'Metal Monsters', short: 'Metal Monsters', logo: 'mm.png', kind: 'robotics', region: 'EG',
     lat: 30.9, lon: 31.6, theme: 'mm', governorates: 'details',
     tracks: ['Light weight', 'Mid weight'],
-    fee: { currency: 'EGP', byTrack: { 'Light weight': 5000, 'Mid weight': 10000 } },
-    target: { total: 50 }, lastYear: { total: 20, byTrack: { 'Light weight': 8, 'Mid weight': 12 } },
-    dates: { opens: '2027-05-01' }
+    fee: { currency: 'EGP', byTrack: { 'Light weight': 5000, 'Mid weight': 10000 } }, hasKits: true, // kit prices: to add
+    target: { total: 50 }, lastYear: { total: 20, byTrack: { 'Light weight': 8, 'Mid weight': 12 } }, closedNow: true
   },
   {
-    id: 'safe-ai', name: 'Safe AI Cup', short: 'Safe AI Cup', logo: 'safe.png', kind: 'ideas', region: 'AE',
+    id: 'safe-ai', closedNow: true, name: 'Safe AI Cup', short: 'Safe AI Cup', logo: 'safe.png', kind: 'ideas', region: 'AE',
     lat: 25.2, lon: 55.3, theme: 'safe', hasFiltration: true, emirates: true,
     tracks: ['Tweens (11–14)', 'Teens (15–18)', 'University (18–25)'],
     target: { total: 513 }, lastYear: { total: 466, people: 1500, girls: 760 }
   },
   {
-    id: 'iot-ae', name: 'UAE AI & IoT Challenge', short: 'UAE AI & IoT', logo: 'iot.png', kind: 'ideas', region: 'AE',
+    id: 'iot-ae', closedNow: true, name: 'UAE AI & IoT Challenge', short: 'UAE AI & IoT', logo: 'iot.png', kind: 'ideas', region: 'AE',
     lat: 24.45, lon: 54.4, theme: 'iot', emirates: true,
     tracks: ['High School', 'Startup', 'Graduation Projects'],
     target: { total: 576 }, lastYear: { total: 524, byTrack: { 'High School': 436, Startup: 40, 'Graduation Projects': 48 } }
