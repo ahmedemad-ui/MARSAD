@@ -1,0 +1,27 @@
+// A project's status comes from its dates (Settings can override them).
+// Live → between opens and closes · Soon → before opens · Closed → after closes · Done → after the event.
+
+import { getSettings } from './store.js';
+
+const fmt = d => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+export function statusOf(p, now = new Date()) {
+  const s = getSettings(p.id);
+  const d = { ...(p.dates || {}), ...(s.dates || {}) };
+  if (p.closedNow && !s.dates) return { key: 'closed', label: 'Closed' };
+  const t = now.getTime();
+  if (d.done && t >= +new Date(d.done)) return { key: 'done', label: 'Done' };
+  if (d.closes && t >= +new Date(d.closes)) return { key: 'closed', label: 'Closed' };
+  if (d.opens && t < +new Date(d.opens)) return { key: 'soon', label: 'Opens ' + fmt(d.opens), opens: d.opens };
+  if (d.opens) return { key: 'live', label: 'Live', closes: d.closes };
+  return { key: 'unknown', label: 'Set dates' };
+}
+
+// Target: the one in Settings, else the agreed one, else last year + 10%.
+export function targetOf(p) {
+  const s = getSettings(p.id);
+  if (s.target) return s.target;
+  if (p.target?.total) return p.target.total;
+  if (p.lastYear?.total) return Math.round(p.lastYear.total * 1.1);
+  return null;
+}
