@@ -14,26 +14,114 @@
     "dist:win": "vite build && electron-builder --win",
     "dist:mac": "vite build && electron-builder --mac",
     "android:sync": "vite build && npx cap sync android",
-    "android:open": "npx cap open android"
+    "android:open": "npx cap open android",
+    "test": "node tests/summarize.test.mjs",
+    "dist": "vite build && electron-builder --publish never"
   },
   "devDependencies": {
     "vite": "^5.4.0",
-    "electron": "^31.0.0",
-    "electron-builder": "^24.13.0",
+    "electron": "^33.2.0",
+    "electron-builder": "^26.0.12",
     "@capacitor/cli": "^6.1.0"
   },
   "dependencies": {
+    "electron-updater": "^6.3.9",
     "@capacitor/core": "^6.1.0",
     "@capacitor/android": "^6.1.0"
   },
   "build": {
     "appId": "xyz.gie.marsad",
     "productName": "MARSAD",
-    "directories": { "output": "release" },
-    "files": ["dist/**/*", "electron/**/*"],
-    "win": { "target": "nsis" },
-    "nsis": { "oneClick": true, "perMachine": false, "runAfterFinish": true, "createDesktopShortcut": true, "shortcutName": "MARSAD" },
-    "mac": { "target": "dmg", "category": "public.app-category.business" },
-    "publish": [{ "provider": "github", "owner": "ahmedemad-ui", "repo": "MARSAD-downloads" }]
-  }
+    "copyright": "Designed & developed by Ahmed Emad · GIE",
+    "asar": true,
+    "compression": "normal",
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "!electron/oauth.example.json",
+      "package.json"
+    ],
+    "directories": {
+      "buildResources": "build",
+      "output": "release"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "MARSAD-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "MARSAD",
+      "deleteAppDataOnUninstall": false
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon-1024.png",
+      "category": "public.app-category.business",
+      "artifactName": "MARSAD-mac.${ext}",
+      "identity": "-",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "MARSAD uses the microphone only while the voice assistant is open."
+      }
+    },
+    "dmg": {
+      "title": "MARSAD",
+      "iconSize": 96,
+      "window": {
+        "width": 540,
+        "height": 380
+      },
+      "contents": [
+        {
+          "x": 140,
+          "y": 200,
+          "type": "file"
+        },
+        {
+          "x": 400,
+          "y": 200,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "ahmedemad-ui",
+        "repo": "MARSAD-downloads",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "author": "Ahmed Emad"
 }
