@@ -28,7 +28,8 @@ export const PROJECTS = [
     tracks: null, // read from the new form
     target: { total: 3300, people: 9900 },
     lastYear: { total: 3000, people: 9000, girlsPct: 50, funnel: { semi: 32, final: 10, winners: 6 } },
-    dates: { opens: '2027-07-01' }
+    dates: { opens: '2027-07-01' },
+    stages: ['Registered', 'Approved', 'Semi-final', 'Final', 'Winner'], kitsForApproved: true // no fee; approved = in the after-filtration sheet, gets a kit
   },
   {
     id: 'seaperch-na', name: 'SeaPerch North Africa', short: 'SeaPerch', logo: 'spna.png', kind: 'robotics', region: 'EG',
