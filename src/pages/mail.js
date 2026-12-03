@@ -2,7 +2,7 @@
 // Recipients autocomplete from the first letter, like Gmail: the GIE directory, the user's contacts,
 // people they emailed before ("other contacts"), and recent MARSAD recipients.
 import { CONFIG } from '../config.js';
-import { session } from '../lib/auth.js';
+import { session, isDesktop, desktopAccessToken } from '../lib/auth.js';
 import { esc } from './ui.js';
 
 const SCOPES = 'https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/contacts.readonly https://www.googleapis.com/auth/contacts.other.readonly https://www.googleapis.com/auth/directory.readonly';
@@ -10,7 +10,9 @@ const RKEY = 'marsad.recentRecipients';
 let token = null, tokenUntil = 0, warmed = false;
 
 // ---------- Google access (asked once, only when the user sends or searches) ----------
+const canGoogle = () => (isDesktop() && session()?.desktop) || !!CONFIG.GOOGLE_CLIENT_ID;
 function accessToken() {
+  if (session()?.desktop) return desktopAccessToken().then(t => (token = t));
   if (token && Date.now() < tokenUntil) return Promise.resolve(token);
   if (!CONFIG.GOOGLE_CLIENT_ID || !window.google?.accounts?.oauth2) return Promise.reject(new Error('Google is not set up yet (preview mode).'));
   return new Promise((resolve, reject) => {
@@ -38,7 +40,7 @@ const fromPeople = list => (list || []).flatMap(x => { const p = x.person || x; 
 
 async function search(q) {
   const local = recents().filter(p => (p.name + ' ' + p.email).toLowerCase().includes(q.toLowerCase()));
-  if (!CONFIG.GOOGLE_CLIENT_ID || !token) return local; // no Google yet: recents only (no pop-up while typing)
+  if (!canGoogle() || (!token && !session()?.desktop)) return local; // no Google yet: recents only (no pop-up while typing)
   const mask = 'readMask=names,emailAddresses';
   if (!warmed) { warmed = true; await Promise.allSettled([gapi(`https://people.googleapis.com/v1/people:searchContacts?query=&${mask}`), gapi(`https://people.googleapis.com/v1/otherContacts:search?query=&${mask}`)]); }
   const qq = encodeURIComponent(q);
@@ -152,7 +154,7 @@ export function openCompose(o) {
   });
   setTimeout(() => $(o.to?.length || o.bcc?.length ? '#cm-s' : '#cm-to').focus(), 50);
   // Ask Google once when the window opens, so suggestions come from Gmail while typing.
-  if (CONFIG.GOOGLE_CLIENT_ID && !token) accessToken().catch(() => {});
+  if (canGoogle() && !token) accessToken().catch(() => {});
 }
 
 // A list as an email-safe HTML table (inline styles, plain text cells).
