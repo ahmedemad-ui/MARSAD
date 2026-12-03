@@ -9,6 +9,7 @@ export function statusOf(p, now = new Date()) {
   const s = getSettings(p.id);
   const d = { ...(p.dates || {}), ...(s.dates || {}) };
   if (p.closedNow && !s.dates) return { key: 'closed', label: 'Closed' };
+  if (p.liveNow && !s.dates) return { key: 'live', label: 'Live' };
   const t = now.getTime();
   if (d.done && t >= +new Date(d.done)) return { key: 'done', label: 'Done' };
   if (d.closes && t >= +new Date(d.closes)) return { key: 'closed', label: 'Closed' };
