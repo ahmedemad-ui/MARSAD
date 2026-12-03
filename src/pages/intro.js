@@ -28,9 +28,11 @@ export function renderIntro(root) {
     card.classList.add('on'); $('#co').focus();
   };
 
+  let from = null;
+  try { from = JSON.parse(sessionStorage.getItem('marsad.dive')); sessionStorage.removeItem('marsad.dive'); } catch { /* none */ }
   getSummary().catch(() => ({})).then(counts => {
     if (!alive) return;
-    scene = startIntro({ canvas: $('#sky'), pinsEl: $('#pins'), onText: setText, onPick: pick, counts });
+    scene = startIntro({ canvas: $('#sky'), pinsEl: $('#pins'), onText: setText, onPick: pick, counts, from });
   });
 
   $('#rp').onclick = () => { card.classList.remove('on'); scene?.replay(); };

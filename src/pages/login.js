@@ -1,20 +1,47 @@
+// Login: the real night sky over the user's city at this minute.
+// Signing in dives into the brightest star; that star becomes the first star of MARSAD on the intro.
 import { CONFIG } from '../config.js';
 import { renderGoogleButton, signInDemo } from '../lib/auth.js';
-import { esc } from './ui.js';
+import { startSky } from '../login/sky.js';
+
+const GOOGLE_G = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.4c-.5 2.9-2.1 5.3-4.6 7l7.2 5.6c4.2-3.9 7.1-9.7 7.1-17z"/><path fill="#FBBC05" d="M10.5 28.6A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.6l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.2-5.6c-2 1.4-4.7 2.3-8.7 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>';
+
+function css() {
+  if (document.getElementById('login-css')) return;
+  const l = document.createElement('link'); l.id = 'login-css'; l.rel = 'stylesheet';
+  l.href = new URL('../login/login.css', import.meta.url).href; document.head.appendChild(l);
+}
 
 export function renderLogin(root) {
+  css();
   const demo = !CONFIG.GOOGLE_CLIENT_ID;
-  root.innerHTML = `<main class="login">
-    <div class="login-card">
-      <img class="gie" src="logos/giew.png" alt="Global Innovation &amp; Entrepreneurship">
-      <h1>M A R S A D</h1>
-      <p class="sub">See every project. Decide faster.</p>
-      <div id="gbtn"></div>
-      ${demo ? '<button class="primary" id="demo" type="button">Enter preview</button><p class="note">Preview mode — Google sign-in is not set up yet.</p>' : '<p class="note">Use your GIE account (gie.xyz or gie.ae).</p>'}
-      <p class="err" role="alert"></p>
-    </div>
-  </main>`;
-  const err = root.querySelector('.err');
-  if (demo) root.querySelector('#demo').onclick = () => { signInDemo(); location.hash = '/'; };
-  else renderGoogleButton(root.querySelector('#gbtn')).then(() => { location.hash = '/'; }).catch(e => { err.innerHTML = esc(e.message); });
+  root.innerHTML = `<div class="login-sky">
+    <header class="top"><div class="mark">MARSAD<small>مَرصد</small></div>
+      <div class="city" role="group" aria-label="Sky over"><button type="button" data-c="cairo" aria-pressed="true">Cairo</button><button type="button" data-c="dubai" aria-pressed="false">Dubai</button></div></header>
+    <canvas id="sky" aria-label="The night sky over your city right now"></canvas>
+    <section class="plaque" aria-labelledby="h">
+      <h1 id="h">The sky over Cairo, tonight.</h1>
+      <p class="now" id="now">Reading the sky…</p>
+      ${demo ? `<button class="go" id="go" type="button"><i>${GOOGLE_G}</i>Enter preview</button>
+        <p class="fine">Preview mode — Google sign-in is not set up yet.</p>`
+             : `<div id="gbtn"></div><p class="fine">gie.xyz and gie.ae accounts only.</p>`}
+      <p class="err" id="err" role="alert"></p>
+    </section>
+    <div class="read" id="read"></div>
+  </div>`;
+  document.body.classList.add('immersive');
+  const sky = startSky(root);
+  const err = root.querySelector('#err');
+
+  // After sign-in: dive into a star, then hand that point to the intro.
+  const enter = async () => {
+    const p = await sky.dive();
+    try { sessionStorage.setItem('marsad.dive', JSON.stringify(p)); } catch { /* intro starts normally */ }
+    location.hash = '/';
+  };
+
+  if (demo) root.querySelector('#go').onclick = () => { signInDemo(); enter(); };
+  else renderGoogleButton(root.querySelector('#gbtn')).then(enter).catch(e => { err.textContent = e.message; });
+
+  return () => { sky.destroy(); document.body.classList.remove('immersive'); };
 }

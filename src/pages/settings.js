@@ -12,6 +12,7 @@ export function renderSettings(root) {
     <section class="panel"><h2>App</h2>
       <label>Quote every (seconds) on intro / loading<input type="number" min="2" id="qi" value="${a.quoteSecondsIntro}"></label>
       <label>Quote every (seconds) on Home<input type="number" min="5" id="qh" value="${a.quoteSecondsHome}"></label>
+      <label class="check"><input type="checkbox" id="ht" ${a.hideTests ? 'checked' : ''}> Hide test registrations <span>GIE emails, and teams or schools named "test" or "GIE". Keep off while IT is testing.</span></label>
     </section>
     ${PROJECTS.map(p => {
       const s = getSettings(p.id), d = { ...(p.dates || {}), ...(s.dates || {}) };
@@ -32,6 +33,10 @@ export function renderSettings(root) {
   wireTopbar(root);
 
   root.querySelector('#qi').onchange = e => setApp({ ...getApp(), quoteSecondsIntro: +e.target.value || 4 });
+  root.querySelector('#ht').onchange = async e => {
+    setApp({ ...getApp(), hideTests: e.target.checked });
+    try { await saveProjectSettings('_app', { hideTests: e.target.checked }); } catch { /* saved on this device */ }
+  };
   root.querySelector('#qh').onchange = e => setApp({ ...getApp(), quoteSecondsHome: +e.target.value || 15 });
 
   root.querySelectorAll('.save').forEach(btn => btn.onclick = async () => {
