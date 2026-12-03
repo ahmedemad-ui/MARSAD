@@ -1,8 +1,8 @@
 /**
  * MARSAD backend — Google Apps Script web app, running as Ahmed (View access on the sheets).
  * Every request must carry a Google ID token from a company account (gie.xyz / gie.ae).
- * Personal data (phones, ID numbers / photos, IP, emails, names) never leaves this script:
- * only counts and groupings go back to the app.
+ * Personal data (ID numbers / photos, IP, emails) never leaves this script. Counts and groupings go to the app;
+ * the only names and phones sent are the supervisor follow-up lists shown to the team in More details.
  *
  * Script properties (Project settings → Script properties):
  *   CLIENT_ID   = the OAuth web client id used by the app
@@ -18,7 +18,11 @@ var PRESETS = {
   'seaperch-na': {
     sheet: 'https://docs.google.com/spreadsheets/d/1MGiLkhQWDOL8SWrRkbGw6nowfLjL86yJukVXTLyA7xw',
     teamsTab: 'Supervisor Registration', team: 'Team Name', track: 'Competition class',
-    status: 'Status', paidValue: 'completed', amount: 'Amount', currency: 'EGP',
+    paidId: 'Order ID',            // robotics: a team has paid when it has an order ID (even 0 with a voucher)
+    status: 'Status', amount: 'Amount', currency: 'EGP',
+    supervisor: 'Full name', phone: 'Phone', org: 'School or organisation', kitType: 'Which kit?',
+    fee: { registration: 250, kits: { 'Drive pack': 140, 'Kit without battery': 170, 'Full kit': 200 }, currency: 'USD' },
+    contactTab: 'Contact Us Responses', contactDate: 'Date',
     country: 'Country', place: 'State/Province', city: 'City', kit: 'Do you need a SeaPerch kit?',
     date: 'Date', email: ['Email'], testFields: ['Team Name', 'School or organisation', 'Organisation'],
     membersTab: 'Members Data Information', membersTeam: 'Team Name', membersCount: 'How many team members? (1–4)',
@@ -112,7 +116,10 @@ function project_(id) {
   if (!c.sheet) return null;
   var teams = readTab_(c.sheet, c.teamsTab);
   var members = c.membersTab ? readTab_(c.sheet, c.membersTab) : [];
-  var out = summarize_(teams, members, c, new Date());
+  var contacts = [];
+  if (c.contactTab) { try { contacts = readTab_(c.sheet, c.contactTab); } catch (e) { contacts = null; } } // tab may not exist
+  c.usdRate = c.usdRate || usdRate_();
+  var out = summarize_(teams, members, c, new Date(), contacts);
   cache.put('proj:' + id, JSON.stringify(out), 120);
   return out;
 }
@@ -125,11 +132,22 @@ function summary_() {
     .map(function (k) { return k.slice(9); }));
   var out = {};
   ids.filter(function (v, i) { return ids.indexOf(v) === i; }).forEach(function (id) {
-    try { var p = project_(id); if (p) out[id] = { teams: p.teams, people: p.people, girlsPct: p.girlsPct, byTrack: p.byTrack, weekNew: p.weekNew, pending: p.pending }; }
+    try { var p = project_(id); if (p) out[id] = { teams: p.teams, people: p.people, girlsPct: p.girlsPct, byTrack: p.byTrack, weekNew: p.weekNew, pending: p.pending, questionsToday: p.questions ? p.questions.today : null }; }
     catch (e) { out[id] = { error: 'Could not read the sheet.' }; }
   });
   cache.put('summary', JSON.stringify(out), 120);
   return out;
+}
+
+// USD → EGP, refreshed twice a day (Settings can fix a rate instead).
+function usdRate_() {
+  var cache = CacheService.getScriptCache(), hit = cache.get('usd');
+  if (hit) return +hit;
+  try {
+    var r = JSON.parse(UrlFetchApp.fetch('https://open.er-api.com/v6/latest/USD', { muteHttpExceptions: true }).getContentText()).rates.EGP;
+    if (r) { cache.put('usd', String(r), 43200); return r; }
+  } catch (e) { /* no rate */ }
+  return null;
 }
 
 // =====================================================================
@@ -176,17 +194,20 @@ function governorate_(state, city) {
   return 'Needs review';
 }
 
-function summarize_(teamRows, memberRows, c, now) {
+function summarize_(teamRows, memberRows, c, now, contactRows) {
   var hidden = 0;
   var rows = teamRows.filter(function (r) { if (c.hideTests && isTest_(r, c)) { hidden++; return false; } return true; });
-  var isPaid = function (r) { return !c.status || String(r[c.status] || '').trim().toLowerCase() === String(c.paidValue || '').toLowerCase(); };
+  var isPaid = c.paidId ? function (r) { return String(r[c.paidId] || '').trim() !== ''; }
+    : function (r) { return !c.status || String(r[c.status] || '').trim().toLowerCase() === String(c.paidValue || '').toLowerCase(); };
   var paid = rows.filter(isPaid), pending = rows.filter(function (r) { return !isPaid(r); });
 
   // members joined by team name (paid teams only)
   var paidNames = {}; paid.forEach(function (r) { paidNames[String(r[c.team] || '').trim().toLowerCase()] = true; });
-  var people = 0, girls = 0, boys = 0, gendered = 0;
+  var people = 0, girls = 0, boys = 0, gendered = 0, withMembers = {};
   memberRows.forEach(function (m) {
-    if (!paidNames[String(m[c.membersTeam] || '').trim().toLowerCase()]) return;
+    var nm = String(m[c.membersTeam] || '').trim().toLowerCase();
+    if (!paidNames[nm]) return;
+    withMembers[nm] = true;
     var keys = Object.keys(m).filter(function (k) { return c.memberGender && c.memberGender.test(k); });
     var n = parseInt(m[c.membersCount], 10) || keys.filter(function (k) { return m[k]; }).length;
     people += n;
@@ -208,13 +229,53 @@ function summarize_(teamRows, memberRows, c, now) {
     byTrack: count_(paid, function (r) { return cleanTrack_(r[c.track]); }),
     byCountry: c.country ? count_(paid, function (r) { return String(r[c.country] || 'Not set').trim(); }) : {},
     byGovernorate: c.place ? count_(paid.filter(function (r) { return /egypt|مصر/i.test(String(r[c.country] || 'Egypt')); }), function (r) { return governorate_(r[c.place], r[c.city]); }) : {},
-    kits: c.kit ? count_(paid, function (r) { return /^y|نعم/i.test(String(r[c.kit] || '')) ? 'Needs a kit' : 'Has a kit'; }) : {},
+    kits: c.kit ? count_(paid, function (r) { return kitOf_(r, c); }) : {},
     byDay: byDay,
     weekNew: paid.filter(function (r) { return day(r) >= weekAgo; }).length,
     prevWeekNew: paid.filter(function (r) { return day(r) >= twoWeeks && day(r) < weekAgo; }).length,
     income: income, currency: c.currency || null,
+    questions: contactRows ? questions_(contactRows, c, now) : null,
+    // follow-up lists for the team (More details only) — the only place names and phones appear
+    followUp: c.supervisor ? {
+      noMembers: paid.filter(function (r) { return !withMembers[String(r[c.team] || '').trim().toLowerCase()]; }).map(function (r) { return contact_(r, c); }),
+      notPaid: pending.map(function (r) { return contact_(r, c); })
+    } : null,
     updated: now.toISOString()
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { summarize_: summarize_, isTest_: isTest_, governorate_: governorate_, PRESETS: PRESETS };
+function contact_(r, c) {
+  return { team: r[c.team] || '', supervisor: r[c.supervisor] || '', phone: r[c.phone] || '', org: r[c.org] || '', track: cleanTrack_(r[c.track]), date: r[c.date] || '' };
+}
+
+// Kit: "Do you need a kit?" = No → Has a kit. Yes → the type from "Which kit?" text, Settings kitMap
+// (form option value → name), or worked out from the amount paid: amount ≈ (registration + kit) × USD rate.
+function kitOf_(r, c) {
+  if (!/^y|نعم/i.test(String(r[c.kit] || ''))) return 'Has a kit';
+  var t = String(r[c.kitType] || '').trim();
+  if (c.kitMap && c.kitMap[t]) return c.kitMap[t];
+  if (/drive/i.test(t)) return 'Drive pack';
+  if (/without|no batt/i.test(t)) return 'Kit without battery';
+  if (/full/i.test(t)) return 'Full kit';
+  var amt = parseFloat(String(r[c.amount] || '').replace(/[^\d.]/g, '')) || 0, f = c.fee;
+  if (amt > 0 && f && c.usdRate) {
+    var usd = amt / c.usdRate, best = null;
+    Object.keys(f.kits).forEach(function (k) { var d = Math.abs(usd - (f.registration + f.kits[k])) / (f.registration + f.kits[k]); if (d < .04 && (!best || d < best.d)) best = { k: k, d: d }; });
+    if (best) return best.k;
+  }
+  return 'Kit type unknown';
+}
+
+// Questions from the Contact Us tab: today, yesterday, last 7 days, total.
+function questions_(rows, c, now) {
+  var start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  var t = rows.map(function (r) { var d = parseDate_(r[c.contactDate]); return d ? d.getTime() : 0; });
+  return {
+    total: rows.length,
+    today: t.filter(function (x) { return x >= start; }).length,
+    yesterday: t.filter(function (x) { return x >= start - 864e5 && x < start; }).length,
+    week: t.filter(function (x) { return x >= start - 6 * 864e5; }).length
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { summarize_: summarize_, isTest_: isTest_, governorate_: governorate_, kitOf_: kitOf_, PRESETS: PRESETS };
