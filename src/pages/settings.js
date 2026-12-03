@@ -1,0 +1,46 @@
+// Settings, per project: sheet links (registration / filtration / last year), target, dates,
+// last-year numbers. Saved on this device now; saved for everyone once the backend is set up.
+import { PROJECTS } from '../data/projects.js';
+import { getSettings, setSettings, getApp, setApp } from '../lib/store.js';
+import { saveProjectSettings } from '../lib/api.js';
+import { topbar, wireTopbar, esc } from './ui.js';
+
+export function renderSettings(root) {
+  const a = getApp();
+  root.innerHTML = topbar('settings') + `<main class="page settings">
+    <h1>Settings</h1>
+    <section class="panel"><h2>App</h2>
+      <label>Quote every (seconds) on intro / loading<input type="number" min="2" id="qi" value="${a.quoteSecondsIntro}"></label>
+      <label>Quote every (seconds) on Home<input type="number" min="5" id="qh" value="${a.quoteSecondsHome}"></label>
+    </section>
+    ${PROJECTS.map(p => {
+      const s = getSettings(p.id), d = { ...(p.dates || {}), ...(s.dates || {}) };
+      return `<details class="panel" data-id="${p.id}"><summary><img src="logos/${p.logo}" alt=""> ${esc(p.name)}</summary>
+        <div class="fields">
+          <label>Registration sheet link<input type="url" name="regSheet" value="${esc(s.regSheet || '')}" placeholder="https://docs.google.com/spreadsheets/…"></label>
+          ${p.hasFiltration ? `<label>Filtration sheet link<input type="url" name="filSheet" value="${esc(s.filSheet || '')}"></label>` : ''}
+          <label>Last-year sheet link (optional)<input type="url" name="lastSheet" value="${esc(s.lastSheet || '')}"></label>
+          <label>Target (teams)<input type="number" name="target" value="${esc(s.target || '')}" placeholder="${p.target?.total || (p.lastYear?.total ? Math.round(p.lastYear.total * 1.1) : '')}"></label>
+          <label>Opens<input type="date" name="opens" value="${esc(d.opens || '')}"></label>
+          <label>Closes<input type="date" name="closes" value="${esc(d.closes || '')}"></label>
+          <label>Event / done<input type="date" name="done" value="${esc(d.done || '')}"></label>
+          ${p.kind === 'robotics' ? '<label>Ministry teams (per track, added by hand)<input type="text" name="ministry" value="' + esc(s.ministry || '') + '" placeholder="e.g. High 3, Middle 2"></label>' : ''}
+          <button class="primary save" type="button">Save</button><span class="saved" role="status"></span>
+        </div></details>`;
+    }).join('')}
+  </main>`;
+  wireTopbar(root);
+
+  root.querySelector('#qi').onchange = e => setApp({ ...getApp(), quoteSecondsIntro: +e.target.value || 4 });
+  root.querySelector('#qh').onchange = e => setApp({ ...getApp(), quoteSecondsHome: +e.target.value || 15 });
+
+  root.querySelectorAll('.save').forEach(btn => btn.onclick = async () => {
+    const box = btn.closest('[data-id]'), id = box.dataset.id, f = n => box.querySelector(`[name=${n}]`)?.value || '';
+    const dates = { opens: f('opens'), closes: f('closes'), done: f('done') };
+    Object.keys(dates).forEach(k => { if (!dates[k]) delete dates[k]; });
+    const patch = { regSheet: f('regSheet'), filSheet: f('filSheet'), lastSheet: f('lastSheet'), target: +f('target') || null, ministry: f('ministry'), dates: Object.keys(dates).length ? dates : undefined };
+    setSettings(id, patch);
+    const msg = box.querySelector('.saved');
+    try { await saveProjectSettings(id, patch); msg.textContent = 'Saved'; } catch (e) { msg.textContent = 'Saved on this device only — ' + e.message; }
+  });
+}
