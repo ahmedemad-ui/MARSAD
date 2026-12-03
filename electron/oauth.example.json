@@ -1,0 +1,5 @@
+{
+  "client_id": "Desktop OAuth client id (same Google Cloud project as GIE Pulse is fine)",
+  "client_secret": "Desktop OAuth client secret",
+  "backend_url": "Apps Script web-app URL ending in /exec"
+}
