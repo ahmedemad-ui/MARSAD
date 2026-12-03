@@ -246,4 +246,6 @@ button.big.good{color:var(--ok)}button.big.warn{color:var(--warn)}button.big.dim
 .cm-panel footer{display:flex;justify-content:space-between;align-items:center;gap:12px}
 textarea{font:15px/1.5 Manrope,sans-serif;color:var(--ink);background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 @media(max-width:600px){.cm-panel{right:8px;left:8px;bottom:8px;width:auto}.dw-panel>header,.dw-tools,.dw-body{padding-inline:16px}}
+.cm-inc{font-size:14px;color:var(--mute)}.cm-inc summary{cursor:pointer}
+.cm-prev{max-height:220px;overflow:auto;background:#fff;color:#14161a;border-radius:10px;padding:8px;margin-top:6px}
 [hidden]{display:none!important}
