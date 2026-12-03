@@ -36,6 +36,7 @@ var PRESETS = {
 };
 // Same model as SeaPerch for the other robotics competitions (paid = order ID, kits shipped to paying teams).
 // Sheet links and column names come in Settings when the new forms open; fees are per class in EGP.
+// Closed for now, but they have kits: kit columns and kit prices go in Settings when the forms open.
 PRESETS['minesweepers'] = { kind: 'robotics', paidId: 'Order ID', amount: 'Amount', currency: 'EGP', target: 50, lastYear: 49,
   fee: { byTrack: { Scouts: 5000, Junior: 10000, Academia: 10000 }, kits: {}, currency: 'EGP' } };
 PRESETS['metal-monsters'] = { kind: 'robotics', paidId: 'Order ID', amount: 'Amount', currency: 'EGP', target: 50, lastYear: 20,
