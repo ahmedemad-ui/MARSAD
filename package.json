@@ -1,0 +1,38 @@
+{
+  "name": "marsad",
+  "productName": "MARSAD",
+  "version": "0.1.0",
+  "description": "MARSAD — See every project. Decide faster. GIE management dashboard.",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "electron": "vite build && electron .",
+    "dist:win": "vite build && electron-builder --win",
+    "dist:mac": "vite build && electron-builder --mac",
+    "android:sync": "vite build && npx cap sync android",
+    "android:open": "npx cap open android"
+  },
+  "devDependencies": {
+    "vite": "^5.4.0",
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.0",
+    "@capacitor/cli": "^6.1.0"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.1.0",
+    "@capacitor/android": "^6.1.0"
+  },
+  "build": {
+    "appId": "xyz.gie.marsad",
+    "productName": "MARSAD",
+    "directories": { "output": "release" },
+    "files": ["dist/**/*", "electron/**/*"],
+    "win": { "target": "nsis" },
+    "mac": { "target": "dmg", "category": "public.app-category.business" },
+    "publish": [{ "provider": "github", "owner": "ahmedemad-ui", "repo": "MARSAD-downloads" }]
+  }
+}

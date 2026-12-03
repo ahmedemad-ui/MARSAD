@@ -1,0 +1,7 @@
+{
+  "appId": "xyz.gie.marsad",
+  "appName": "MARSAD",
+  "webDir": "dist",
+  "backgroundColor": "#05061A",
+  "android": { "allowMixedContent": false }
+}
