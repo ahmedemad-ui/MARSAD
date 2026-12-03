@@ -32,6 +32,7 @@
     "directories": { "output": "release" },
     "files": ["dist/**/*", "electron/**/*"],
     "win": { "target": "nsis" },
+    "nsis": { "oneClick": true, "perMachine": false, "runAfterFinish": true, "createDesktopShortcut": true, "shortcutName": "MARSAD" },
     "mac": { "target": "dmg", "category": "public.app-category.business" },
     "publish": [{ "provider": "github", "owner": "ahmedemad-ui", "repo": "MARSAD-downloads" }]
   }

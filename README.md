@@ -28,7 +28,7 @@ src/data/projects.js  every project: tracks, targets, last year, fees, dates, th
 src/intro/            approved intro "Stars → Globe" (canvas)
 src/pages/            login, intro, home, project, settings, shared UI
 src/lib/              auth (company accounts), api, status (from dates), store, quotes, device (lite mode)
-electron/             desktop shell
+electron/             desktop shell + first-run setup screen (stars fly up, telescope, MARSAD loads, credit Ahmed Emad)
 apps-script/          backend (Apps Script web app)
 public/logos/         project logos + GIE white logo
 ```
