@@ -1,0 +1,41 @@
+// MARSAD — one code base for web, Windows/Mac (Electron) and Android (Capacitor).
+// Routes: #/login · #/ (intro globe) · #/home · #/p/<id> · #/settings
+import { session } from './lib/auth.js';
+import { getApp } from './lib/store.js';
+import { startQuotes } from './lib/quotes.js';
+import { isLite } from './lib/device.js';
+import { renderLogin } from './pages/login.js';
+import { renderIntro } from './pages/intro.js';
+import { renderHome } from './pages/home.js';
+import { renderProject } from './pages/project.js';
+import { renderSettings } from './pages/settings.js';
+
+const app = document.getElementById('app');
+const quoteEl = document.getElementById('quote');
+document.documentElement.classList.toggle('lite', isLite());
+
+let cleanup = null, stopQuotes = null;
+
+export const go = path => { location.hash = path; };
+
+function route() {
+  cleanup?.(); cleanup = null;
+  stopQuotes?.(); stopQuotes = null;
+  app.innerHTML = '';
+  const hash = location.hash.replace(/^#/, '') || '/';
+
+  if (!session() && hash !== '/login') return go('/login');
+
+  const appCfg = getApp();
+  const [, page, id] = hash.split('/');
+  if (page === 'login') { cleanup = renderLogin(app); stopQuotes = startQuotes(quoteEl, appCfg.quoteSecondsIntro); }
+  else if (!page) { cleanup = renderIntro(app); stopQuotes = startQuotes(quoteEl, appCfg.quoteSecondsIntro); }
+  else if (page === 'home') { cleanup = renderHome(app); stopQuotes = startQuotes(quoteEl, appCfg.quoteSecondsHome); }
+  else if (page === 'p') cleanup = renderProject(app, id);
+  else if (page === 'settings') cleanup = renderSettings(app);
+  else go('/home');
+  window.scrollTo(0, 0);
+}
+
+addEventListener('hashchange', route);
+route();
