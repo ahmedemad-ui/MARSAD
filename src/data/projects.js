@@ -1,0 +1,94 @@
+// Every GIE project MARSAD knows about. Numbers here are the agreed facts (last year + targets).
+// Live numbers come from the sheets through the backend; dates and targets can be overridden in Settings.
+//
+// kind: 'robotics' → paid teams, ministry teams join free, money only in More details.
+//       'ideas'    → teams register project ideas, AI labels each idea.
+// region: 'EG' | 'AE' | 'ARAB' — where the project sits on the globe.
+
+export const PROJECTS = [
+  {
+    id: 'iot-eg', name: 'Egypt AI & IoT', short: 'AI & IoT', logo: 'iot.png', kind: 'ideas', region: 'EG',
+    lat: 30.0, lon: 31.2, theme: 'iot', hasFiltration: true, governorates: 'management',
+    tracks: ['Graduation Projects', 'STEM'],
+    target: { total: 550, byTrack: { 'Graduation Projects': [250, 300], STEM: [200, 250] } },
+    lastYear: { total: 757, byTrack: { 'Graduation Projects': 357, STEM: 400 } },
+    labels: ['HealthTech', 'AgriTech', 'Smart Cities & Transport', 'Energy & Environment', 'EdTech', 'Industrial & Safety', 'FinTech', 'Networks & Communications']
+  },
+  {
+    id: 'deeptech', name: 'Deep Tech Geeks Egypt', short: 'Deep Tech', logo: 'dt.png', kind: 'ideas', region: 'EG',
+    lat: 31.2, lon: 29.9, theme: 'deeptech', hasFiltration: true, governorates: 'management',
+    tracks: ['Graduation Projects', 'STEM'],
+    target: { total: 550, byTrack: { 'Graduation Projects': [250, 300], STEM: [200, 250] } },
+    lastYear: { total: 473, byTrack: { 'Graduation Projects': 245, STEM: 228 } },
+    labels: null // fixed list still to agree (merge duplicates)
+  },
+  {
+    id: 'fanni', name: 'Fanni Mobtaker', short: 'Fanni Mobtaker', logo: 'fanni.png', kind: 'ideas', region: 'EG',
+    lat: 27.2, lon: 31.2, theme: 'fanni', hasFiltration: true, governorates: 'management',
+    tracks: null, // read from the new form
+    target: { total: 3300, people: 9900 },
+    lastYear: { total: 3000, people: 9000, girlsPct: 50, funnel: { semi: 32, final: 10, winners: 6 } },
+    dates: { opens: '2027-07-01' }
+  },
+  {
+    id: 'seaperch-na', name: 'SeaPerch North Africa', short: 'SeaPerch', logo: 'spna.png', kind: 'robotics', region: 'EG',
+    lat: 30.6, lon: 32.3, theme: 'seaperch', governorates: 'details',
+    tracks: ['High', 'Middle', 'Open'],
+    fee: { amount: 250, currency: 'USD', alsoEGP: true },
+    target: { total: 45 }, lastYear: { total: 35 },
+    dates: { opens: '2026-12-10', closes: '2027-03-15', event: '2027-04-15' }
+  },
+  {
+    id: 'minesweepers', name: 'Minesweepers', short: 'Minesweepers', logo: 'mine.png', kind: 'robotics', region: 'EG',
+    lat: 29.3, lon: 30.8, theme: 'mine', governorates: 'details',
+    tracks: ['Scouts', 'Junior', 'Academia'],
+    fee: { currency: 'EGP', byTrack: { Scouts: 5000, Junior: 10000, Academia: 10000 } },
+    target: { total: 50 }, lastYear: { total: 49, byTrack: { Scouts: 20, Junior: 17, Academia: 12 } },
+    dates: { opens: '2027-05-01' }
+  },
+  {
+    id: 'metal-monsters', name: 'Metal Monsters', short: 'Metal Monsters', logo: 'mm.png', kind: 'robotics', region: 'EG',
+    lat: 30.9, lon: 31.6, theme: 'mm', governorates: 'details',
+    tracks: ['Light weight', 'Mid weight'],
+    fee: { currency: 'EGP', byTrack: { 'Light weight': 5000, 'Mid weight': 10000 } },
+    target: { total: 50 }, lastYear: { total: 20, byTrack: { 'Light weight': 8, 'Mid weight': 12 } },
+    dates: { opens: '2027-05-01' }
+  },
+  {
+    id: 'safe-ai', name: 'Safe AI Cup', short: 'Safe AI Cup', logo: 'safe.png', kind: 'ideas', region: 'AE',
+    lat: 25.2, lon: 55.3, theme: 'safe', hasFiltration: true, emirates: true,
+    tracks: ['Tweens (11–14)', 'Teens (15–18)', 'University (18–25)'],
+    target: { total: 513 }, lastYear: { total: 466, people: 1500, girls: 760 }
+  },
+  {
+    id: 'iot-ae', name: 'UAE AI & IoT Challenge', short: 'UAE AI & IoT', logo: 'iot.png', kind: 'ideas', region: 'AE',
+    lat: 24.45, lon: 54.4, theme: 'iot', emirates: true,
+    tracks: ['High School', 'Startup', 'Graduation Projects'],
+    target: { total: 576 }, lastYear: { total: 524, byTrack: { 'High School': 436, Startup: 40, 'Graduation Projects': 48 } }
+  },
+  {
+    id: 'nasa', name: 'NASA Space Apps UAE & Oman', short: 'NASA Space Apps', logo: 'nasa.png', kind: 'ideas', region: 'AE',
+    lat: 25.4, lon: 56.3, theme: 'nasa',
+    tracks: ['Dubai', 'Al-Ain', 'Sharjah', 'Muscat'],
+    target: { total: 271, people: 1107 }, lastYear: { total: 246, people: 1006 },
+    dates: { opens: '2026-09-01', closes: '2026-11-13', done: '2026-11-15' }
+  },
+  {
+    id: 'hackathon-ae', name: 'Hackathon UAE', short: 'Hackathon UAE', logo: 'hack.png', kind: 'ideas', region: 'AE',
+    lat: 24.2, lon: 55.7, theme: 'safe', closedNow: true
+  },
+  {
+    id: 'tdra', name: 'TDRA Camp', short: 'TDRA Camp', logo: 'tdra.png', kind: 'ideas', region: 'AE',
+    lat: 24.0, lon: 54.0, theme: 'safe', closedNow: true
+  },
+  {
+    id: 'fintech', name: 'Arab FinTech Challenge', short: 'Arab FinTech', logo: 'afc.png', kind: 'ideas', region: 'ARAB',
+    lat: 31.95, lon: 35.9, theme: 'fintech', closedNow: true,
+    target: { total: 10 }, lastYear: { total: 7 }
+  }
+];
+
+// Arab FinTech arcs on the globe: Amman → Arab capitals.
+export const FINTECH_ARCS = [[31.95, 35.9], [30.0, 31.2], [24.7, 46.7], [33.9, -6.8], [36.8, 10.2], [25.2, 55.3]];
+
+export const byId = id => PROJECTS.find(p => p.id === id);
