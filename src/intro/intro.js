@@ -7,9 +7,12 @@ import { statusOf } from '../lib/status.js';
 import { sceneBudget, reduceMotion } from '../lib/device.js';
 import { LAND } from './land.js';
 
-const T_WORD = 3.4, T_MORPH = 2.2, T_GLOBE = T_WORD + T_MORPH;
+const T_MORPH = 2.2;
 
-export function startIntro({ canvas, pinsEl, onText, onPick, counts = {} }) {
+// from: {x,y} (0–1) — the star the login dived into. It glides to the first star of the M, then the word draws.
+export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from = null }) {
+  const LEAD = from && !reduceMotion() ? 1.1 : 0; // seconds the arriving star needs
+  const T_WORD = 3.4 + LEAD, T_GLOBE = T_WORD + T_MORPH;
   const x = canvas.getContext('2d');
   const reduce = reduceMotion();
   const B = sceneBudget();
@@ -119,6 +122,14 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {} }) {
   function quiet(w) { QZ = [[w.ox - 30, w.oy - 30, w.ox + w.tot + 30, w.oy + w.lh + 30], [0, 0, Math.min(W, 560), W < 640 ? 150 : 110], [0, H - (W < 640 ? 190 : 150), Math.min(W, 620), H]]; }
   function intro(t, el) {
     const w = word(); quiet(w); stars(t, 3, 1.35); glow(W * .3, H * .7, Math.max(W, H) * .5, '90,60,220', .18);
+    if (LEAD && el < LEAD) { // the star from the login sky arrives and settles on the first point of the M
+      const e = 1 - Math.pow(1 - el / LEAD, 3), [tx, ty] = w.nodes[0], sx = from.x * W, sy = from.y * H;
+      const px = sx + (tx - sx) * e, py = sy + (ty - sy) * e;
+      glow(px, py, 90 * (1 - e) + 16, '220,210,255', .9 - .3 * e);
+      x.fillStyle = '#fff'; x.beginPath(); x.arc(px, py, 9 * (1 - e) + 3.2, 0, 6.28); x.fill();
+      return;
+    }
+    el -= LEAD;
     const k = reduce ? 1 : Math.min(1, el / 2.6), n = Math.floor(w.segs.length * k);
     x.save(); x.shadowColor = 'rgba(170,150,255,.9)'; x.shadowBlur = 14; x.strokeStyle = 'rgba(235,228,255,.95)'; x.lineWidth = 2;
     w.segs.slice(0, n).forEach(s => { x.beginPath(); x.moveTo(s[0][0], s[0][1]); x.lineTo(s[1][0], s[1][1]); x.stroke(); }); x.restore();
