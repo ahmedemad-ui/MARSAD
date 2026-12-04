@@ -62,6 +62,7 @@ function doPost(e) {
       case 'markKit': out = markKit_(user, req.id, req.key, req.shipped, req.note); break;
       case 'confirmMatch': out = confirmMatch_(user, req.id, req.filId, req.regKey); break;
       case 'report': out = report_(user, req.ids || [], req.part || 'overview'); break;
+      case 'pdf': out = pdf_(req.name, req.html); break;
       case 'saveSettings': out = saveSettings_(user, req.id, req.settings); break;
       default: out = { ok: false, error: 'Unknown action' };
     }
@@ -236,6 +237,16 @@ function report_(user, ids, part) {
   var name = 'MARSAD ' + (part === 'details' ? 'details' : 'overview') + ' ' + Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd') + '.pdf';
   var pdf = Utilities.newBlob(html, 'text/html', 'r.html').getAs('application/pdf').setName(name);
   return { ok: true, name: name, base64: Utilities.base64Encode(pdf.getBytes()) };
+}
+
+// A report built in the app (only what this person already sees on screen) → PDF.
+function pdf_(name, html) {
+  html = String(html || '');
+  if (!html || html.length > 1500000) throw new Error('This report is too large to send as one PDF.');
+  html = html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<(iframe|object|embed)[\s\S]*?>/gi, '');
+  var file = String(name || 'MARSAD report').replace(/[^\w .\-\u0600-\u06FF]/g, '').slice(0, 90) + ' ' + Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd') + '.pdf';
+  var pdf = Utilities.newBlob(html, 'text/html', 'r.html').getAs('application/pdf').setName(file);
+  return { ok: true, name: file, base64: Utilities.base64Encode(pdf.getBytes()) };
 }
 
 // =====================================================================

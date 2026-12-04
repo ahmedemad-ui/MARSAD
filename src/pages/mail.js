@@ -4,6 +4,7 @@
 import { CONFIG } from '../config.js';
 import { session, isDesktop, desktopAccessToken } from '../lib/auth.js';
 import { esc } from './ui.js';
+import { emailHtml } from '../lib/report.js';
 
 const SCOPES = 'https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/contacts.readonly https://www.googleapis.com/auth/contacts.other.readonly https://www.googleapis.com/auth/directory.readonly';
 const RKEY = 'marsad.recentRecipients';
@@ -145,8 +146,7 @@ export function openCompose(o) {
     if (o.file && !file) { err.textContent = 'The PDF is still being prepared.'; return; }
     btn.disabled = true; btn.textContent = 'Sending…'; err.textContent = '';
     try {
-      const body = $('#cm-m').value.split('\n').map(esc).join('<br>');
-      const raw = b64url(mime({ to, cc, bcc, subject: $('#cm-s').value, html: `<div style="font-family:Arial,sans-serif;font-size:14px">${body}${o.html ? `<br><br>${o.html}` : ''}</div>`, file }));
+      const raw = b64url(mime({ to, cc, bcc, subject: $('#cm-s').value, html: emailHtml($('#cm-m').value, o.html || ''), file }));
       await gapi('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ raw }) });
       remember([...lists.to, ...lists.cc]);
       el.querySelector('form').innerHTML = `<header><h2>Sent</h2><button class="ghost" type="button" data-x>Close</button></header><p>Sent from your Gmail to ${esc([...to, ...cc].join(', ') || `${bcc.length} people (Bcc)`)}. You will find it in Gmail → Sent.</p>`;

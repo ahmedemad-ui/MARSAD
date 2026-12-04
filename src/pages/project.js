@@ -6,10 +6,12 @@
 import { byId } from '../data/projects.js';
 import { statusOf, targetOf } from '../lib/status.js';
 import { getSettings } from '../lib/store.js';
-import { getProject, getMe, markKit, getReport, confirmMatch } from '../lib/api.js';
+import { getProject, getMe, markKit, getReport, confirmMatch, makePdf } from '../lib/api.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num } from './ui.js';
 import { openDrawer, col, copyText } from './drawer.js';
 import { openCompose, listTable } from './mail.js';
+import { reportDoc, reportMessage, today } from '../lib/report.js';
+import { session } from '../lib/auth.js';
 
 const DAY = 864e5;
 const pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
@@ -64,17 +66,21 @@ export function renderProject(root, id) {
   // ---------- drill-downs ----------
   const baseCols = () => me.viewer ? [col.team, col.track, col.gov, col.date] : [col.team, col.supervisor, col.phone, col.email, col.org, col.track];
   // Every list can be emailed on its own: the rows on screen (after search) go into the email as a table.
-  const sendList = (title, columns) => ({ label: 'Send this list by email', run: list => {
-    const cols = columns.filter(c => c.key !== 'shipped' || true).map(c => c.key === 'shipped' ? { label: 'Shipped', text: r => r.shipped ? `Yes ${r.shippedOn || ''} ${r.shipNote || ''}`.trim() : 'Not yet' } : c);
-    const when = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-    openCompose({ title: `Send: ${title}`, subject: `${p.name} — ${title} · ${when}`, text: `Hello,\n\n${title} — ${list.length} as of ${when}.\n\nBest regards`,
-      html: listTable(cols, list), htmlLabel: `${list.length} rows included`, note: me.viewer ? '' : 'This list may have names and mobiles. Send it to the team only.' });
+  // Every list can be emailed on its own: exactly the rows on screen (after search), as a clean PDF.
+  const sendList = (title, columns, desc = '') => ({ label: 'Send this list by email', run: list => {
+    const cols = columns.map(c => c.key === 'shipped' ? { label: 'Shipped', text: r => r.shipped ? `Yes ${r.shippedOn || ''} ${r.shipNote || ''}`.trim() : 'Not yet' } : c).filter(c => c.key || c.text);
+    const name = session()?.name || '';
+    const html = reportDoc({ project: p.name, title, desc, facts: [{ v: list.length, l: "in this list" }], columns: cols, rows: list, by: session()?.email });
+    openCompose({ title: `Send: ${title}`, subject: `${p.name} — ${title} · ${today()}`,
+      text: reportMessage({ title, project: p.name, count: list.length, unit: 'rows', name }),
+      file: () => makePdf(`${p.name} - ${title}`, html),
+      note: me.viewer ? '' : 'This PDF may have names and mobiles. Send it to the team only.' });
   } });
   const contactActions = () => me.viewer ? [] : [
     { label: 'Email these', run: list => openCompose({ title: 'Email these supervisors', bcc: list.filter(r => r.email).map(r => ({ name: r.supervisor, email: r.email })), subject: `${p.name}: `, text: '' }) },
     { label: 'Copy mobiles', run: list => copyText(list.map(r => `${r.team}\t${r.supervisor}\t${r.phone}`).join('\n')).then(ok => toast(ok ? 'Copied' : 'Copy was blocked')) }
   ];
-  const show = (title, desc, list, extra = {}) => { const columns = extra.columns || baseCols(); return openDrawer({ title, desc, rows: list, columns, actions: [sendList(title, columns), ...(extra.actions || contactActions())], onClick: extra.onClick }); };
+  const show = (title, desc, list, extra = {}) => { const columns = extra.columns || baseCols(); return openDrawer({ title, desc, rows: list, columns, actions: [sendList(title, columns, desc), ...(extra.actions || contactActions())], onClick: extra.onClick }); };
 
   const DRILLS = {
     teams: () => show('Paid teams', 'Every team with an order ID.', paid()),
@@ -245,7 +251,7 @@ export function renderProject(root, id) {
     openCompose({
       title: part === 'details' ? 'Send More details' : 'Send the management overview',
       subject: `${p.name} — ${part === 'details' ? 'details' : 'registration overview'} · ${when}`,
-      text: `Hello,\n\nPlease find attached the ${part === 'details' ? 'details' : 'registration overview'} of ${p.name} as of ${when}: ${num(data.teams)} paid teams${target ? ` of a ${num(target)} target` : ''}.\n\nBest regards`,
+      text: reportMessage({ title: part === 'details' ? 'More details' : 'Registration overview', project: p.name, count: data.teams, unit: 'paid teams', name: session()?.name || '' }),
       file: () => getReport([id], part),
       note: part === 'details' ? 'This PDF has names and mobiles. Send it to the team only.' : ''
     });

@@ -55,6 +55,12 @@ export async function getReport(ids, part = 'overview') {
   return call('report', { ids, part });
 }
 
+// Any report built on screen (a list, a drill-down) → PDF, made by Google on the backend.
+export async function makePdf(name, html) {
+  if (isDemo()) return { name: `${name} (preview).pdf`, base64: DEMO_PDF };
+  return call('pdf', { name, html });
+}
+
 export async function saveProjectSettings(id, settings) {
   if (isDemo()) return { ok: true };
   return call('saveSettings', { id, settings });

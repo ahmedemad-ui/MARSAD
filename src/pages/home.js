@@ -4,6 +4,8 @@ import { PROJECTS } from '../data/projects.js';
 import { statusOf, targetOf } from '../lib/status.js';
 import { getSummary, getReport } from '../lib/api.js';
 import { openCompose } from './mail.js';
+import { reportMessage } from '../lib/report.js';
+import { session } from '../lib/auth.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num } from './ui.js';
 
 export function renderHome(root) {
@@ -62,7 +64,7 @@ export function renderHome(root) {
       const ids = rows.filter(r => r.v || r.st.key === 'live').map(r => r.p.id);
       const when = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
       openCompose({ title: 'Send the management overview', subject: `GIE projects — registration overview · ${when}`,
-        text: `Hello,\n\nPlease find attached the registration overview of our open projects as of ${when}.\n\nBest regards`,
+        text: reportMessage({ title: 'Registration overview of our open projects', count: ids.length, unit: 'projects', name: session()?.name || '' }),
         file: () => getReport(ids, 'overview') });
     };
   });
