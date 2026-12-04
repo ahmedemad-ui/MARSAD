@@ -424,11 +424,14 @@ export function renderProject(root, id) {
     draw();
   };
   if (shown) getMe().then(m => { if (alive && !loaded && visibleProjects(m).some(x => x.id === id)) apply(m, JSON.parse(JSON.stringify(shown))); }).catch(() => {});
-  Promise.all([getMe().catch(() => ({ viewer: true })), getProject(id).catch(() => null)]).then(([m, d]) => {
+  let loadErr = '';
+  Promise.all([getMe().catch(() => ({ viewer: true })), getProject(id).catch(e => { loadErr = e.message; return null; })]).then(([m, d]) => {
     if (!alive) return;
     if (!visibleProjects(m).some(x => x.id === id)) { location.hash = '/'; return; } // closed projects: super admin only
     loaded = true;
     if (d !== shown || !Object.keys(data).length) apply(m, d && JSON.parse(JSON.stringify(d)));
+    // Never show zeros as if they were real: say why the numbers did not load.
+    if (loadErr) root.querySelector('#view').insertAdjacentHTML('afterbegin', `<p class="loaderr" role="alert"><b>The numbers could not be loaded.</b> ${esc(loadErr)}</p>`);
     const waiting = sessionStorage.getItem('marsad.drill'); sessionStorage.removeItem('marsad.drill');
     if (waiting) try { openDrill(JSON.parse(waiting)); } catch { /* ignore */ }
   });

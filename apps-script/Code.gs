@@ -157,9 +157,9 @@ function saveSettings_(user, id, settings) {
 function config_(id) {
   var s = getSettings_(id), app = getSettings_('_app');
   var c = Object.assign({}, PRESETS[id] || {}, s);
-  if (s.regSheet) c.sheet = s.regSheet;
+  if (s.regSheet && sheetId_(s.regSheet)) c.sheet = s.regSheet; // a bad link in Settings never hides the agreed sheet
   if (s.usdRate) c.usdRate = +s.usdRate;
-  if (s.filSheet) c.filSheet = s.filSheet;
+  c.filSheet = s.filSheet && sheetId_(s.filSheet) ? s.filSheet : (PRESETS[id] || {}).filSheet;
   ['filTeam', 'filEmail', 'member1Email', 'filMember1Email', 'filTab', 'level', 'teamsTab'].forEach(function (k) { if (s[k]) c[k] = s[k]; });
   c.confirmed = matches_(id);
   c.hideTests = !!app.hideTests;
@@ -167,8 +167,16 @@ function config_(id) {
 }
 
 // ---------- reading sheets ----------
+// A sheet link from Settings may be a full link, a link without https://, or just the sheet ID.
+// Anything else gives a clear message instead of Google's "Invalid argument: url".
+function sheetId_(x) { var m = String(x || '').match(/\/d\/([-\w]{25,})/) || String(x || '').trim().match(/^([-\w]{25,})$/); return m ? m[1] : ''; }
+function openSheet_(x) {
+  var id = sheetId_(x);
+  if (!id) throw new Error('The sheet link in Settings is not a Google Sheets link: "' + String(x || '').slice(0, 60) + '"');
+  return SpreadsheetApp.openById(id);
+}
 function readTab_(url, tab) {
-  var ss = SpreadsheetApp.openByUrl(url);
+  var ss = openSheet_(url);
   var sh = tab ? ss.getSheetByName(tab) : ss.getSheets()[0];
   if (!sh) throw new Error('Tab not found: ' + tab);
   var values = sh.getDataRange().getDisplayValues();
