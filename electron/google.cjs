@@ -116,7 +116,8 @@ function status() {
   return tokens ? { signedIn: true, email: tokens.email, name: tokens.name, picture: tokens.picture } : { signedIn: false };
 }
 async function signOut() {
-  if (tokens?.refresh_token) fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(tokens.refresh_token), { method: 'POST' }).catch(() => {});
+  // Only forget the sign-in on this device. Never call Google's /revoke: it ends the whole grant for this OAuth client,
+  // which signs Ahmed out of every other GIE app or device that uses the same client (GIE Pulse lost its sign-in this way).
   tokens = null; save();
   return { signedIn: false };
 }
