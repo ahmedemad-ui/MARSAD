@@ -9,12 +9,14 @@ import { renderIntro } from './pages/intro.js';
 import { renderHome } from './pages/home.js';
 import { renderProject } from './pages/project.js';
 import { renderSettings } from './pages/settings.js';
+import { mountVoice } from './pages/voice.js';
+import { mountUpdateBar } from './pages/update.js';
 
 const app = document.getElementById('app');
 const quoteEl = document.getElementById('quote');
 document.documentElement.classList.toggle('lite', isLite());
 
-let cleanup = null, stopQuotes = null;
+let cleanup = null, stopQuotes = null, unvoice = null;
 
 export const go = path => { location.hash = path; };
 
@@ -34,9 +36,13 @@ function route() {
   else if (page === 'p') cleanup = renderProject(app, id);
   else if (page === 'settings') cleanup = renderSettings(app);
   else go('/home');
+  // Voice lives on the working pages (home, projects, settings), not on the sky or the globe.
+  if (['home', 'p', 'settings'].includes(page)) { if (!unvoice) unvoice = mountVoice(); }
+  else { unvoice?.(); unvoice = null; }
   window.scrollTo(0, 0);
 }
 
 addEventListener('hashchange', route);
 // Desktop: read the saved sign-in and the backend address first, then show the first screen.
 initDesktop().catch(() => {}).finally(route);
+mountUpdateBar();

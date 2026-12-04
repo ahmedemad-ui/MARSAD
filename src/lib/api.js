@@ -61,6 +61,12 @@ export async function makePdf(name, html) {
   return call('pdf', { name, html });
 }
 
+// One-time Gemini Live token for the voice assistant (the Gemini key never leaves the backend).
+export async function voiceSession() {
+  if (isDemo()) throw new Error('voice_not_configured');
+  return call('voiceSession');
+}
+
 export async function saveProjectSettings(id, settings) {
   if (isDemo()) return { ok: true };
   return call('saveSettings', { id, settings });

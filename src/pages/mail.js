@@ -163,3 +163,12 @@ export function listTable(columns, rows) {
   const td = 'style="padding:6px 8px;border-bottom:1px solid #ddd;font:13px Arial,sans-serif;vertical-align:top"';
   return `<table cellspacing="0" style="border-collapse:collapse;min-width:60%"><thead><tr>${columns.map(c => `<th ${th}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${columns.map(c => `<td ${td}>${esc(c.text ? c.text(r) : r[c.key] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
+
+// ---------- used by the voice assistant (no window) ----------
+export { search as findPeople, canGoogle };
+export async function sendEmail({ to = [], cc = [], bcc = [], subject, text, html = '', file = null }) {
+  if (!to.length && !bcc.length) throw new Error('No recipient.');
+  const raw = b64url(mime({ to, cc, bcc, subject, html: emailHtml(text, html), file }));
+  await gapi('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ raw }) });
+  remember([...to, ...cc].map(email => ({ name: '', email })));
+}
