@@ -1,12 +1,18 @@
 name: Release (Windows + Mac)
 
-# Bump "version" in package.json and push to main: Windows and Mac installers are built and
-# published to ahmedemad-ui/MARSAD-downloads; installed apps update themselves.
+# Bump "version" in package.json and push to main: the Windows installer is built and published to
+# ahmedemad-ui/MARSAD-downloads; installed apps update themselves. The Mac build costs 10x the Actions
+# minutes, so it runs only when started by hand (Actions > Release > Run workflow, "mac" ticked).
 on:
   push:
     branches: [main]
     paths: [package.json]
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Also build the Mac version (uses 10x the minutes)
+        type: boolean
+        default: true
 
 jobs:
   check-version:
@@ -27,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15-intel]
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.mac && '["windows-latest","macos-15-intel"]' || '["windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     env:
       HAS_TOKEN: ${{ secrets.RELEASE_TOKEN != '' }}
@@ -55,6 +61,7 @@ jobs:
             release/MARSAD-Setup.exe
             release/MARSAD-mac.dmg
           if-no-files-found: ignore
+          retention-days: 2
       - name: Upload to the downloads release
         if: env.HAS_TOKEN == 'true'
         env:
