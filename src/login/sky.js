@@ -170,6 +170,9 @@ cv.addEventListener('pointerleave',()=>{px=py=-1});
 addEventListener('keydown',e=>{if(e.target===document.body&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){az0=(az0+(e.key==='ArrowLeft'?-5:5)+360)%360}});
 root.querySelectorAll('.city button').forEach(b=>b.onclick=()=>{city=b.dataset.c;root.querySelectorAll('.city button').forEach(o=>o.setAttribute('aria-pressed',o===b));az0=city==='cairo'?100:110;tonight()});
 if(Intl.DateTimeFormat().resolvedOptions().timeZone==='Asia/Dubai'){$('[data-c=dubai]').click()}
+// hidden: three quick taps on «مَرصد» turn the sky to the four quiet stars near the pole and light them as a Z for a while
+$('.mark small')?.addEventListener('click',e=>{if(e.detail<3)return;const c=CITIES[city],[,az]=altaz(ZA[0],ZA[1],lst(new Date(),c.lon),c.lat),t=performance.now();
+  glide={t,a:az0,d:((az-az0+540)%360)-180};zForce=t+9000});
 
 // sign-in: the telescope dives toward the brightest star in view; that star becomes the first star of MARSAD on the next screen
 function dive(){return new Promise(res=>{
