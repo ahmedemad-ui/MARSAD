@@ -46,6 +46,10 @@ PRESETS['metal-monsters'] = { kind: 'robotics', paidId: 'Order ID', amount: 'Amo
 // Fanni Mobtaker also ships kits, only to approved teams (kitFor: 'approved').
 // Approved = the team is in the "after filtration" sheet (Settings → Filtration sheet link; linked by a shared column).
 PRESETS['fanni'] = { kind: 'ideas', stages: ['Registered', 'Approved', 'Semi-final', 'Final', 'Winner'], approvedStage: 'Approved', kitFor: 'approved', target: 3300, lastYear: 3000 };
+// Open now (Dec 2026). Super admins see every project; management and the team see only the open ones.
+// Settings → "Open now" can change this list.
+var OPEN_NOW = ['seaperch-na', 'deeptech', 'iot-eg'];
+var VIEWS = ['admin', 'management', 'team'];
 var NAMES = { 'seaperch-na': 'SeaPerch North Africa', 'minesweepers': 'Minesweepers', 'metal-monsters': 'Metal Monsters', 'fanni': 'Fanni Mobtaker' };
 
 function doPost(e) {
@@ -53,14 +57,13 @@ function doPost(e) {
   try {
     var req = JSON.parse(e.postData.contents || '{}');
     var user = verify_(req.idToken);
-    user.viewer = isViewer_(user.email);
-    user.admin = isAdmin_(user.email);
+    roles_(user, req.viewAs);
     switch (req.action) {
-      case 'me': out = { ok: true, email: user.email, admin: user.admin, viewer: user.viewer }; break;
-      case 'summary': out = { ok: true, projects: summary_() }; break;
-      case 'project': out = { ok: true, project: forUser_(project_(req.id), user) }; break;
-      case 'markKit': out = markKit_(user, req.id, req.key, req.shipped, req.note); break;
-      case 'confirmMatch': out = confirmMatch_(user, req.id, req.filId, req.regKey); break;
+      case 'me': out = { ok: true, email: user.email, admin: user.admin, viewer: user.viewer, view: user.view, superAdmin: user.superAdmin, open: openIds_() }; break;
+      case 'summary': out = { ok: true, projects: onlyOpen_(summary_(), user) }; break;
+      case 'project': canSee_(user, req.id); out = { ok: true, project: forUser_(project_(req.id), user) }; break;
+      case 'markKit': canSee_(user, req.id); out = markKit_(user, req.id, req.key, req.shipped, req.note); break;
+      case 'confirmMatch': canSee_(user, req.id); out = confirmMatch_(user, req.id, req.filId, req.regKey); break;
       case 'report': out = report_(user, req.ids || [], req.part || 'overview'); break;
       case 'pdf': out = pdf_(req.name, req.html); break;
       case 'voiceSession': out = voiceSession_(user); break;
@@ -91,6 +94,30 @@ function verify_(idToken) {
   var user = { email: t.email, name: t.given_name || t.name || '' };
   cache.put(key, JSON.stringify(user), 600);
   return user;
+}
+
+// Three views: admin (super admin: every project, Settings) · management (overview only, open projects)
+// · team (everything about the open projects). A super admin can try the other two with viewAs.
+function roles_(user, viewAs) {
+  user.superAdmin = isAdmin_(user.email);
+  user.admin = user.superAdmin;
+  user.viewer = !user.superAdmin && isViewer_(user.email);
+  if (user.superAdmin && (viewAs === 'management' || viewAs === 'team')) { user.admin = false; user.viewer = viewAs === 'management'; }
+  user.view = user.admin ? 'admin' : user.viewer ? 'management' : 'team';
+  return user;
+}
+function openIds_() {
+  var o = getSettings_('_app').open;
+  return Array.isArray(o) && o.length ? o : OPEN_NOW;
+}
+function canSee_(user, id) {
+  if (!user.admin && openIds_().indexOf(id) < 0) throw new Error('This project is not open now.');
+}
+function onlyOpen_(map, user) {
+  if (user.admin) return map;
+  var open = openIds_(), out = {};
+  Object.keys(map).forEach(function (k) { if (open.indexOf(k) >= 0) out[k] = map[k]; });
+  return out;
 }
 
 function isAdmin_(email) {
@@ -229,6 +256,7 @@ function markKit_(user, projectId, key, shipped, note) {
 // ---------- one-page PDF report ----------
 function report_(user, ids, part) {
   if (part === 'details' && user.viewer) throw new Error('Not allowed.');
+  if (!user.admin) ids = ids.filter(function (id) { return openIds_().indexOf(id) >= 0; });
   var blocks = ids.map(function (id) { var p = forUser_(project_(id), user); return p ? reportHtml_(id, p, part) : ''; }).join('');
   var date = Utilities.formatDate(new Date(), 'Africa/Cairo', 'd MMM yyyy, HH:mm');
   var html = '<html><head><style>body{font-family:Arial,sans-serif;color:#14161a;margin:28px}h1{font-size:22px;margin:0}h2{font-size:17px;margin:22px 0 6px;border-bottom:2px solid #14161a;padding-bottom:4px}'

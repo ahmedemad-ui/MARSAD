@@ -1,8 +1,7 @@
 // Home: Live now (big cards) · Coming soon · Completed, then the four management questions.
 // No money on Home.
-import { PROJECTS } from '../data/projects.js';
 import { statusOf, targetOf } from '../lib/status.js';
-import { getSummary, getReport } from '../lib/api.js';
+import { getSummary, getReport, getMe, visibleProjects } from '../lib/api.js';
 import { openCompose } from './mail.js';
 import { reportMessage } from '../lib/report.js';
 import { session } from '../lib/auth.js';
@@ -13,9 +12,9 @@ export function renderHome(root) {
   wireTopbar(root); wireInfo(root);
   let alive = true;
 
-  getSummary().catch(() => ({})).then(sum => {
+  Promise.all([getMe().catch(() => ({})), getSummary().catch(() => ({}))]).then(([m, sum]) => {
     if (!alive) return;
-    const rows = PROJECTS.map(p => {
+    const rows = visibleProjects(m).map(p => {
       const st = statusOf(p), s = sum[p.id] || {}, target = targetOf(p), v = s.teams || 0;
       return { p, st, s, v, target, pct: target ? v / target : null };
     });
@@ -54,11 +53,11 @@ export function renderHome(root) {
         ${qcard({ q: 'What closes next?', desc: 'Registration deadlines coming up.', body: closing.length ? `<ul class="list">${closing.map(r => `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><b>${new Date(r.st.closes).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</b></li>`).join('')}</ul>` : '<p class="ph">Add closing dates in Settings.</p>' })}
       </div>
 
-      <h2 class="sec">Coming soon</h2>
-      <div class="grid small-grid">${soon.map(r => smallCard(r, `${r.st.label} · target ${num(r.target)} · last year ${num(r.p.lastYear?.total)}`)).join('') || '<p class="empty">Nothing scheduled.</p>'}</div>
+      ${soon.length ? `<h2 class="sec">Coming soon</h2>
+      <div class="grid small-grid">${soon.map(r => smallCard(r, `${r.st.label} · target ${num(r.target)} · last year ${num(r.p.lastYear?.total)}`)).join('')}</div>` : ''}
 
-      <h2 class="sec">Completed</h2>
-      <div class="grid small-grid">${done.map(r => smallCard(r, `${r.st.label}${r.p.lastYear?.total ? ' · final ' + num(r.s.teams || r.p.lastYear.total) + ' teams' : ''}`)).join('')}</div>
+      ${done.length ? `<h2 class="sec">Completed</h2>
+      <div class="grid small-grid">${done.map(r => smallCard(r, `${r.st.label}${r.p.lastYear?.total ? ' · final ' + num(r.s.teams || r.p.lastYear.total) + ' teams' : ''}`)).join('')}</div>` : ''}
     `;
     root.querySelector('#send-all').onclick = () => {
       const ids = rows.filter(r => r.v || r.st.key === 'live').map(r => r.p.id);

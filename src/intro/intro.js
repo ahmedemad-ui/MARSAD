@@ -10,7 +10,7 @@ import { LAND } from './land.js';
 const T_MORPH = 2.2;
 
 // from: {x,y} (0–1) — the star the login dived into. It glides to the first star of the M, then the word draws.
-export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from = null }) {
+export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from = null, projects = PROJECTS }) {
   const LEAD = from && !reduceMotion() ? 1.1 : 0; // seconds the arriving star needs
   const T_WORD = 3.4 + LEAD, T_GLOBE = T_WORD + T_MORPH;
   const x = canvas.getContext('2d');
@@ -24,7 +24,7 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
   addEventListener('pointermove', onMove);
 
   // ---- project chips ----
-  const P = PROJECTS.map(p => ({ ...p, st: statusOf(p), v: counts[p.id]?.teams || 0 }));
+  const P = projects.map(p => ({ ...p, st: statusOf(p), v: counts[p.id]?.teams || 0 }));
   const pinEls = P.map(p => {
     const b = document.createElement('button');
     b.className = 'pin'; b.type = 'button'; b.setAttribute('aria-label', p.name);

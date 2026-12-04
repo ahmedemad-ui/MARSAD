@@ -4,9 +4,10 @@ import { PROJECTS } from '../data/projects.js';
 import { getSettings, setSettings, getApp, setApp } from '../lib/store.js';
 import { saveProjectSettings, getMe } from '../lib/api.js';
 import { topbar, wireTopbar, esc } from './ui.js';
+import { statusOf } from '../lib/status.js';
 
 export function renderSettings(root) {
-  getMe().then(m => { if (m.viewer) location.hash = '/home'; }).catch(() => {});
+  getMe().then(m => { if (!m.admin) location.hash = '/home'; else if (m.open?.length) root.querySelectorAll('#open input').forEach(c => { c.checked = m.open.includes(c.value); }); }).catch(() => {});
   const a = getApp();
   root.innerHTML = topbar('settings') + `<main class="page settings">
     <h1>Settings</h1>
@@ -14,6 +15,8 @@ export function renderSettings(root) {
       <label>Quote every (seconds) on intro / loading<input type="number" min="2" id="qi" value="${a.quoteSecondsIntro}"></label>
       <label>Quote every (seconds) on Home<input type="number" min="5" id="qh" value="${a.quoteSecondsHome}"></label>
       <label>Overview only — these people see the overview and nothing else. Tarek Salah and Mohamed Abboud are always included. Add more, one email per line<textarea id="vw" rows="3" placeholder="name@gie.xyz">${esc((a.viewers || []).join('\n'))}</textarea></label>
+      <fieldset class="opennow" id="open"><legend>Open now — Management and the Team see only these projects. You (super admin) see all of them.</legend>
+        ${PROJECTS.map(p => `<label class="check"><input type="checkbox" value="${p.id}" ${statusOf(p).key === 'live' ? 'checked' : ''}> ${esc(p.name)}</label>`).join('')}</fieldset>
       <label class="check"><input type="checkbox" id="ht" ${a.hideTests ? 'checked' : ''}> Hide test registrations <span>GIE emails, and teams or schools named "test" or "GIE". Keep off while IT is testing.</span></label>
     </section>
     ${PROJECTS.map(p => {
@@ -49,6 +52,11 @@ export function renderSettings(root) {
     const viewers = e.target.value.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(x => /@/.test(x));
     setApp({ ...getApp(), viewers });
     try { await saveProjectSettings('_app', { viewers }); } catch { /* saved on this device */ }
+  };
+  root.querySelector('#open').onchange = async () => {
+    const open = [...root.querySelectorAll('#open input:checked')].map(c => c.value);
+    setApp({ ...getApp(), open });
+    try { await saveProjectSettings('_app', { open }); } catch { /* saved on this device */ }
   };
   root.querySelector('#qh').onchange = e => setApp({ ...getApp(), quoteSecondsHome: +e.target.value || 15 });
 

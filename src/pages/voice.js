@@ -3,7 +3,7 @@
 // cushion, session resumption, sliding context, idle stop after 2 minutes.
 // MARSAD rules: formal tone (managers use it), numbers only from the data, asks instead of guessing, nothing is sent
 // before a clear "yes", and overview-only people never get More details by voice either.
-import { getSummary, getProject, getMe, getReport, makePdf, voiceSession } from '../lib/api.js';
+import { getSummary, getProject, getMe, getReport, makePdf, voiceSession, visibleProjects } from '../lib/api.js';
 import { session } from '../lib/auth.js';
 import { PROJECTS, byId } from '../data/projects.js';
 import { statusOf, targetOf } from '../lib/status.js';
@@ -24,12 +24,15 @@ const V_WORDS = { ahmed: 'أحمد', ahmad: 'أحمد', emad: 'عماد', mohame
   osama: 'أسامة', abdallah: 'عبدالله', ramy: 'رامي', nada: 'ندى', heba: 'هبة', dina: 'دينا', salma: 'سلمى', kader: 'القادر', abd: 'عبد' };
 const say = name => { const w = String(name || '').trim().split(/\s+/).filter(Boolean); const out = w.map(x => V_WORDS[x.toLowerCase()]); return out.every(Boolean) ? out.join(' ') : ''; };
 const firstName = n => String(n || '').trim().split(/\s+/)[0] || '';
-const PROJ = PROJECTS.map(p => ({ id: p.id, name: p.name, kind: p.kind }));
+// Only the projects this person may see (super admin: all; Management and Team: the open ones).
+const VIS = () => visibleProjects(VO.me || {});
+const vById = id => VIS().find(p => p.id === id);
+const PROJ_ = () => VIS().map(p => ({ id: p.id, name: p.name, kind: p.kind }));
 
 function vSystem() {
   const me = session() || {}, viewer = !!VO.me?.viewer;
   const nm = say(me.name) || firstName(me.name);
-  const open = PROJECTS.filter(p => statusOf(p).key === 'live').map(p => p.name).join(', ');
+  const open = VIS().filter(p => statusOf(p).key === 'live').map(p => p.name).join(', ');
   return [
     'You are MARSAD Voice, the voice assistant of MARSAD, the management dashboard of GIE (Egypt) for project registrations: robotics competitions (SeaPerch, Minesweeper, Metal Monster) and idea competitions (Deep Tech, AI and IoT, Fanni Mobtaker, Safe AI Cup, and others).',
     `You talk with ${nm || 'a GIE manager'}${me.email ? ` (${me.email})` : ''}. Managers use you, so be formal, polite and calm. No jokes, no slang nicknames, no small talk unless asked.`,
@@ -44,18 +47,19 @@ function vSystem() {
     'The email has a formal text and the user\'s name; never add your own sign-off.',
     'Robotics projects: a team has paid when it has an order ID. Idea projects: approved means the team is in the after-filtration sheet.',
     viewer ? 'THIS USER SEES THE OVERVIEW ONLY: never give names of supervisors, mobiles, emails, money, kits or questions, and never mention that more details exist. Only overview numbers and overview reports.' : 'This user may see everything, including More details (names, mobiles, money, kits, questions).',
-    `Projects (id: name): ${PROJ.map(p => `${p.id}: ${p.name}`).join(' · ')}. Open now: ${open || 'none'}.`,
+    `Projects (id: name): ${PROJ_().map(p => `${p.id}: ${p.name}`).join(' · ')}. Open now: ${open || 'none'}.`,
     'If asked who made MARSAD: "مرصد اتطوّر بواسطة أحمد عماد لـ جي آي إي".',
     `Today is ${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.`
   ].join('\n');
 }
 
 /* ======================= tools ======================= */
-const projEnum = { type: 'STRING', enum: PROJ.map(p => p.id), description: 'Project id' };
+
 const LISTS = ['paid_teams', 'new_this_week', 'not_paid', 'no_members', 'kits_needed', 'kits_not_shipped', 'kits_shipped', 'questions', 'approved', 'to_check'];
 const VIEWER_LISTS = ['paid_teams', 'new_this_week'];
 function vDecls() {
   const viewer = !!VO.me?.viewer, lists = viewer ? VIEWER_LISTS : LISTS;
+  const projEnum = { type: 'STRING', enum: PROJ_().map(p => p.id), description: 'Project id' };
   return [
     { name: 'projects_overview', description: 'All projects: open or closed, paid teams, target, new this week.', parameters: { type: 'OBJECT', properties: {} } },
     { name: 'project_numbers', description: 'Overview numbers of one project: teams vs target, pace, new this week, by class, by governorate, girls, funnel' + (viewer ? '.' : ', and More details (income, kits, questions, not paid).'),
@@ -63,7 +67,7 @@ function vDecls() {
     { name: 'project_list', description: 'Who is in a list of one project, with the count and the first names. Optional filter by class or governorate.',
       parameters: { type: 'OBJECT', properties: { project: projEnum, list: { type: 'STRING', enum: lists }, track: { type: 'STRING', description: 'Class / track name, optional' }, governorate: { type: 'STRING', description: 'Governorate, optional' }, kit: { type: 'STRING', description: 'Kit type, optional' } }, required: ['project', 'list'] } },
     { name: 'open_view', description: 'Show something on screen: home, a project, or a list inside a project.',
-      parameters: { type: 'OBJECT', properties: { project: { type: 'STRING', enum: ['home'].concat(PROJ.map(p => p.id)) }, list: { type: 'STRING', enum: lists }, track: { type: 'STRING' }, governorate: { type: 'STRING' } }, required: ['project'] } },
+      parameters: { type: 'OBJECT', properties: { project: { type: 'STRING', enum: ['home'].concat(PROJ_().map(p => p.id)) }, list: { type: 'STRING', enum: lists }, track: { type: 'STRING' }, governorate: { type: 'STRING' } }, required: ['project'] } },
     { name: 'send_report', description: 'Email a report as a PDF from the user\'s Gmail. report: overview (one project), all_projects (overview of all open projects)' + (viewer ? '' : ', more_details (one project), list (one list of one project)') + '. Needs confirmation.',
       parameters: { type: 'OBJECT', properties: {
         report: { type: 'STRING', enum: viewer ? ['overview', 'all_projects'] : ['overview', 'all_projects', 'more_details', 'list'] },
@@ -116,10 +120,10 @@ const topOf = (map, n = 3) => Object.entries(map || {}).sort((a, b) => b[1] - a[
 const TOOLS = {
   async projects_overview() {
     const s = await summary();
-    return { projects: PROJECTS.map(p => { const st = statusOf(p), d = s[p.id] || {}; return { name: p.name, status: st.key === 'live' ? 'open' : 'closed', paid_teams: d.teams ?? null, target: targetOf(p) || null, new_this_week: d.weekNew ?? null }; }).filter(x => x.paid_teams != null || x.status === 'open') };
+    return { projects: VIS().map(p => { const st = statusOf(p), d = s[p.id] || {}; return { name: p.name, status: st.key === 'live' ? 'open' : 'closed', paid_teams: d.teams ?? null, target: targetOf(p) || null, new_this_week: d.weekNew ?? null }; }).filter(x => x.paid_teams != null || x.status === 'open') };
   },
   async project_numbers(a) {
-    const p = byId(a.project); if (!p) return { ask: 'Which project?' };
+    const p = vById(a.project); if (!p) return { ask: 'Which project?' };
     const d = await proj(a.project); if (!d) return { error: 'This project has no sheet connected yet.' };
     const target = targetOf(p), out = { project: p.name, paid_teams: d.teams, target: target || null, percent_of_target: target ? Math.round(d.teams / target * 100) : null,
       last_year: d.lastYear || null, new_this_week: d.weekNew, new_last_week: d.prevWeekNew, registered_not_paid: d.pending, girls_percent: d.girlsPct,
@@ -129,13 +133,13 @@ const TOOLS = {
   },
   async project_list(a) {
     if (VO.me?.viewer && !VIEWER_LISTS.includes(a.list)) return { error: 'not_available_for_this_user' };
-    const p = byId(a.project); if (!p) return { ask: 'Which project?' };
+    const p = vById(a.project); if (!p) return { ask: 'Which project?' };
     const d = await proj(a.project); if (!d) return { error: 'This project has no sheet connected yet.' };
     const L = pickList(d, a); if (!L) return { error: 'Unknown list' };
     return { project: p.name, list: L.title, count: L.rows.length, first: L.rows.slice(0, 8).map(r => r.team || r.name).filter(Boolean), note: L.rows.length > 8 ? 'Only the first eight names here; the full list can be shown on screen or sent.' : undefined };
   },
   async open_view(a) {
-    if (a.project === 'home' || !byId(a.project)) { location.hash = '/home'; return { shown: 'home' }; }
+    if (a.project === 'home' || !vById(a.project)) { location.hash = '/home'; return { shown: 'home' }; }
     const KEY = { paid_teams: ['teams'], new_this_week: ['week'], not_paid: ['pending'], no_members: ['nomembers'], kits_needed: ['kit', 'all'], kits_not_shipped: ['kitleft'], kits_shipped: ['kitsent'], questions: ['questions'], to_check: ['review'] };
     let drill = a.list && KEY[a.list] ? { key: KEY[a.list][0], value: KEY[a.list][1] } : null;
     if (!a.list && a.track) drill = { key: 'track', value: a.track };
@@ -144,7 +148,7 @@ const TOOLS = {
     const here = location.hash === '#/p/' + a.project;
     if (drill) { if (here) dispatchEvent(new CustomEvent('marsad:drill', { detail: drill })); else sessionStorage.setItem('marsad.drill', JSON.stringify(drill)); }
     if (!here) location.hash = '/p/' + a.project;
-    return { shown: byId(a.project).name + (a.list ? ' → ' + a.list : '') };
+    return { shown: vById(a.project).name + (a.list ? ' → ' + a.list : '') };
   }
 };
 
@@ -152,7 +156,7 @@ const TOOLS = {
 async function planSend(a) {
   const viewer = !!VO.me?.viewer;
   if (viewer && !['overview', 'all_projects'].includes(a.report)) return { error: 'not_available_for_this_user' };
-  if (a.report !== 'all_projects' && !byId(a.project)) return { ask: 'Which project should the report be about?' };
+  if (a.report !== 'all_projects' && !vById(a.project)) return { ask: 'Which project should the report be about?' };
   if (a.report === 'list' && !a.list) return { ask: 'Which list should I send?' };
   if (!canGoogle()) return { error: 'Sending needs the Google sign-in (not available in preview).' };
   const resolve = async (arr = []) => {
@@ -171,7 +175,7 @@ async function planSend(a) {
   const unsure = [...to.unsure, ...cc.unsure];
   if (unsure.length) return { ask: 'Not sure who these are. Ask the user to pick or spell the email.', unsure };
   if (!to.out.length) return { ask: 'Who should receive it?' };
-  const p = byId(a.project);
+  const p = vById(a.project);
   let title, what, rows = null, count = null;
   if (a.report === 'all_projects') { title = 'Registration overview of our open projects'; what = 'All open projects · overview'; }
   else if (a.report === 'overview') { title = 'Registration overview'; what = `${p.name} · overview`; }
@@ -188,7 +192,7 @@ async function planSend(a) {
 async function execSend(r) {
   const { a, title, rows, count, to, cc, p } = r, name = session()?.name || '';
   let file;
-  if (a.report === 'all_projects') { const s = await summary(); file = await getReport(PROJECTS.filter(x => statusOf(x).key === 'live' || s[x.id]?.teams).map(x => x.id), 'overview'); }
+  if (a.report === 'all_projects') { const s = await summary(); file = await getReport(VIS().filter(x => statusOf(x).key === 'live' || s[x.id]?.teams).map(x => x.id), 'overview'); }
   else if (a.report === 'overview') file = await getReport([a.project], 'overview');
   else if (a.report === 'more_details') file = await getReport([a.project], 'details');
   else file = await makePdf(`${p.name} - ${title}`, reportDoc({ project: p.name, title, facts: [{ v: count, l: 'in this list' }], columns: colsFor(a.list), rows, by: session()?.email }));
@@ -400,7 +404,7 @@ async function start() {
     state('listening'); $('#vBtn')?.classList.add('live');
     setTimeout(() => { if (VO.ready && !VO.muted && VO.stream && !VO.heard) state(VO.state, 'المايك متوصل بس مفيش صوت داخل منه. راجع صلاحية المايك لمرصد من إعدادات الجهاز.'); }, 4000);
     if (VO.saidEarly) VO.greeted = true;
-    else if (!VO.greeted) { VO.greeted = true; const n = say(session()?.name) || firstName(session()?.name); sendText(`[The user just opened MARSAD Voice${pid ? ' on the ' + (byId(pid)?.name || '') + ' page' : ''}. Greet ${n || 'them'} politely in a few formal Egyptian Arabic words and ask how you can help. No numbers yet.]`); }
+    else if (!VO.greeted) { VO.greeted = true; const n = say(session()?.name) || firstName(session()?.name); sendText(`[The user just opened MARSAD Voice${pid ? ' on the ' + (vById(pid)?.name || '') + ' page' : ''}. Greet ${n || 'them'} politely in a few formal Egyptian Arabic words and ask how you can help. No numbers yet.]`); }
   } catch (e) { end(); state('error', errText(e)); }
 }
 function end() {
@@ -453,6 +457,9 @@ function closePanel() {
 }
 
 /** Puts the voice button on the page (home and project pages). Returns a remover. */
+// The super admin switched view (Super admin / Management / Team): stop, so the next session uses the new view's limits.
+addEventListener('marsad:view', () => { VO.me = null; VO.data = {}; VO.at = {}; if (VO.state !== 'idle' && VO.state !== 'ended') { try { end(); state('ended'); } catch { /* not running */ } } });
+
 export function mountVoice() {
   if ($('#vBtn')) return () => {};
   document.body.insertAdjacentHTML('beforeend', `<button id="vBtn" class="v-btn" type="button" aria-label="Talk to MARSAD" title="Talk to MARSAD"><span class="v-dot"></span><span>Voice</span></button>

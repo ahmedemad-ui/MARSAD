@@ -6,7 +6,7 @@
 import { byId } from '../data/projects.js';
 import { statusOf, targetOf } from '../lib/status.js';
 import { getSettings } from '../lib/store.js';
-import { getProject, getMe, markKit, getReport, confirmMatch, makePdf } from '../lib/api.js';
+import { getProject, getMe, markKit, getReport, confirmMatch, makePdf, visibleProjects } from '../lib/api.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num } from './ui.js';
 import { openDrawer, col, copyText } from './drawer.js';
 import { openCompose, listTable } from './mail.js';
@@ -264,7 +264,9 @@ export function renderProject(root, id) {
   addEventListener('marsad:drill', onDrill);
 
   Promise.all([getMe().catch(() => ({ viewer: true })), getProject(id).catch(() => null)]).then(([m, d]) => {
-    if (!alive) return; me = m; data = d || {}; loaded = true;
+    if (!alive) return; me = m;
+    if (!visibleProjects(m).some(x => x.id === id)) { location.hash = '/home'; return; } // closed projects: super admin only
+    data = d || {}; loaded = true;
     root.querySelector('#tabs').hidden = !!me.viewer; // overview-only people don't see that More details exists
     if (data.updated) root.querySelector('#upd').textContent = 'Updated ' + new Date(data.updated).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
     draw();

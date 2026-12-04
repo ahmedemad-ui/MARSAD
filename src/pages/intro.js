@@ -1,5 +1,5 @@
 import { startIntro } from '../intro/intro.js';
-import { getSummary } from '../lib/api.js';
+import { getSummary, getMe, visibleProjects } from '../lib/api.js';
 import { esc, num } from './ui.js';
 
 export function renderIntro(root) {
@@ -30,9 +30,9 @@ export function renderIntro(root) {
 
   let from = null;
   try { from = JSON.parse(sessionStorage.getItem('marsad.dive')); sessionStorage.removeItem('marsad.dive'); } catch { /* none */ }
-  getSummary().catch(() => ({})).then(counts => {
+  Promise.all([getMe().catch(() => ({})), getSummary().catch(() => ({}))]).then(([m, counts]) => {
     if (!alive) return;
-    scene = startIntro({ canvas: $('#sky'), pinsEl: $('#pins'), onText: setText, onPick: pick, counts, from });
+    scene = startIntro({ canvas: $('#sky'), pinsEl: $('#pins'), onText: setText, onPick: pick, counts, from, projects: visibleProjects(m) });
   });
 
   $('#rp').onclick = () => { card.classList.remove('on'); scene?.replay(); };

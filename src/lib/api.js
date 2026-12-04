@@ -2,6 +2,16 @@
 // the backend checks it is a company account, and what this person may see, before it returns any data.
 import { CONFIG } from '../config.js';
 import { idToken } from './auth.js';
+import { PROJECTS } from '../data/projects.js';
+import { statusOf } from './status.js';
+
+// Projects this person may see: all for the super admin, the open ones for everyone else.
+export function visibleProjects(m) {
+  if (m?.admin) return PROJECTS;
+  const open = m?.open?.length ? m.open : PROJECTS.filter(p => statusOf(p).key === 'live').map(p => p.id);
+  return PROJECTS.filter(p => open.includes(p.id));
+}
+export const VIEW_NAMES = { admin: 'Super admin', management: 'Management', team: 'Team' };
 
 export const isDemo = () => !CONFIG.API_URL;
 
@@ -11,25 +21,38 @@ async function call(action, body = {}) {
     redirect: 'follow',
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action, idToken: await idToken(), ...body })
+    body: JSON.stringify({ action, idToken: await idToken(), viewAs: viewAs() || undefined, ...body })
   });
   const data = await res.json();
   if (!data.ok) throw new Error(data.error || 'Request failed');
   return data;
 }
 
-// Who am I: { admin, viewer }. Viewer = overview only (no More details at all).
+// Who am I: { view, admin, viewer, superAdmin, open }.
+// view: 'admin' (super admin: every project + Settings) · 'management' (overview only, open projects) · 'team' (open projects, everything).
+// A super admin can switch to the other two views to try them; the backend applies the same limits as for real users.
+const VKEY = 'marsad.viewAs';
+export function viewAs() { try { return localStorage.getItem(VKEY) || ''; } catch { return ''; } }
 let me = null;
 export async function getMe() {
   if (me) return me;
-  if (isDemo()) { me = { admin: true, viewer: sessionStorage.getItem('marsad.demoViewer') === '1' }; return me; }
+  if (isDemo()) {
+    const v = viewAs() || 'admin';
+    me = { superAdmin: true, view: v, admin: v === 'admin', viewer: v === 'management', open: null };
+    return me;
+  }
   me = await call('me');
   return me;
 }
 export const resetMe = () => { me = null; };
+export function setViewAs(v) {
+  try { v && v !== 'admin' ? localStorage.setItem(VKEY, v) : localStorage.removeItem(VKEY); } catch { /* this session only */ }
+  me = null;
+  dispatchEvent(new Event('marsad:view'));
+}
 
 export async function getSummary() {
-  if (isDemo()) return demoSummary();
+  if (isDemo()) { const m = await getMe(), all = demoSummary(); if (m.admin) return all; const ok = visibleProjects(m).map(p => p.id); return Object.fromEntries(Object.entries(all).filter(([k]) => ok.includes(k))); }
   return (await call('summary')).projects;
 }
 
