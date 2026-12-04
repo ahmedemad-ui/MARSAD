@@ -12,7 +12,7 @@ import { renderSettings } from './pages/settings.js';
 import { mountVoice } from './pages/voice.js';
 import { mountUpdateBar } from './pages/update.js';
 
-const app = document.getElementById('app');
+let app = document.getElementById('app');
 const quoteEl = document.getElementById('quote');
 document.documentElement.classList.toggle('lite', isLite());
 
@@ -23,7 +23,9 @@ export const go = path => { location.hash = path; };
 function route() {
   cleanup?.(); cleanup = null;
   stopQuotes?.(); stopQuotes = null;
-  app.innerHTML = '';
+  // A fresh page element every time: click listeners of the page before (drill-downs, the ⓘ buttons)
+  // must not stay behind — two listeners on one ⓘ opened and closed it at once, so it looked dead.
+  const fresh = app.cloneNode(false); app.replaceWith(fresh); app = fresh;
   const hash = location.hash.replace(/^#/, '') || '/';
 
   if (!session() && hash !== '/login') return go('/login');

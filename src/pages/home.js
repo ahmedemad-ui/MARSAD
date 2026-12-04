@@ -1,7 +1,7 @@
 // Home: Live now (big cards) · Coming soon · Completed, then the four management questions.
 // No money on Home.
 import { statusOf, targetOf } from '../lib/status.js';
-import { getSummary, getReport, getMe, visibleProjects } from '../lib/api.js';
+import { getSummary, getReport, getMe, visibleProjects, warm } from '../lib/api.js';
 import { openCompose } from './mail.js';
 import { reportMessage } from '../lib/report.js';
 import { session } from '../lib/auth.js';
@@ -23,6 +23,7 @@ export function renderHome(root) {
       .concat(rows.filter(r => r.st.key === 'unknown')); // no dates yet → listed last, label "Set dates"
     const done = rows.filter(r => ['done', 'closed'].includes(r.st.key));
 
+    warm(live.map(r => r.p.id)); // open projects load in the background → instant to open
     const season = live.reduce((n, r) => n + r.v, 0);
     const behind = live.filter(r => r.pct !== null && r.pct < .5).sort((a, b) => a.pct - b.pct);
     const closing = live.filter(r => r.st.closes).sort((a, b) => a.st.closes.localeCompare(b.st.closes));

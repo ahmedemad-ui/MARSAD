@@ -30,6 +30,8 @@ export function renderSettings(root) {
           <label>Supervisor email — in the filtration sheet<input type="text" name="filEmail" value="${esc(s.filEmail || '')}" placeholder="Email"></label>
           <label>First member email — in registration<input type="text" name="member1Email" value="${esc(s.member1Email || '')}" placeholder="Member 1 Email"></label>
           <label>First member email — in the filtration sheet<input type="text" name="filMember1Email" value="${esc(s.filMember1Email || '')}" placeholder="Member 1 Email"></label>` : ''}
+          ${p.levels ? `<label>School / university column (STEM vs GP)<input type="text" name="level" value="${esc(s.level || '')}" placeholder="found by name if empty"></label>` : ''}
+          <label>Registration tab name (optional)<input type="text" name="teamsTab" value="${esc(s.teamsTab || '')}" placeholder="first tab if empty"></label>
           <label>Last-year sheet link (optional)<input type="url" name="lastSheet" value="${esc(s.lastSheet || '')}"></label>
           <label>Target (teams)<input type="number" name="target" value="${esc(s.target || '')}" placeholder="${p.target?.total || (p.lastYear?.total ? Math.round(p.lastYear.total * 1.1) : '')}"></label>
           <label>Opens<input type="date" name="opens" value="${esc(d.opens || '')}"></label>
@@ -64,7 +66,7 @@ export function renderSettings(root) {
     const box = btn.closest('[data-id]'), id = box.dataset.id, f = n => box.querySelector(`[name=${n}]`)?.value || '';
     const dates = { opens: f('opens'), closes: f('closes'), done: f('done') };
     Object.keys(dates).forEach(k => { if (!dates[k]) delete dates[k]; });
-    const patch = { filTeam: f('filTeam') || undefined, filEmail: f('filEmail') || undefined, member1Email: f('member1Email') || undefined, filMember1Email: f('filMember1Email') || undefined, usdRate: +f('usdRate') || undefined, regSheet: f('regSheet'), filSheet: f('filSheet'), lastSheet: f('lastSheet'), target: +f('target') || null, ministry: f('ministry'), dates: Object.keys(dates).length ? dates : undefined };
+    const patch = { filTeam: f('filTeam') || undefined, filEmail: f('filEmail') || undefined, member1Email: f('member1Email') || undefined, filMember1Email: f('filMember1Email') || undefined, level: f('level') || undefined, teamsTab: f('teamsTab') || undefined, usdRate: +f('usdRate') || undefined, regSheet: f('regSheet'), filSheet: f('filSheet'), lastSheet: f('lastSheet'), target: +f('target') || null, ministry: f('ministry'), dates: Object.keys(dates).length ? dates : undefined };
     setSettings(id, patch);
     const msg = box.querySelector('.saved');
     try { await saveProjectSettings(id, patch); msg.textContent = 'Saved'; } catch (e) { msg.textContent = 'Saved on this device only — ' + e.message; }

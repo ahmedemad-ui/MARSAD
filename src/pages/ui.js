@@ -37,15 +37,18 @@ export function wireTopbar(root) {
   }).catch(() => {});
 }
 
-// q: question title · desc: always-visible line · take: takeaway · info: extra detail behind ⓘ · body: the number/infographic
-export function qcard({ q, desc, take, info, body, cls = '' }) {
+// q: question title · desc: always-visible line · take: takeaway · info: how it is calculated (behind ⓘ) · body: the number/chart
+// note: { miss, means, todo } — a small sheet under the chart: what we're missing · what it means · what to do.
+export function qcard({ q, desc, take, info, body, note, cls = '' }) {
   return `<section class="qcard ${cls}">
-    <header><h3>${esc(q)}</h3>${info ? `<button class="info" type="button" aria-label="More about this" data-info="${esc(info)}">i</button>` : ''}</header>
+    <header><h3>${esc(q)}</h3>${info ? `<button class="info" type="button" aria-label="How this is calculated" aria-expanded="false" data-info="${esc(info)}">i</button>` : ''}</header>
     <p class="desc">${esc(desc)}</p>
     <div class="body">${body}</div>
     ${take ? `<p class="take"><b>Takeaway</b> ${esc(take)}</p>` : ''}
+    ${note ? noteSheet(note) : ''}
   </section>`;
 }
+export const noteSheet = n => `<dl class="nsheet"><div><dt>What we’re missing</dt><dd>${esc(n.miss)}</dd></div><div><dt>What it means</dt><dd>${esc(n.means)}</dd></div><div><dt>What to do</dt><dd>${esc(n.todo)}</dd></div></dl>`;
 
 // Phone layout: label each table cell with its column name.
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { const t = c.closest('table'); c.dataset.l = t.rows[0].cells[c.cellIndex]?.textContent || ''; } }).observe(document.documentElement, { childList: true, subtree: true });
@@ -53,10 +56,12 @@ new MutationObserver(() => { for (const c of document.querySelectorAll('.stack t
 export function wireInfo(root) {
   root.addEventListener('click', e => {
     const b = e.target.closest('.info'); if (!b) return;
-    const open = b.parentElement.parentElement.querySelector('.more');
+    e.stopPropagation();
+    const card = b.closest('.qcard') || b.parentElement.parentElement, open = card.querySelector(':scope > .more');
+    b.setAttribute('aria-expanded', String(!open));
     if (open) return open.remove();
-    const p = document.createElement('p'); p.className = 'more'; p.textContent = b.dataset.info;
-    b.parentElement.after(p);
+    const p = document.createElement('p'); p.className = 'more'; p.innerHTML = `<b>How it’s calculated</b> ${esc(b.dataset.info)}`;
+    b.closest('header').after(p);
   });
 }
 

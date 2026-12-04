@@ -65,3 +65,20 @@ ok(fa.kitShipping.need === 2, 'Fanni kits only for surely-approved teams');
 const fb = B.summarize_(fr, [], { ...f, confirmed: { [fa.lists.review[1].id]: 'Volt' } }, now, null, fil);
 ok(fb.matching.sure === 3 && fb.funnel[1].n === 3, 'after the team confirms a match, it counts');
 ok(B.forUser_(fa, { viewer: true }).matching === undefined, 'overview-only people do not get matching details');
+
+// ---- Deep Tech / AI & IoT: idea forms, no payment, STEM vs GP, duplicates counted once ----
+{
+  const rowsI = [
+    { 'Team Name': 'Nova', Email: 'n@x.com', 'School or University': 'University', Governorate: 'Cairo', Date: '03/12/2026', 'Member 1 Gender': 'Female', 'Member 2 Gender': 'Male' },
+    { 'Team Name': 'nova ', Email: 'N@x.com', 'School or University': 'University', Governorate: 'Cairo', Date: '03/12/2026' },
+    { 'Team Name': 'Stem Stars', Email: 's@x.com', 'School or University': 'School', Governorate: 'الجيزة', Date: '02/12/2026', 'Member 1 Gender': 'أنثى' }
+  ];
+  const ci = B.autoCols_(Object.keys(rowsI[0]), { ...B.PRESETS['deeptech'] });
+  const d = B.summarize_(rowsI, [], ci, now, null, null);
+  ok(d.teams === 2 && d.duplicates === 1, 'idea form: duplicate team counted once, no payment needed');
+  ok(d.byLevel.GP === 1 && d.byLevel.STEM === 1, 'STEM / GP from the school-or-university column: ' + JSON.stringify(d.byLevel));
+  ok(d.girls === 2 && d.people === 3, 'girls from the team row genders: ' + d.girls + '/' + d.people);
+  ok(d.target === 450 && d.targetRange.GP[1] === 300, 'target = low end of GP 250–300 + STEM 200–250');
+  const pp = B.applyPipeline_(JSON.parse(JSON.stringify(a)), [{ Id: '1', 'Contact name': 'Ali', 'Team name': 'NISYGs', Teams: 1 }, { Id: '2', 'Contact name': 'Sara', 'Center name': 'Robo Center', Teams: 3 }]);
+  ok(pp.promised === 3 && pp.pipeline[0].registered, 'pipeline: registered team drops out, 3 promised left');
+}

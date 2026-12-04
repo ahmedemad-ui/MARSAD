@@ -48,9 +48,20 @@ PRESETS['metal-monsters'] = { kind: 'robotics', paidId: 'Order ID', amount: 'Amo
 PRESETS['fanni'] = { kind: 'ideas', stages: ['Registered', 'Approved', 'Semi-final', 'Final', 'Winner'], approvedStage: 'Approved', kitFor: 'approved', target: 3300, lastYear: 3000 };
 // Open now (Dec 2026). Super admins see every project; management and the team see only the open ones.
 // Settings → "Open now" can change this list.
+// Egypt Deep Tech + Egypt AI & IoT: idea competitions in two levels — STEM (school) and GP (university, graduation projects).
+// A column in the sheet says school or university (Settings → "School / university column"; found by name otherwise).
+// Targets this year: GP 250–300 · STEM 200–250 (a range). No payment, no Order ID. Kits are free (Kits plan in More details).
+PRESETS['deeptech'] = { kind: 'ideas', stages: ['Registered', 'Approved'], approvedStage: 'Approved', dedupe: true, levels: true,
+  targetRange: { GP: [250, 300], STEM: [200, 250] }, lastYear: 473 };
+PRESETS['iot-eg'] = { kind: 'ideas', stages: ['Registered', 'Approved'], approvedStage: 'Approved', dedupe: true, levels: true,
+  targetRange: { GP: [250, 300], STEM: [200, 250] }, lastYear: 757 };
+PRESETS['iot-ae'] = { kind: 'ideas', dedupe: true, lastYear: 524, target: 576 };
 var OPEN_NOW = ['seaperch-na', 'deeptech', 'iot-eg'];
 var VIEWS = ['admin', 'management', 'team'];
-var NAMES = { 'seaperch-na': 'SeaPerch North Africa', 'minesweepers': 'Minesweepers', 'metal-monsters': 'Metal Monsters', 'fanni': 'Fanni Mobtaker' };
+var NAMES = { 'seaperch-na': 'SeaPerch North Africa', 'minesweepers': 'Minesweepers', 'metal-monsters': 'Metal Monsters', 'fanni': 'Fanni Mobtaker', 'deeptech': 'Deep Tech Geeks Egypt', 'iot-eg': 'Egypt AI & IoT', 'iot-ae': 'UAE AI & IoT Challenge' };
+// Kits plan (free kits, filled by the team): robotics + Fanni + Deep Tech + IoT. Teams pipeline: robotics only.
+var KIT_PLAN = ['seaperch-na', 'minesweepers', 'metal-monsters', 'fanni', 'deeptech', 'iot-eg', 'iot-ae'];
+var ROBOTICS = ['seaperch-na', 'minesweepers', 'metal-monsters'];
 
 function doPost(e) {
   var out;
@@ -68,6 +79,8 @@ function doPost(e) {
       case 'pdf': out = pdf_(req.name, req.html); break;
       case 'voiceSession': out = voiceSession_(user); break;
       case 'saveSettings': out = saveSettings_(user, req.id, req.settings); break;
+      case 'kitPlan': canSee_(user, req.id); out = kitPlanSave_(user, req.id, req.row || {}); break;
+      case 'pipeline': canSee_(user, req.id); out = pipelineSave_(user, req.id, req.row || {}, !!req.remove); break;
       default: out = { ok: false, error: 'Unknown action' };
     }
   } catch (err) {
@@ -147,7 +160,7 @@ function config_(id) {
   if (s.regSheet) c.sheet = s.regSheet;
   if (s.usdRate) c.usdRate = +s.usdRate;
   if (s.filSheet) c.filSheet = s.filSheet;
-  ['filTeam', 'filEmail', 'member1Email', 'filMember1Email', 'filTab'].forEach(function (k) { if (s[k]) c[k] = s[k]; });
+  ['filTeam', 'filEmail', 'member1Email', 'filMember1Email', 'filTab', 'level', 'teamsTab'].forEach(function (k) { if (s[k]) c[k] = s[k]; });
   c.confirmed = matches_(id);
   c.hideTests = !!app.hideTests;
   return c;
@@ -172,6 +185,7 @@ function project_(id) {
     var c = config_(id);
     if (!c.sheet) return null;
     var teams = readTab_(c.sheet, c.teamsTab);
+    autoCols_(teams[0] ? Object.keys(teams[0]) : [], c);
     var members = c.membersTab ? readTab_(c.sheet, c.membersTab) : [];
     var contacts = null;
     if (c.contactTab) { try { contacts = readTab_(c.sheet, c.contactTab); } catch (e) { contacts = null; } } // tab may not exist
@@ -181,6 +195,8 @@ function project_(id) {
     try { cache.put('proj:' + id, JSON.stringify(out), 120); } catch (e) { /* too large for cache: fine */ }
   }
   applyShipping_(out, shipping_(id)); // always fresh
+  if (KIT_PLAN.indexOf(id) >= 0) out.kitPlan = sheetRows_('KitPlan', KIT_HEAD, id);
+  if (ROBOTICS.indexOf(id) >= 0) applyPipeline_(out, sheetRows_('Pipeline', PIPE_HEAD, id));
   return out;
 }
 
@@ -192,7 +208,7 @@ function summary_() {
     .map(function (k) { return k.slice(9); }));
   var out = {};
   ids.filter(function (v, i) { return ids.indexOf(v) === i; }).forEach(function (id) {
-    try { var p = project_(id); if (p) out[id] = { teams: p.teams, people: p.people, girlsPct: p.girlsPct, byTrack: p.byTrack, weekNew: p.weekNew, pending: p.pending }; }
+    try { var p = project_(id); if (p) out[id] = { teams: p.teams, people: p.people, girlsPct: p.girlsPct, byTrack: p.byTrack, byLevel: p.byLevel, weekNew: p.weekNew, prevWeekNew: p.prevWeekNew, pending: p.pending, promised: p.promised }; }
     catch (e) { out[id] = { error: 'Could not read the sheet.' }; }
   });
   cache.put('summary', JSON.stringify(out), 120);
@@ -251,6 +267,47 @@ function markKit_(user, projectId, key, shipped, note) {
     sh.appendRow(row);
     return { ok: true };
   } finally { lock.releaseLock(); }
+}
+
+// ---------- Kits plan & teams pipeline (MARSAD — Data → tabs "KitPlan" and "Pipeline") ----------
+var KIT_HEAD = ['Project', 'Team key', 'Team', 'Kit type', 'Needed', 'Missing', 'Contact needed', 'Done', 'Note', 'By', 'On'];
+var PIPE_HEAD = ['Project', 'Id', 'Contact name', 'Phone', 'Email', 'Team name', 'Center name', 'Teams', 'Added by', 'Added on'];
+function sheetRows_(tab, head, projectId) {
+  try {
+    return dataTab_(tab, head).getDataRange().getValues().slice(1).filter(function (r) { return r[0] === projectId; }).map(function (r) {
+      var o = {}; head.forEach(function (h, i) { var v = r[i]; o[h] = v instanceof Date ? Utilities.formatDate(v, 'Africa/Cairo', 'yyyy-MM-dd') : v; }); return o;
+    });
+  } catch (e) { return []; }
+}
+function upsert_(tab, head, projectId, key, row) {
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var sh = dataTab_(tab, head), rows = sh.getDataRange().getValues();
+    for (var i = 1; i < rows.length; i++) if (rows[i][0] === projectId && String(rows[i][1]) === String(key)) {
+      if (!row) { sh.deleteRow(i + 1); return { ok: true }; }
+      sh.getRange(i + 1, 1, 1, row.length).setValues([row]); return { ok: true };
+    }
+    if (row) sh.appendRow(row);
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+function kitPlanSave_(user, projectId, r) {
+  if (user.viewer) throw new Error('Not allowed.');
+  if (KIT_PLAN.indexOf(projectId) < 0) throw new Error('No kits for this project.');
+  if (!r.key) throw new Error('Missing team.');
+  return upsert_('KitPlan', KIT_HEAD, projectId, r.key, [projectId, String(r.key), String(r.team || ''), String(r.kit || ''), +r.needed || 0, +r.missing || 0,
+    !!r.contact, !!r.done, String(r.note || '').slice(0, 300), user.email, new Date()]);
+}
+function pipelineSave_(user, projectId, r, remove) {
+  if (user.viewer) throw new Error('Not allowed.');
+  if (ROBOTICS.indexOf(projectId) < 0) throw new Error('The pipeline is for robotics projects.');
+  var id = r.id || Utilities.getUuid().slice(0, 8);
+  if (remove) return upsert_('Pipeline', PIPE_HEAD, projectId, id, null);
+  if (!String(r.contact || '').trim() || !String(r.team || r.center || '').trim()) throw new Error('Add the contact name and the team or center name.');
+  var res = upsert_('Pipeline', PIPE_HEAD, projectId, id, [projectId, id, String(r.contact).slice(0, 120), String(r.phone || '').slice(0, 40), String(r.email || '').slice(0, 120),
+    String(r.team || '').slice(0, 120), String(r.center || '').slice(0, 120), Math.max(1, +r.teams || 1), user.email, new Date()]);
+  CacheService.getScriptCache().remove('summary');
+  res.id = id; return res;
 }
 
 // ---------- one-page PDF report ----------
@@ -366,7 +423,35 @@ function kitOf_(r, c) {
   return 'Kit type unknown';
 }
 
-function s_target_(c) { return c.target ? +c.target : (c.lastYear ? Math.round(c.lastYear * 1.1) : null); }
+function s_target_(c) {
+  if (c.target) return +c.target;
+  if (c.targetRange) return Object.keys(c.targetRange).reduce(function (n, k) { return n + c.targetRange[k][0]; }, 0); // the low end of the range
+  return c.lastYear ? Math.round(c.lastYear * 1.1) : null;
+}
+
+// New sheets (Deep Tech, AI & IoT…): when Settings does not name a column, find it by its header.
+function autoCols_(heads, c) {
+  var find = function (re, not) { return heads.filter(function (h) { return re.test(h) && !(not && not.test(h)); })[0]; };
+  if (!c.team) c.team = find(/team\s*name|اسم الفريق|^team$/i);
+  if (!c.email || !c.email.length) { var e = find(/e-?mail|البريد/i, /member\s*[2-9]/i); if (e) c.email = [e]; }
+  if (!c.supervisor) c.supervisor = find(/supervisor|leader|full\s*name|المشرف|الاسم/i, /team/i);
+  if (!c.phone) c.phone = find(/phone|mobile|whats|رقم|موبايل|تليفون/i);
+  if (!c.date) c.date = find(/^date$|timestamp|submission time|التاريخ/i);
+  if (!c.org) c.org = find(/school|universit|organi[sz]ation|مدرسة|جامعة/i, /school or university|level|category/i);
+  if (c.levels && !c.level) c.level = find(/school or university|university or school|level|category|education|المرحلة|مدرسة أم جامعة|نوع المشاركة/i);
+  if (!c.track) c.track = find(/track|class|category|المسار/i);
+  if (!c.place) c.place = find(/governorate|state|province|محافظ/i);
+  if (!c.city) c.city = find(/city|المدينة/i);
+  if (!c.memberGender) { var g = heads.filter(function (h) { return /gender|الجنس|النوع/i.test(h); }); if (g.length) c.memberGender = new RegExp('^(' + g.map(function (h) { return h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|') + ')$'); }
+  return c;
+}
+// STEM (school) or GP (university / graduation project), from the school-or-university column or the track.
+function levelOf_(r, c) {
+  var t = String((c.level && r[c.level]) || r[c.track] || '').toLowerCase();
+  if (/univ|grad|college|جامع|تخرج|كلية|\bgp\b/.test(t)) return 'GP';
+  if (/school|stem|مدرس|ثانو|high|prep/.test(t)) return 'STEM';
+  return t ? 'Not set' : '';
+}
 
 // Pick a column by name pattern (Contact Us forms differ per project).
 function pick_(row, re) { for (var k in row) if (re.test(k)) return row[k]; return ''; }
@@ -374,21 +459,39 @@ function pick_(row, re) { for (var k in row) if (re.test(k)) return row[k]; retu
 function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
   var hidden = 0;
   var rows = teamRows.filter(function (r) { if (c.hideTests && isTest_(r, c)) { hidden++; return false; } return true; });
+  // Same team sent twice (same team name + same email) → counted once. Robotics use the order ID instead.
+  var duplicates = 0;
+  if (c.dedupe) {
+    var seen = {};
+    rows = rows.filter(function (r) {
+      var k = normName_(r[c.team]) + '|' + normEmail_((c.email || []).map(function (e) { return r[e]; }).filter(String)[0]);
+      if (k === '|') return true;
+      if (seen[k]) { duplicates++; return false; }
+      seen[k] = true; return true;
+    });
+  }
   var isPaid = c.paidId ? function (r) { return String(r[c.paidId] || '').trim() !== ''; }
     : function (r) { return !c.status || String(r[c.status] || '').trim().toLowerCase() === String(c.paidValue || '').toLowerCase(); };
   var paid = rows.filter(isPaid), pending = rows.filter(function (r) { return !isPaid(r); });
 
   // members joined by team name (paid teams only)
   var paidNames = {}; paid.forEach(function (r) { paidNames[String(r[c.team] || '').trim().toLowerCase()] = true; });
-  var people = 0, girls = 0, gendered = 0, withMembers = {};
+  var people = 0, girls = 0, gendered = 0, withMembers = {}, perTeam = {};
+  var countRow = function (m, nm) {
+    var keys = Object.keys(m).filter(function (k) { return c.memberGender && c.memberGender.test(k); });
+    var t = perTeam[nm] || (perTeam[nm] = { people: 0, girls: 0 });
+    var n = parseInt(m[c.membersCount], 10) || keys.filter(function (k) { return m[k]; }).length;
+    people += n; t.people += n;
+    keys.forEach(function (k) { var g = String(m[k] || '').toLowerCase(); if (!g) return; gendered++; if (/female|girl|أنثى|انثى|بنت/.test(g)) { girls++; t.girls++; } });
+  };
   (memberRows || []).forEach(function (m) {
     var nm = String(m[c.membersTeam] || '').trim().toLowerCase();
     if (!paidNames[nm]) return;
     withMembers[nm] = true;
-    var keys = Object.keys(m).filter(function (k) { return c.memberGender && c.memberGender.test(k); });
-    people += parseInt(m[c.membersCount], 10) || keys.filter(function (k) { return m[k]; }).length;
-    keys.forEach(function (k) { var g = String(m[k] || '').toLowerCase(); if (!g) return; gendered++; if (/female|girl|أنثى|انثى/.test(g)) girls++; });
+    countRow(m, nm);
   });
+  // No members tab (most idea forms): the genders are on the team's own row.
+  if (!(memberRows || []).length && c.memberGender) paid.forEach(function (r) { countRow(r, String(r[c.team] || '').trim().toLowerCase()); });
 
   var weekAgo = now.getTime() - 7 * 864e5, twoWeeks = now.getTime() - 14 * 864e5;
   var day = function (r) { var d = parseDate_(r[c.date]); return d ? d.getTime() : 0; };
@@ -425,6 +528,8 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
       team: r[c.team] || '', track: cleanTrack_(r[c.track]), date: iso_(parseDate_(r[c.date])),
       country: String(r[c.country] || '').trim(), governorate: c.place && egypt(r) ? governorate_(r[c.place], r[c.city]) : '',
       stage: stageOf(r), kit: kitFor(r, isP), members: isP ? !!withMembers[String(r[c.team] || '').trim().toLowerCase()] : null,
+      level: c.levels ? levelOf_(r, c) : '', people: (perTeam[String(r[c.team] || '').trim().toLowerCase()] || {}).people || null,
+      girls: (perTeam[String(r[c.team] || '').trim().toLowerCase()] || {}).girls || 0,
       supervisor: r[c.supervisor] || '', phone: r[c.phone] || '', email: (c.email || []).map(function (k) { return r[k]; }).filter(String)[0] || '',
       org: r[c.org] || '', amount: c.amount ? (parseFloat(String(r[c.amount]).replace(/[^\d.]/g, '')) || 0) : null
     };
@@ -441,6 +546,9 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
     teams: paid.length,
     pending: pending.length,
     hiddenTests: hidden,
+    duplicates: duplicates,
+    byLevel: c.levels ? count_(paidRecs, function (t) { return t.level; }) : null,
+    targetRange: c.targetRange || null,
     people: people || null,
     girls: gendered ? girls : null,
     girlsPct: gendered ? Math.round(girls / gendered * 100) : null,
@@ -527,13 +635,28 @@ function applyShipping_(p, ship) {
   return p;
 }
 
+// Teams pipeline (robotics): teams that told us they will register. Each one stays "promised" until a team with
+// the same team name, center name or contact email shows up in the registration sheet.
+function applyPipeline_(p, rows) {
+  if (!p || !p.lists) return p;
+  var names = {}, emails = {};
+  p.lists.teams.forEach(function (t) { names[normName_(t.team)] = true; names[normName_(t.org)] = true; emails[normEmail_(t.email)] = true; });
+  delete names['']; delete emails[''];
+  p.pipeline = rows.map(function (r) {
+    var done = !!(names[normName_(r['Team name'])] || (r['Center name'] && names[normName_(r['Center name'])]) || emails[normEmail_(r.Email)]);
+    return { id: r.Id, contact: r['Contact name'], phone: r.Phone, email: r.Email, team: r['Team name'], center: r['Center name'], teams: +r.Teams || 1, by: r['Added by'], on: r['Added on'], registered: done };
+  });
+  p.promised = p.pipeline.filter(function (x) { return !x.registered; }).reduce(function (n, x) { return n + x.teams; }, 0);
+  return p;
+}
+
 // Overview-only people get numbers and charts only: no names, contacts, money or More details.
 function forUser_(p, user) {
   if (!p || !user.viewer) return p;
   var safe = JSON.parse(JSON.stringify(p));
-  ['income', 'currency', 'usdRate', 'kits', 'kitShipping', 'questions', 'hiddenTests', 'byCountry'].forEach(function (k) { delete safe[k]; });
+  ['income', 'currency', 'usdRate', 'kits', 'kitShipping', 'questions', 'hiddenTests', 'byCountry', 'kitPlan', 'pipeline'].forEach(function (k) { delete safe[k]; });
   delete safe.matching;
-  safe.lists = { teams: safe.lists.teams.map(function (t) { return { key: t.key, paid: t.paid, team: t.team, track: t.track, date: t.date, governorate: t.governorate }; }), questions: [] };
+  safe.lists = { teams: safe.lists.teams.map(function (t) { return { key: t.key, paid: t.paid, team: t.team, track: t.track, date: t.date, governorate: t.governorate, level: t.level, stage: t.stage, people: t.people, girls: t.girls }; }), questions: [] };
   safe.limited = true;
   return safe;
 }
@@ -561,4 +684,4 @@ function reportHtml_(id, p, part) {
   return h;
 }
 
-if (typeof module !== 'undefined') module.exports = { matchFiltration_: matchFiltration_, summarize_: summarize_, isTest_: isTest_, governorate_: governorate_, kitOf_: kitOf_, applyShipping_: applyShipping_, forUser_: forUser_, reportHtml_: reportHtml_, PRESETS: PRESETS };
+if (typeof module !== 'undefined') module.exports = { autoCols_: autoCols_, levelOf_: levelOf_, applyPipeline_: applyPipeline_, matchFiltration_: matchFiltration_, summarize_: summarize_, isTest_: isTest_, governorate_: governorate_, kitOf_: kitOf_, applyShipping_: applyShipping_, forUser_: forUser_, reportHtml_: reportHtml_, PRESETS: PRESETS };

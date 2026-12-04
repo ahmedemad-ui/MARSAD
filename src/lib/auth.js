@@ -21,13 +21,21 @@ export async function initDesktop() {
   else if (current?.desktop) keep(null);
 }
 export const desktopReady = () => isDesktop() && !!CONFIG.API_URL;
+// Electron wraps errors as "Error invoking remote method 'g:…': Error: …" — show only the plain reason.
+// A sign-in Google no longer accepts → back to the sign-in screen, not a stuck page.
+function plain(e) {
+  const msg = String(e?.message || e).replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, '');
+  if (/SESSION_ENDED/.test(msg)) { keep(null); if (location.hash !== '#/login') location.hash = '/login'; return new Error('Your sign-in ended. Please sign in again.'); }
+  return new Error(msg);
+}
+const ask = fn => fn().catch(e => { throw plain(e); });
 export async function signInDesktop() {
-  const st = await G().signIn();
+  const st = await ask(() => G().signIn());
   return keep({ email: st.email, name: st.name, picture: st.picture, desktop: true });
 }
 // ID token for the backend: desktop asks the main process (refreshed there), web uses the Google button's token.
-export async function idToken() { return current?.desktop ? G().idToken() : current?.idToken; }
-export async function desktopAccessToken() { return G().accessToken(); }
+export async function idToken() { return current?.desktop ? ask(() => G().idToken()) : current?.idToken; }
+export async function desktopAccessToken() { return ask(() => G().accessToken()); }
 
 function decode(jwt) {
   const b = jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');

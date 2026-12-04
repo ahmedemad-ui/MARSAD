@@ -6,9 +6,12 @@ contextBridge.exposeInMainWorld('marsadShell', {
   version: () => ipcRenderer.invoke('app:version'),
   mic: () => ipcRenderer.invoke('voice:mic'),
   openMicSettings: () => ipcRenderer.invoke('mac:openMicSettings'),
+  pdf: html => ipcRenderer.invoke('pdf:make', html),
   update: {
     get: () => ipcRenderer.invoke('update:get'),
     download: () => ipcRenderer.invoke('update:download'),
+    install: () => ipcRenderer.invoke('update:install'),
+    open: () => ipcRenderer.invoke('update:open'),
     on: cb => ipcRenderer.on('update:available', (_e, u) => cb(u))
   },
   google: {

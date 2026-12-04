@@ -40,8 +40,8 @@ async function tokenRequest(params) {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: cfg.client_id, client_secret: cfg.client_secret, ...params })
   });
-  const json = await res.json();
-  if (!res.ok) throw new Error(json.error_description || json.error || 'token_error');
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error === 'invalid_client' ? 'invalid_client: this MARSAD build has an old Google key — install the latest version.' : (json.error_description || json.error || 'token_error ' + res.status));
   return json;
 }
 function apply(t) {
@@ -57,7 +57,12 @@ async function fresh() {
   if (!tokens) throw new Error('Not signed in.');
   const idExp = tokens.id_token ? claimsOf(tokens.id_token).exp * 1000 : 0;
   if (Date.now() > tokens.expires_at - 60000 || idExp < Date.now() + 60000) {
-    apply(await tokenRequest({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token })); save();
+    try { apply(await tokenRequest({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token })); save(); }
+    catch (e) {
+      // Google no longer accepts this sign-in (revoked, expired, or the app key changed): start clean.
+      if (/invalid_grant|invalid_client|unauthorized|expired|revoked/i.test(e.message)) { tokens = null; save(); throw new Error('SESSION_ENDED'); }
+      throw e;
+    }
   }
   return tokens;
 }

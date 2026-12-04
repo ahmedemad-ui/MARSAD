@@ -4,7 +4,11 @@
 import { CONFIG } from '../config.js';
 import { session, isDesktop, desktopAccessToken } from '../lib/auth.js';
 import { esc } from './ui.js';
-import { emailHtml } from '../lib/report.js';
+import { emailHtml, regreet } from '../lib/report.js';
+
+// Only real addresses ever reach the To / Cc / Bcc boxes or the suggestions (no stray words like "url").
+const EMAIL = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[a-z]{2,}$/i;
+const okPerson = p => p && EMAIL.test(String(p.email || '').trim());
 
 const SCOPES = 'https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/contacts.readonly https://www.googleapis.com/auth/contacts.other.readonly https://www.googleapis.com/auth/directory.readonly';
 const RKEY = 'marsad.recentRecipients';
@@ -32,12 +36,12 @@ async function gapi(url, opt = {}) {
 }
 
 // ---------- recipient search ----------
-const recents = () => { try { return JSON.parse(localStorage.getItem(RKEY) || '[]'); } catch { return []; } };
+const recents = () => { try { return JSON.parse(localStorage.getItem(RKEY) || '[]').filter(okPerson); } catch { return []; } };
 function remember(list) {
-  const all = [...list, ...recents()].filter((p, i, a) => a.findIndex(o => o.email.toLowerCase() === p.email.toLowerCase()) === i).slice(0, 60);
+  const all = [...list.filter(okPerson), ...recents()].filter((p, i, a) => a.findIndex(o => o.email.toLowerCase() === p.email.toLowerCase()) === i).slice(0, 60);
   try { localStorage.setItem(RKEY, JSON.stringify(all)); } catch { /* fine */ }
 }
-const fromPeople = list => (list || []).flatMap(x => { const p = x.person || x; const n = p.names?.[0]?.displayName || ''; return (p.emailAddresses || []).map(e => ({ name: n, email: e.value })); });
+const fromPeople = list => (list || []).flatMap(x => { const p = x.person || x; const n = p.names?.[0]?.displayName || ''; return (p.emailAddresses || []).map(e => ({ name: n, email: String(e.value || '').trim() })); }).filter(okPerson);
 
 async function search(q) {
   const local = recents().filter(p => (p.name + ' ' + p.email).toLowerCase().includes(q.toLowerCase()));
@@ -80,7 +84,7 @@ export function openCompose(o) {
     ${['to', 'cc', 'bcc'].map(f => `<div class="cm-row" data-f="${f}"><label for="cm-${f}">${f === 'to' ? 'To' : f === 'cc' ? 'Cc' : 'Bcc'}</label><div class="chips"><input id="cm-${f}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="cm-list"></div></div>`).join('')}
     <ul class="cm-list" id="cm-list" role="listbox" hidden></ul>
     <div class="cm-row"><label for="cm-s">Subject</label><input id="cm-s" value="${esc(o.subject || '')}"></div>
-    <textarea id="cm-m" rows="6" aria-label="Message">${esc(o.text || '')}</textarea>
+    <textarea id="cm-m" rows="9" dir="auto" aria-label="Message">${esc(o.text || '')}</textarea>
     ${o.html ? `<details class="cm-inc"><summary>${esc(o.htmlLabel || 'Included in the email')}</summary><div class="cm-prev">${o.html}</div></details>` : ''}
     <div class="cm-file" id="cm-file">${o.file ? '<span>Preparing the PDF…</span>' : ''}</div>
     ${o.note ? `<p class="fine">${esc(o.note)}</p>` : ''}
@@ -92,15 +96,21 @@ export function openCompose(o) {
   const lists = { to: [], cc: [], bcc: [] }, $ = s => el.querySelector(s), listEl = $('#cm-list');
   let file = null, active = null, hits = [], pick = 0, timer = 0;
 
+  // The greeting follows the To list: one person by name ("Dear Tarek Salah,"), two or more → "Dear all," (plural wording).
+  let edited = false;
+  const greet = () => { const m = $('#cm-m'); if (m && !edited && o.text) m.value = regreet(m.value, lists.to); };
   const chip = (f, p) => {
-    if (!p.email || lists[f].some(x => x.email.toLowerCase() === p.email.toLowerCase())) return;
-    lists[f].push(p);
+    p = { name: String(p.name || '').trim(), email: String(p.email || '').trim() };
+    if (!okPerson(p) || lists[f].some(x => x.email.toLowerCase() === p.email.toLowerCase())) return false;
+    lists[f].push(p); if (f === 'to') greet();
     const s = document.createElement('span'); s.className = 'chip-p'; s.title = p.email;
     s.innerHTML = `${esc(p.name || p.email)}<button type="button" aria-label="Remove ${esc(p.email)}">×</button>`;
-    s.querySelector('button').onclick = () => { lists[f] = lists[f].filter(x => x !== p); s.remove(); };
+    s.querySelector('button').onclick = () => { lists[f] = lists[f].filter(x => x !== p); s.remove(); if (f === 'to') greet(); };
     el.querySelector(`[data-f=${f}] .chips`).insertBefore(s, $(`#cm-${f}`));
+    return true;
   };
   (o.to || []).forEach(p => chip('to', p)); (o.bcc || []).forEach(p => chip('bcc', p));
+  $('#cm-m').addEventListener('input', () => { edited = true; });
 
   const show = () => {
     listEl.hidden = !hits.length;
@@ -121,20 +131,27 @@ export function openCompose(o) {
       if (e.key === 'ArrowDown' && hits.length) { e.preventDefault(); pick = (pick + 1) % hits.length; show(); }
       else if (e.key === 'ArrowUp' && hits.length) { e.preventDefault(); pick = (pick - 1 + hits.length) % hits.length; show(); }
       else if ((e.key === 'Enter' || e.key === 'Tab') && hits.length && inp.value) { e.preventDefault(); take(pick); }
-      else if ((e.key === 'Enter' || e.key === ',' || e.key === ';') && /\S+@\S+\.\S+/.test(inp.value)) { e.preventDefault(); chip(f, { name: '', email: inp.value.trim().replace(/[,;]$/, '') }); inp.value = ''; }
+      else if ((e.key === 'Enter' || e.key === ',' || e.key === ';') && inp.value.trim()) { e.preventDefault(); if (chip(f, { name: '', email: inp.value.trim().replace(/[,;]$/, '') })) inp.value = ''; else $('#cm-err').textContent = `“${inp.value.trim()}” is not an email address.`; }
       else if (e.key === 'Backspace' && !inp.value && lists[f].length) { lists[f].pop(); inp.previousElementSibling?.remove(); }
     });
-    inp.addEventListener('blur', () => setTimeout(() => { if (/\S+@\S+\.\S+/.test(inp.value)) { chip(f, { name: '', email: inp.value.trim() }); inp.value = ''; } }, 150));
+    inp.addEventListener('blur', () => setTimeout(() => { if (inp.value.trim() && chip(f, { name: '', email: inp.value.trim() })) inp.value = ''; }, 150));
   });
   listEl.addEventListener('mousedown', e => { const li = e.target.closest('li'); if (li) { e.preventDefault(); take(+li.dataset.i); } });
 
-  // the PDF is made while the user types
-  if (o.file) o.file().then(f => {
+  // The PDF is made while the user types. It never waits forever: after 60 s it says so and offers "Try again".
+  const makeFile = () => {
+    $('#cm-file').innerHTML = '<span class="prep"><i></i>Preparing the PDF…</span>';
+    const t0 = Date.now(), tick = setInterval(() => { const s = $('#cm-file .prep'); if (!s) return clearInterval(tick); s.lastChild.textContent = `Preparing the PDF… ${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
+    return Promise.race([o.file(), new Promise((_, no) => setTimeout(() => no(new Error('The PDF is taking too long.')), 60000))]).finally(() => clearInterval(tick));
+  };
+  const loadFile = () => makeFile().then(f => {
+    if (!f?.base64) throw new Error('The PDF came back empty.');
     file = f;
     const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(f.base64), c => c.charCodeAt(0))], { type: 'application/pdf' }));
     $('#cm-file').innerHTML = `<span class="pdf">PDF</span><b>${esc(f.name)}</b><button class="ghost" type="button" id="cm-pv">Preview</button>`;
     $('#cm-pv').onclick = () => { const fr = $('#cm-frame'); if (fr) return fr.remove(); $('#cm-file').insertAdjacentHTML('afterend', `<iframe id="cm-frame" class="cm-frame" title="PDF preview" src="${url}"></iframe>`); };
-  }).catch(e => { $('#cm-file').innerHTML = `<span class="err">${esc(e.message)}</span>`; });
+  }).catch(e => { $('#cm-file').innerHTML = `<span class="err">${esc(e.message)}</span> <button class="ghost sm" type="button" id="cm-retry">Try again</button>`; $('#cm-retry').onclick = loadFile; });
+  if (o.file) loadFile();
 
   const close = () => { el.classList.remove('on'); setTimeout(() => el.remove(), 250); };
   el.addEventListener('click', e => { if (e.target.closest('[data-x]')) close(); });
@@ -143,7 +160,7 @@ export function openCompose(o) {
     const err = $('#cm-err'), btn = $('#cm-send');
     const to = lists.to.map(p => p.email), cc = lists.cc.map(p => p.email), bcc = lists.bcc.map(p => p.email);
     if (!to.length && !bcc.length) { err.textContent = 'Add at least one person.'; return; }
-    if (o.file && !file) { err.textContent = 'The PDF is still being prepared.'; return; }
+    if (o.file && !file) { err.textContent = 'Wait a moment — the PDF is not ready yet.'; return; }
     btn.disabled = true; btn.textContent = 'Sending…'; err.textContent = '';
     try {
       const raw = b64url(mime({ to, cc, bcc, subject: $('#cm-s').value, html: emailHtml($('#cm-m').value, o.html || ''), file }));
@@ -152,6 +169,8 @@ export function openCompose(o) {
       el.querySelector('form').innerHTML = `<header><h2>Sent</h2><button class="ghost" type="button" data-x>Close</button></header><p>Sent from your Gmail to ${esc([...to, ...cc].join(', ') || `${bcc.length} people (Bcc)`)}. You will find it in Gmail → Sent.</p>`;
     } catch (x) { err.textContent = x.message; btn.disabled = false; btn.textContent = 'Send from my Gmail'; }
   });
+  // Focus without the browser's own suggestions popping into the box.
+  ['to', 'cc', 'bcc'].forEach(f => { const i = $(`#cm-${f}`); i.setAttribute('autocomplete', 'off'); i.setAttribute('autocorrect', 'off'); i.setAttribute('spellcheck', 'false'); i.setAttribute('name', 'marsad-' + f + '-' + Math.random().toString(36).slice(2, 6)); i.value = ''; });
   setTimeout(() => $(o.to?.length || o.bcc?.length ? '#cm-s' : '#cm-to').focus(), 50);
   // Ask Google once when the window opens, so suggestions come from Gmail while typing.
   if (canGoogle() && !token) accessToken().catch(() => {});
@@ -167,6 +186,7 @@ export function listTable(columns, rows) {
 // ---------- used by the voice assistant (no window) ----------
 export { search as findPeople, canGoogle };
 export async function sendEmail({ to = [], cc = [], bcc = [], subject, text, html = '', file = null }) {
+  [to, cc, bcc] = [to, cc, bcc].map(l => l.filter(e => EMAIL.test(String(e).trim())));
   if (!to.length && !bcc.length) throw new Error('No recipient.');
   const raw = b64url(mime({ to, cc, bcc, subject, html: emailHtml(text, html), file }));
   await gapi('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ raw }) });

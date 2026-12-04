@@ -19,10 +19,19 @@ export function statusOf(p, now = new Date()) {
 }
 
 // Target: the one in Settings, else the agreed one, else last year + 10%.
+// A range target (GP 250–300 + STEM 200–250) counts its low end as "the target"; the high end is the stretch.
 export function targetOf(p) {
   const s = getSettings(p.id);
   if (s.target) return s.target;
   if (p.target?.total) return p.target.total;
+  if (p.target?.range) return rangeOf(p).low;
   if (p.lastYear?.total) return Math.round(p.lastYear.total * 1.1);
   return null;
+}
+
+// { low, high, parts: { GP: [250, 300], STEM: [200, 250] } } or null.
+export function rangeOf(p) {
+  const r = p.target?.range; if (!r) return null;
+  const v = Object.values(r);
+  return { low: v.reduce((n, x) => n + x[0], 0), high: v.reduce((n, x) => n + x[1], 0), parts: r };
 }

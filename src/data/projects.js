@@ -10,17 +10,18 @@ export const PROJECTS = [
   {
     id: 'iot-eg', name: 'Egypt AI & IoT', short: 'AI & IoT', logo: 'iot.png', kind: 'ideas', region: 'EG', liveNow: true,
     lat: 30.0, lon: 31.2, theme: 'iot', hasFiltration: true, governorates: 'management',
-    tracks: ['Graduation Projects', 'STEM'],
-    target: { total: 550, byTrack: { 'Graduation Projects': [250, 300], STEM: [200, 250] } },
-    lastYear: { total: 757, byTrack: { 'Graduation Projects': 357, STEM: 400 } },
+    tracks: ['Graduation Projects', 'STEM'], levels: true, kitPlan: true,
+    // This year: GP (university) 250–300 · STEM (school) 200–250. (550 was last year — not the target.)
+    target: { range: { GP: [250, 300], STEM: [200, 250] } },
+    lastYear: { total: 757, byLevel: { GP: 357, STEM: 400 } },
     labels: ['HealthTech', 'AgriTech', 'Smart Cities & Transport', 'Energy & Environment', 'EdTech', 'Industrial & Safety', 'FinTech', 'Networks & Communications']
   },
   {
     id: 'deeptech', name: 'Deep Tech Geeks Egypt', short: 'Deep Tech', logo: 'dt.png', kind: 'ideas', region: 'EG', liveNow: true,
     lat: 31.2, lon: 29.9, theme: 'deeptech', hasFiltration: true, governorates: 'management',
-    tracks: ['Graduation Projects', 'STEM'],
-    target: { total: 550, byTrack: { 'Graduation Projects': [250, 300], STEM: [200, 250] } },
-    lastYear: { total: 473, byTrack: { 'Graduation Projects': 245, STEM: 228 } },
+    tracks: ['Graduation Projects', 'STEM'], levels: true, kitPlan: true,
+    target: { range: { GP: [250, 300], STEM: [200, 250] } },
+    lastYear: { total: 473, byLevel: { GP: 245, STEM: 228 } },
     labels: null // fixed list still to agree (merge duplicates)
   },
   {
@@ -30,13 +31,13 @@ export const PROJECTS = [
     target: { total: 3300, people: 9900 },
     lastYear: { total: 3000, people: 9000, girlsPct: 50, funnel: { semi: 32, final: 10, winners: 6 } },
     dates: { opens: '2027-07-01' },
-    stages: ['Registered', 'Approved', 'Semi-final', 'Final', 'Winner'], kitsForApproved: true // no fee; approved = in the after-filtration sheet, gets a kit
+    stages: ['Registered', 'Approved', 'Semi-final', 'Final', 'Winner'], kitsForApproved: true, kitPlan: true // no fee; approved = in the after-filtration sheet, gets a kit
   },
   {
     id: 'seaperch-na', name: 'SeaPerch North Africa', short: 'SeaPerch', logo: 'spna.png', kind: 'robotics', region: 'EG',
     lat: 30.6, lon: 32.3, theme: 'seaperch', governorates: 'details',
     tracks: ['High', 'Middle', 'Open'],
-    fee: { amount: 250, currency: 'USD', alsoEGP: true },
+    fee: { amount: 250, currency: 'USD', alsoEGP: true }, kitPlan: true, pipeline: true,
     target: { total: 45 }, lastYear: { total: 35 },
     dates: { opens: '2026-12-04', closes: '2027-03-15', event: '2027-04-15' }
   },
@@ -44,14 +45,14 @@ export const PROJECTS = [
     id: 'minesweepers', name: 'Minesweepers', short: 'Minesweepers', logo: 'mine.png', kind: 'robotics', region: 'EG',
     lat: 29.3, lon: 30.8, theme: 'mine', governorates: 'details',
     tracks: ['Scouts', 'Junior', 'Academia'],
-    fee: { currency: 'EGP', byTrack: { Scouts: 5000, Junior: 10000, Academia: 10000 } }, hasKits: true, // kit prices: to add
+    fee: { currency: 'EGP', byTrack: { Scouts: 5000, Junior: 10000, Academia: 10000 } }, hasKits: true, kitPlan: true, pipeline: true, // kit prices: to add
     target: { total: 50 }, lastYear: { total: 49, byTrack: { Scouts: 20, Junior: 17, Academia: 12 } }, closedNow: true
   },
   {
     id: 'metal-monsters', name: 'Metal Monsters', short: 'Metal Monsters', logo: 'mm.png', kind: 'robotics', region: 'EG',
     lat: 30.9, lon: 31.6, theme: 'mm', governorates: 'details',
     tracks: ['Light weight', 'Mid weight'],
-    fee: { currency: 'EGP', byTrack: { 'Light weight': 5000, 'Mid weight': 10000 } }, hasKits: true, // kit prices: to add
+    fee: { currency: 'EGP', byTrack: { 'Light weight': 5000, 'Mid weight': 10000 } }, hasKits: true, kitPlan: true, pipeline: true, // kit prices: to add
     target: { total: 50 }, lastYear: { total: 20, byTrack: { 'Light weight': 8, 'Mid weight': 12 } }, closedNow: true
   },
   {
@@ -63,8 +64,9 @@ export const PROJECTS = [
   {
     id: 'iot-ae', closedNow: true, name: 'UAE AI & IoT Challenge', short: 'UAE AI & IoT', logo: 'iot.png', kind: 'ideas', region: 'AE',
     lat: 24.45, lon: 54.4, theme: 'iot', emirates: true,
-    tracks: ['High School', 'Startup', 'Graduation Projects'],
-    target: { total: 576 }, lastYear: { total: 524, byTrack: { 'High School': 436, Startup: 40, 'Graduation Projects': 48 } }
+    tracks: ['High School', 'Startup', 'Graduation Projects'], kitPlan: true,
+    // Target = last year + 10%, per track too.
+    target: { total: 576, byTrack: { 'High School': 480, Startup: 44, 'Graduation Projects': 53 } }, lastYear: { total: 524, byTrack: { 'High School': 436, Startup: 40, 'Graduation Projects': 48 } }
   },
   {
     id: 'nasa', name: 'NASA Space Apps UAE & Oman', short: 'NASA Space Apps', logo: 'nasa.png', kind: 'ideas', region: 'AE',

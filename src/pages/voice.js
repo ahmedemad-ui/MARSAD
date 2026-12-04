@@ -196,8 +196,8 @@ async function execSend(r) {
   else if (a.report === 'overview') file = await getReport([a.project], 'overview');
   else if (a.report === 'more_details') file = await getReport([a.project], 'details');
   else file = await makePdf(`${p.name} - ${title}`, reportDoc({ project: p.name, title, facts: [{ v: count, l: 'in this list' }], columns: colsFor(a.list), rows, by: session()?.email }));
-  let text = reportMessage({ title: a.report === 'all_projects' ? title : title, project: a.report === 'all_projects' ? '' : p.name, count, unit: 'rows', name });
-  if (a.note) text = text.replace('\n\nI am happy', `\n\n${a.note}\n\nI am happy`);
+  let text = reportMessage({ title, project: a.report === 'all_projects' ? '' : p.name, count, unit: 'rows', name, to });
+  if (a.note) text = text.replace('\n\nI would be glad', `\n\n${a.note}\n\nI would be glad`);
   await sendEmail({ to: to.map(x => x.email), cc: cc.map(x => x.email), subject: `${a.report === 'all_projects' ? 'GIE projects' : p.name} — ${title} · ${today()}`, text, file });
   return { sent: true, to: to.map(x => x.name || x.email) };
 }

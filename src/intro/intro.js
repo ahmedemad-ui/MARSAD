@@ -10,7 +10,7 @@ import { LAND } from './land.js';
 const T_MORPH = 2.2;
 
 // from: {x,y} (0–1) — the star the login dived into. It glides to the first star of the M, then the word draws.
-export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from = null, projects = PROJECTS }) {
+export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from = null, projects = PROJECTS, locked = () => false }) {
   const LEAD = from && !reduceMotion() ? 1.1 : 0; // seconds the arriving star needs
   const T_WORD = 3.4 + LEAD, T_GLOBE = T_WORD + T_MORPH;
   const x = canvas.getContext('2d');
@@ -27,7 +27,7 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
   const P = projects.map(p => ({ ...p, st: statusOf(p), v: counts[p.id]?.teams || 0 }));
   const pinEls = P.map(p => {
     const b = document.createElement('button');
-    b.className = 'pin'; b.type = 'button'; b.setAttribute('aria-label', p.name);
+    b.className = 'pin' + (locked(p) ? ' locked' : ''); b.type = 'button'; b.setAttribute('aria-label', p.name + (locked(p) ? ' (closed)' : ''));
     b.innerHTML = `<span class="chip"><i><img src="logos/${p.logo}" alt=""></i></span><span class="lab"></span>`;
     b.querySelector('.lab').textContent = [p.short, p.v ? p.v.toLocaleString('en') : '', p.st.label].filter(Boolean).join(' · ');
     b.onclick = () => onPick?.(p);
@@ -100,7 +100,7 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
       const q = proj(p.lat, p.lon, g), el = pinEls[i];
       if (q.v < .05) { el.style.display = 'none'; return; } el.style.display = '';
       const eg = p.region === 'EG', grp = eg ? groups.EG : groups.AE, idx = grp.indexOf(p), cnt = grp.length;
-      const ang = (eg ? -2.4 : -.6) + (idx - (cnt - 1) / 2) * (eg ? .42 : .42), len = g.R * (eg ? .62 : .55) + (idx % 2) * 24;
+      const ang = (eg ? -2.4 : -.6) + (idx - (cnt - 1) / 2) * .5, len = g.R * (eg ? .74 : .66) + (idx % 2) * 46;
       const px = q.x + Math.cos(ang) * len, py = q.y + Math.sin(ang) * len;
       x.strokeStyle = 'rgba(200,185,255,.45)'; x.lineWidth = 1; x.beginPath(); x.moveTo(q.x, q.y); x.lineTo(px, py); x.stroke();
       const pulse = 1 + Math.sin(t / 500 + i) * .3;

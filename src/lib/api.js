@@ -5,12 +5,32 @@ import { idToken } from './auth.js';
 import { PROJECTS } from '../data/projects.js';
 import { statusOf } from './status.js';
 
+// Answers are kept for a short while, so going back to a page, or switching tabs and steps, shows at once.
+// Keyed by view: the super admin trying the Management view never sees the admin numbers there.
+const memo = new Map(), TTL = 90e3;
+const mkey = k => (viewAs() || 'admin') + '|' + k;
+function remember(k, fn, fresh = false) {
+  const key = mkey(k), hit = memo.get(key);
+  if (!fresh && hit && (hit.p || Date.now() - hit.t < TTL)) return hit.p || Promise.resolve(hit.v);
+  const p = fn().then(v => { memo.set(key, { t: Date.now(), v }); return v; }, e => { if (memo.get(key)?.p === p) memo.delete(key); throw e; });
+  memo.set(key, { ...(hit || {}), p });
+  return p;
+}
+/** The last answer for a project, right now, or null (no waiting). */
+export const peekProject = id => memo.get(mkey('p:' + id))?.v ?? null;
+export const peekSummary = () => memo.get(mkey('summary'))?.v ?? null;
+export const forget = id => { memo.delete(mkey('p:' + id)); memo.delete(mkey('summary')); };
+/** Fetch the open projects in the background so opening one is instant. */
+export function warm(ids) { ids.forEach((id, i) => setTimeout(() => getProject(id).catch(() => {}), 300 + i * 250)); }
+
 // Projects this person may see: all for the super admin, the open ones for everyone else.
 export function visibleProjects(m) {
   if (m?.admin) return PROJECTS;
   const open = m?.open?.length ? m.open : PROJECTS.filter(p => statusOf(p).key === 'live').map(p => p.id);
   return PROJECTS.filter(p => open.includes(p.id));
 }
+// On the globe everyone sees every project; closed ones open only for the super admin.
+export const canOpen = (m, p) => !!m?.admin || visibleProjects(m).some(x => x.id === p.id);
 export const VIEW_NAMES = { admin: 'Super admin', management: 'Management', team: 'Team' };
 
 export const isDemo = () => !CONFIG.API_URL;
@@ -47,18 +67,31 @@ export async function getMe() {
 export const resetMe = () => { me = null; };
 export function setViewAs(v) {
   try { v && v !== 'admin' ? localStorage.setItem(VKEY, v) : localStorage.removeItem(VKEY); } catch { /* this session only */ }
-  me = null;
+  me = null; memo.clear();
   dispatchEvent(new Event('marsad:view'));
 }
 
-export async function getSummary() {
+export function getSummary(fresh = false) { return remember('summary', summaryNow, fresh); }
+async function summaryNow() {
   if (isDemo()) { const m = await getMe(), all = demoSummary(); if (m.admin) return all; const ok = visibleProjects(m).map(p => p.id); return Object.fromEntries(Object.entries(all).filter(([k]) => ok.includes(k))); }
   return (await call('summary')).projects;
 }
 
-export async function getProject(id) {
-  if (isDemo()) { const p = demoSummary()[id] || null; return p && (await getMe()).viewer ? limit(p) : p; }
+export function getProject(id, fresh = false) { return remember('p:' + id, () => projectNow(id), fresh); }
+async function projectNow(id) {
+  if (isDemo()) { const p = demoExtras(id, demoSummary()[id] || null); return p && (await getMe()).viewer ? limit(p) : p; }
   return (await call('project', { id })).project;
+}
+
+// Kits plan row: { key, team, kit, needed, missing, contact, done, note }.
+export async function saveKitPlan(id, row) {
+  if (isDemo()) { (demoPlan[id] ||= {})[row.key] = { ...row, by: 'preview@gie.xyz', on: new Date().toISOString().slice(0, 10) }; return { ok: true }; }
+  return call('kitPlan', { id, row });
+}
+// Teams pipeline row: { id?, contact, phone, email, team, center, teams } · remove: true deletes it.
+export async function savePipeline(id, row, remove = false) {
+  if (isDemo()) { const l = (demoPipe[id] ||= []); const i = l.findIndex(x => x.id === row.id); if (remove) { if (i >= 0) l.splice(i, 1); return { ok: true }; } const r = { ...row, id: row.id || String(Date.now()), by: 'preview@gie.xyz', on: new Date().toISOString().slice(0, 10) }; i >= 0 ? (l[i] = r) : l.push(r); return { ok: true, id: r.id }; }
+  return call('pipeline', { id, row, remove });
 }
 
 export async function markKit(id, key, shipped, note = '') {
@@ -74,12 +107,23 @@ export async function confirmMatch(id, filId, regKey) {
 
 // One-page PDF of the management overview or of More details, for one or more projects.
 export async function getReport(ids, part = 'overview') {
+  if (shellPdf()) {
+    try {
+      const { projectsDoc } = await import('./report.js'), { byId } = await import('../data/projects.js');
+      const list = (await Promise.all(ids.map(id => getProject(id).then(d => d && { p: byId(id), d }, () => null)))).filter(Boolean);
+      if (list.length) return makePdf(`MARSAD ${part === 'details' ? 'details' : 'overview'}`, projectsDoc(list, part));
+    } catch { /* fall back to Google */ }
+  }
   if (isDemo()) return { name: `MARSAD ${part} (preview).pdf`, base64: DEMO_PDF };
   return call('report', { ids, part });
 }
 
-// Any report built on screen (a list, a drill-down) → PDF, made by Google on the backend.
+// Any report built on screen (a list, a drill-down, the infographic) → PDF.
+// Desktop makes it on the computer in under a second; the web and phones ask Google (a few seconds).
+const shellPdf = () => window.marsadShell?.pdf;
+const fileName = name => String(name || 'MARSAD report').replace(/[^\w .\-\u0600-\u06FF&]/g, '').slice(0, 90) + ' ' + new Date().toISOString().slice(0, 10) + '.pdf';
 export async function makePdf(name, html) {
+  if (shellPdf()) { try { return { name: fileName(name), base64: await shellPdf()(html) }; } catch { /* fall back to Google */ } }
   if (isDemo()) return { name: `${name} (preview).pdf`, base64: DEMO_PDF };
   return call('pdf', { name, html });
 }
@@ -96,11 +140,37 @@ export async function saveProjectSettings(id, settings) {
 }
 
 // ---------------- demo data (shown with a "Demo numbers" tag) ----------------
-const demoShip = {};
+const demoShip = {}, demoPlan = {}, demoPipe = {};
+function demoExtras(id, p) {
+  if (!p) return p;
+  p.kitPlan = Object.values(demoPlan[id] || {}).map(r => ({ 'Team key': r.key, Team: r.team, 'Kit type': r.kit, Needed: r.needed, Missing: r.missing, 'Contact needed': r.contact, Done: r.done, Note: r.note, By: r.by, On: r.on }));
+  if (id === 'seaperch-na') {
+    const names = new Set(p.lists.teams.map(t => String(t.team).toLowerCase()));
+    p.pipeline = (demoPipe[id] || []).map(r => ({ ...r, teams: +r.teams || 1, registered: names.has(String(r.team || '').toLowerCase()) }));
+    p.promised = p.pipeline.filter(x => !x.registered).reduce((n, x) => n + x.teams, 0);
+  }
+  return p;
+}
+// Idea competition sample (Deep Tech / AI & IoT): STEM vs GP, some approved after filtration.
+function demoIdeas(n, seed) {
+  const govs = ['Cairo', 'Giza', 'Alexandria', 'Dakahlia', 'Sharqia', 'Assiut', 'Qalyubia', 'Minya'];
+  const d = k => { const t = new Date(); t.setDate(t.getDate() - k); return t.toISOString().slice(0, 10); };
+  let r = seed; const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
+  const teams = Array.from({ length: n }, (_, i) => { const lv = rnd() < .58 ? 'GP' : 'STEM', ppl = 2 + Math.floor(rnd() * 3), g = Math.floor(rnd() * (ppl + 1));
+    return { key: 'T' + i, paid: true, team: 'Sample team ' + (i + 1), level: lv, track: lv === 'GP' ? 'Graduation Projects' : 'STEM', date: d(Math.floor(Math.pow(rnd(), 1.6) * 20)), governorate: govs[Math.floor(Math.pow(rnd(), 1.4) * govs.length)],
+      stage: rnd() < .42 ? 'Approved' : 'Registered', people: ppl, girls: g, supervisor: 'Sample supervisor', email: `team${i}@example.com`, phone: '+20 100 000 ' + String(1000 + i), org: lv === 'GP' ? 'Sample University' : 'Sample STEM School' }; });
+  const count = (list, f) => list.reduce((m, t) => { const k = f(t); if (k) m[k] = (m[k] || 0) + 1; return m; }, {});
+  const people = teams.reduce((s, t) => s + t.people, 0), girls = teams.reduce((s, t) => s + t.girls, 0);
+  const wk = Date.now() - 7 * 864e5, wk2 = Date.now() - 14 * 864e5, day = t => new Date(t.date + 'T00:00').getTime();
+  return { teams: n, people, girls, girlsPct: Math.round(girls / people * 100), byLevel: count(teams, t => t.level), byTrack: count(teams, t => t.track), byGovernorate: count(teams, t => t.governorate), byDay: count(teams, t => t.date),
+    weekNew: teams.filter(t => day(t) >= wk).length, prevWeekNew: teams.filter(t => day(t) >= wk2 && day(t) < wk).length, duplicates: Math.round(n * .04), hiddenTests: 0,
+    funnel: [{ stage: 'Registered', n }, { stage: 'Approved', n: teams.filter(t => t.stage === 'Approved').length }],
+    lists: { teams, questions: [] }, updated: new Date().toISOString() };
+}
 function limit(p) {
   const s = JSON.parse(JSON.stringify(p));
-  ['income', 'currency', 'kits', 'kitShipping', 'questions', 'byCountry'].forEach(k => delete s[k]);
-  s.lists = { teams: s.lists.teams.map(({ key, paid, team, track, date, governorate }) => ({ key, paid, team, track, date, governorate })), questions: [] };
+  ['income', 'currency', 'kits', 'kitShipping', 'questions', 'byCountry', 'kitPlan', 'pipeline'].forEach(k => delete s[k]);
+  s.lists = { teams: s.lists.teams.map(({ key, paid, team, track, date, governorate, level, stage, people, girls }) => ({ key, paid, team, track, date, governorate, level, stage, people, girls })), questions: [] };
   s.limited = true;
   return s;
 }
@@ -139,8 +209,8 @@ function demoSeaPerch() {
 }
 function demoSummary() {
   return {
-    'iot-eg': { teams: 412, people: 1284, girlsPct: 46, byTrack: { 'Graduation Projects': 238, STEM: 174 }, weekNew: 63 },
-    'deeptech': { teams: 158, people: 511, girlsPct: 41, byTrack: { 'Graduation Projects': 96, STEM: 62 }, weekNew: 22 },
+    'iot-eg': demoIdeas(212, 7),
+    'deeptech': demoIdeas(158, 3),
     'seaperch-na': demoSeaPerch(),
     'safe-ai': { teams: 372, people: 1190, girlsPct: 51, weekNew: 40 },
     'iot-ae': { teams: 298, people: 640, girlsPct: 48, weekNew: 35 },

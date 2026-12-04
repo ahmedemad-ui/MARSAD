@@ -58,6 +58,20 @@ ipcMain.handle('g:idToken', () => google.idToken());
 ipcMain.handle('g:accessToken', () => google.accessToken());
 ipcMain.handle('g:backendUrl', () => google.backendUrl());
 
+// Reports → PDF on this computer (well under a second, instead of a round trip to Google).
+// The HTML is MARSAD's own report page; it is opened in a hidden window with scripts off, then printed.
+let pdfWin = null, pdfQueue = Promise.resolve();
+ipcMain.handle('pdf:make', (_e, html) => (pdfQueue = pdfQueue.catch(() => {}).then(async () => {
+  if (typeof html !== 'string' || html.length > 8e6) throw new Error('Report too large');
+  if (!pdfWin || pdfWin.isDestroyed()) pdfWin = new BrowserWindow({ show: false, width: 900, height: 1200, webPreferences: { javascript: false, sandbox: true, contextIsolation: true } });
+  const file = path.join(app.getPath('temp'), 'marsad-report.html');
+  fs.writeFileSync(file, html.replace(/<script[\s\S]*?<\/script>/gi, ''), 'utf8');
+  await pdfWin.loadFile(file);
+  const buf = await pdfWin.webContents.printToPDF({ pageSize: 'A4', printBackground: true });
+  try { fs.unlinkSync(file); } catch { /* fine */ }
+  return buf.toString('base64');
+})));
+
 // Voice: macOS asks once for the microphone (Windows uses its own privacy switch).
 // Asked at most once per run, so the system dialog never repeats. Same as GIE Pulse.
 let micAsk = null;
@@ -87,11 +101,39 @@ async function checkMacUpdate() {
     const dmg = (rel.assets || []).find(a => a.name === 'MARSAD-mac.dmg');
     if (!latest || !dmg || !newer(latest, app.getVersion())) return;
     macUpdate = { version: latest, url: dmg.browser_download_url };
-    BrowserWindow.getAllWindows().forEach(w => w.webContents.send('update:available', macUpdate));
+    if (!upd || upd.version !== latest) tell({ version: latest, state: 'available', percent: 0 });
   } catch { /* offline: try again later */ }
 }
-ipcMain.handle('update:get', () => macUpdate);
-ipcMain.handle('update:download', () => { if (macUpdate && macUpdate.url.startsWith('https://github.com/' + DOWNLOADS + '/')) shell.openExternal(macUpdate.url); });
+// One update state for both systems, shown as a bar in the app:
+//   { version, state: 'available' | 'downloading' | 'ready' | 'error', percent, os }
+// Windows: downloads by itself → "Restart now" installs it. Mac: "Download" saves the dmg with a progress bar and opens it.
+let upd = null;
+const tell = patch => { upd = { ...(upd || {}), ...patch, os: process.platform }; BrowserWindow.getAllWindows().forEach(w => w.webContents.send('update:available', upd)); };
+ipcMain.handle('update:get', () => upd);
+ipcMain.handle('update:install', () => { if (process.platform !== 'darwin' && autoUpdater && upd?.state === 'ready') { setImmediate(() => autoUpdater.quitAndInstall(false, true)); return true; } return false; });
+let macDl = null;
+ipcMain.handle('update:download', async () => {
+  if (process.platform !== 'darwin') return false;
+  if (!macUpdate || !macUpdate.url.startsWith('https://github.com/' + DOWNLOADS + '/')) return false;
+  if (macDl) return macDl;
+  macDl = (async () => {
+    try {
+      tell({ state: 'downloading', percent: 0 });
+      const r = await fetch(macUpdate.url);
+      if (!r.ok || !r.body) throw new Error('download ' + r.status);
+      const total = +r.headers.get('content-length') || 0, out = path.join(app.getPath('downloads'), `MARSAD-${macUpdate.version}.dmg`);
+      const ws = fs.createWriteStream(out); let got = 0, lastPct = -1;
+      for await (const chunk of r.body) { ws.write(Buffer.from(chunk)); got += chunk.length; const pc = total ? Math.floor(got / total * 100) : 0; if (pc !== lastPct) { lastPct = pc; tell({ state: 'downloading', percent: pc }); } }
+      await new Promise(res => ws.end(res));
+      tell({ state: 'ready', percent: 100, file: out });
+      shell.openPath(out); // mounts the dmg: drag MARSAD to Applications
+      return true;
+    } catch (e) { tell({ state: 'error', error: String(e.message || e) }); shell.openExternal(macUpdate.url); return false; }
+    finally { macDl = null; }
+  })();
+  return macDl;
+});
+ipcMain.handle('update:open', () => { if (upd?.file) shell.openPath(upd.file); });
 
 // One app at a time.
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -99,7 +141,15 @@ app.on('second-instance', () => { const w = BrowserWindow.getAllWindows()[0]; if
 
 app.whenReady().then(async () => {
   if (app.isPackaged && process.platform === 'darwin') { setTimeout(checkMacUpdate, 8000); setInterval(checkMacUpdate, 4 * 3600 * 1000); }
-  else if (app.isPackaged && autoUpdater) { autoUpdater.autoInstallOnAppQuit = true; autoUpdater.checkForUpdatesAndNotify().catch(() => {}); setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 4 * 3600 * 1000); }
+  else if (app.isPackaged && autoUpdater) {
+    autoUpdater.autoDownload = true; autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.on('update-available', i => tell({ version: i.version, state: 'downloading', percent: 0 }));
+    autoUpdater.on('download-progress', pr => tell({ state: 'downloading', percent: Math.floor(pr.percent || 0) }));
+    autoUpdater.on('update-downloaded', i => tell({ version: i.version, state: 'ready', percent: 100 }));
+    autoUpdater.on('error', e => { if (upd) tell({ state: 'error', error: String(e?.message || e) }); });
+    autoUpdater.checkForUpdates().catch(() => {});
+    setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 2 * 3600 * 1000);
+  }
   if (needsSetup()) {
     inSetup = true;
     const setup = await createSetup();
