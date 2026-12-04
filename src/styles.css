@@ -250,4 +250,35 @@ textarea{font:15px/1.5 Manrope,sans-serif;color:var(--ink);background:var(--bg2)
 .cm-prev{max-height:220px;overflow:auto;background:#fff;color:#14161a;border-radius:10px;padding:8px;margin-top:6px}
 .cand{border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:6px}.cand small,.dw-body td>small{display:block}
 .warnt{color:var(--warn)}.fine.wide{grid-column:1/-1;margin:0}
+/* ---------- MARSAD Voice ---------- */
+.v-btn{position:fixed;right:max(4vw,18px);bottom:64px;z-index:40;display:flex;align-items:center;gap:10px;min-height:46px;padding:0 18px 0 14px;border-radius:999px;border:1px solid var(--line);background:rgba(11,13,42,.92);backdrop-filter:blur(8px);box-shadow:0 10px 30px rgba(0,0,0,.35);transition:border-color .2s,transform .2s}
+.v-btn:hover{border-color:var(--v);transform:translateY(-1px)}
+.v-dot{width:12px;height:12px;border-radius:50%;background:var(--v2);box-shadow:0 0 0 0 rgba(184,168,255,.6)}
+.v-btn.live .v-dot{background:var(--ok);animation:vpulse 1.6s infinite}
+@keyframes vpulse{0%{box-shadow:0 0 0 0 rgba(47,194,139,.55)}70%{box-shadow:0 0 0 12px rgba(47,194,139,0)}100%{box-shadow:0 0 0 0 rgba(47,194,139,0)}}
+.v-dock{position:fixed;right:max(4vw,18px);bottom:122px;z-index:40;width:min(400px,92vw);max-height:min(560px,70vh);display:flex;flex-direction:column;border:1px solid var(--line);border-radius:20px;background:rgba(8,10,34,.97);box-shadow:0 24px 60px rgba(0,0,0,.5);opacity:0;transform:translateY(8px);transition:opacity .2s,transform .2s;font-family:Readex Pro,Manrope,sans-serif}
+.v-dock.in{opacity:1;transform:none}
+.v-dock header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.v-dock header b{display:block;font:300 15px Sora,sans-serif;letter-spacing:.18em}
+.v-dock header div{display:flex;gap:6px;align-items:center}
+.v-dock header div:first-child{flex-direction:column;align-items:flex-start;gap:2px}
+.v-state{font-size:12px;color:var(--mute);cursor:default}
+.v-dock[data-state=listening] .v-state{color:var(--ok)}
+.v-dock[data-state=ended] .v-state,.v-dock[data-state=error] .v-state{color:var(--warn);cursor:pointer;text-decoration:underline}
+.v-note{margin:0;padding:10px 16px;font-size:13px;line-height:1.7;color:var(--warn);border-bottom:1px solid var(--line)}
+.v-log{overflow:auto;padding:12px 16px;display:flex;flex-direction:column;gap:8px}
+.v-l{margin:0;font-size:14px;line-height:1.8;padding:8px 12px;border-radius:14px;max-width:88%}
+.v-l.me{align-self:flex-start;background:rgba(142,116,255,.18)}
+.v-l.ai{align-self:flex-end;background:rgba(255,255,255,.05)}
+.v-hint{margin:0;color:var(--mute);font-size:13px;line-height:1.9}
+.v-card{border:1px solid var(--v);border-radius:14px;padding:12px;background:rgba(142,116,255,.08);font-size:13px;direction:ltr;text-align:left}
+.v-card b{display:block;margin-bottom:6px;font-size:14px}
+.v-card div{display:flex;gap:8px;padding:3px 0}.v-card div span{flex:none;width:56px;color:var(--mute)}
+.v-card[data-s=done]{border-color:var(--ok)}.v-card[data-s=failed]{border-color:var(--bad)}.v-card[data-s=cancelled],.v-card[data-s=replaced]{opacity:.55;border-color:var(--line)}
+.v-act{display:flex;gap:8px;margin:10px 0 0}.v-res{margin:8px 0 0;color:var(--mute)}
+.sm{min-height:32px!important;padding:0 12px!important;font-size:13px!important}
+/* ---------- Mac update bar ---------- */
+.upd{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:60;display:flex;gap:12px;align-items:center;padding:8px 10px 8px 16px;border:1px solid var(--v);border-radius:999px;background:rgba(8,10,34,.96);font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+@media (prefers-reduced-motion:reduce){.v-btn.live .v-dot{animation:none}.v-dock{transition:none}}
+
 [hidden]{display:none!important}
