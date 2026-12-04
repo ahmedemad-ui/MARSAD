@@ -13,6 +13,7 @@ export function renderHome(root) {
   let alive = true;
 
   Promise.all([getMe().catch(() => ({})), getSummary().catch(() => ({}))]).then(([m, sum]) => {
+    setTimeout(() => dispatchEvent(new Event('marsad:loaded')));
     if (!alive) return;
     const rows = visibleProjects(m).map(p => {
       const st = statusOf(p), s = sum[p.id] || {}, target = targetOf(p), v = s.teams || 0;
@@ -52,6 +53,9 @@ export function renderHome(root) {
         ${qcard({ q: 'How many joined this season?', desc: 'Teams registered across all open projects.', body: `<span class="big">${num(season)}</span><span class="of">teams</span>`, take: live.length ? `${live.map(r => r.p.short + ' ' + num(r.v)).join(' · ')}` : '', info: 'Counts teams in projects that are open now. Closed projects are not included.' })}
         ${qcard({ q: 'Which projects are behind?', desc: 'Open projects under half of their target.', body: behind.length ? `<ul class="list">${behind.map(r => `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><b>${Math.round(r.pct * 100)}%</b></li>`).join('')}</ul>` : '<p class="ok">✓ All open projects are on track.</p>', take: behind.length ? `Push registration for ${behind[0].p.short} first.` : 'No action needed now.', info: 'Target = the target in Settings, or last year + 10% when none is set.' })}
         ${qcard({ q: 'What closes next?', desc: 'Registration deadlines coming up.', body: closing.length ? `<ul class="list">${closing.map(r => `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><b>${new Date(r.st.closes).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</b></li>`).join('')}</ul>` : '<p class="ph">Add closing dates in Settings.</p>' })}
+        ${qcard({ q: 'Messages from the websites', desc: 'Contact us messages of the open projects. Tap a project to read and reply.', cls: 'wide',
+          body: (() => { const ms = live.filter(r => r.s.questions); return ms.length ? `<ul class="list msgs">${ms.map(r => { const q = r.s.questions; return `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><span>${num(q.week)} this week · ${num(q.total)} total</span><b class="${q.waiting ? 'warnt' : ''}">${num(q.waiting ?? 0)} waiting</b><span class="okt">${num(q.replied ?? 0)} answered${q.auto ? ` (${num(q.auto)} auto)` : ''}</span></li>`; }).join('')}</ul>` : '<p class="ph">No website messages yet.</p>'; })(),
+          info: 'Counted from the day MARSAD first saw each message (the form has no date). Answered = replied from MARSAD, by hand or automatically.' })}
       </div>
 
       ${soon.length ? `<h2 class="sec">Coming soon</h2>

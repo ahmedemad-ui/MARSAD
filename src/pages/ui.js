@@ -2,7 +2,7 @@
 // Rule for the management tab: title is a question + a description line + a takeaway + ⓘ for the extra detail.
 import { isDemo } from '../lib/api.js';
 import { session, signOut } from '../lib/auth.js';
-import { getMe, resetMe, setViewAs, VIEW_NAMES } from '../lib/api.js';
+import { getMe, resetMe, setViewAs, VIEW_NAMES, refreshAll } from '../lib/api.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const num = n => (n ?? 0).toLocaleString('en');
@@ -19,6 +19,7 @@ export function topbar(active = '') {
     <div class="who">
       ${isDemo() ? '<span class="tag">Demo numbers</span>' : ''}
       <label class="viewas" id="viewas" hidden><span>View</span><select aria-label="View the app as">${Object.entries(VIEW_NAMES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+      <button class="ghost refresh" id="refresh" type="button" title="Read every sheet again now">↻ Refresh</button>
       <img class="gie" src="logos/giew.png" alt="GIE">
       <button class="ghost" id="signout" type="button" title="${esc(u?.email)}">Sign out</button>
     </div>
@@ -26,6 +27,15 @@ export function topbar(active = '') {
 }
 
 export function wireTopbar(root) {
+  root.querySelector('#refresh')?.addEventListener('click', async e => {
+    const b = e.currentTarget; if (b.disabled) return;
+    b.disabled = true; b.textContent = '↻ Reading the sheets…';
+    let msg;
+    try { await refreshAll(); msg = '✓ Updated ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
+    catch (x) { msg = '✕ Not refreshed: ' + String(x.message || x).slice(0, 50); }
+    const nb = document.getElementById('refresh') || b; nb.disabled = true; nb.textContent = msg;
+    setTimeout(() => { nb.disabled = false; nb.textContent = '↻ Refresh'; }, 4000);
+  });
   root.querySelector('#signout')?.addEventListener('click', () => { signOut(); resetMe(); location.hash = '/login'; });
   getMe().then(m => {
     const a = root.querySelector('#nav-set'); if (a) a.hidden = !m.admin;
@@ -51,7 +61,8 @@ export function qcard({ q, desc, take, info, body, note, cls = '' }) {
 export const noteSheet = n => `<dl class="nsheet"><div><dt>What we’re missing</dt><dd>${esc(n.miss)}</dd></div><div><dt>What it means</dt><dd>${esc(n.means)}</dd></div><div><dt>What to do</dt><dd>${esc(n.todo)}</dd></div></dl>`;
 
 // Phone layout: label each table cell with its column name.
-new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { const t = c.closest('table'); c.dataset.l = t.rows[0].cells[c.cellIndex]?.textContent || ''; } }).observe(document.documentElement, { childList: true, subtree: true });
+let _lbl = 0;
+new MutationObserver(() => { if (_lbl) return; _lbl = requestAnimationFrame(() => { _lbl = 0; for (const t of document.querySelectorAll('table.stack:not([data-l])')) { t.dataset.l = '1'; const h = [...(t.rows[0]?.cells || [])].map(c => c.textContent); for (const r of t.tBodies[0]?.rows || []) for (const c of r.cells) c.dataset.l = h[c.cellIndex] || ''; } }); }).observe(document.getElementById('app') ? document.body : document.documentElement, { childList: true, subtree: true });
 
 export function wireInfo(root) {
   root.addEventListener('click', e => {

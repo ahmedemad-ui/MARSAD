@@ -334,3 +334,35 @@ textarea{font:15px/1.5 Manrope,sans-serif;color:var(--ink);background:var(--bg2)
 .prep i{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--v);animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .loaderr{border:1px solid rgba(240,106,106,.5);background:rgba(240,106,106,.1);border-radius:14px;padding:12px 16px;margin:0 0 16px}.loaderr b{color:var(--bad);margin-right:6px}
+
+/* refresh */
+.top .refresh{white-space:nowrap}
+.top .refresh:disabled{opacity:.85;cursor:progress}
+/* website messages */
+.qfull{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--ink);font-weight:700;cursor:pointer;vertical-align:middle}
+.qfull:hover{background:rgba(255,255,255,.1)}
+.qmsg{display:inline}
+.list.msgs li{display:grid;grid-template-columns:minmax(90px,1fr) auto auto auto;gap:12px;align-items:center}
+.okt{color:#7DDBA3;font-size:13px}
+.rp{position:fixed;inset:0;z-index:80;display:grid;place-items:center}
+.rp-veil{position:absolute;inset:0;background:rgba(3,4,16,.7)}
+.rp-box{position:relative;width:min(640px,94vw);max-height:88vh;overflow:auto;background:#10123A;border:1px solid var(--line);border-radius:18px;padding:20px 22px;display:flex;flex-direction:column;gap:12px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.rp-box header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.rp-box h2{margin:0;font-size:19px}.rp-box header p{margin:4px 0 0;font-size:13px;opacity:.8}
+.rp-box label{display:flex;flex-direction:column;gap:6px;font-size:13px}
+.rp-box input,.rp-box textarea{font:inherit;color:inherit;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.rp-box textarea{resize:vertical;line-height:1.55}
+.rp-box footer{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.rp-msg{white-space:normal;line-height:1.6;background:rgba(255,255,255,.04);border-radius:12px;padding:12px 14px;max-height:50vh;overflow:auto}
+.rp-sub{font-weight:600;margin:0}
+.rp-ai{margin:0;font-size:13px;padding:8px 12px;border-radius:10px;background:rgba(125,219,163,.1)}
+.rp-ai.warn{background:rgba(255,184,77,.12)}
+/* AI Agent analysis */
+.ai-card .ai-speed{margin:6px 0 14px}
+.ai-head{font-weight:600;font-size:16px;margin:0 0 12px}
+.ai-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.ai-part{border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.ai-part.wide{grid-column:1/-1}
+.ai-part h4{margin:0 0 8px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;opacity:.85}
+.ai-part.good h4{color:#7DDBA3}.ai-part.bad h4{color:#FFB84D}
+.ai-part ul{margin:0;padding-left:18px;display:grid;gap:6px;line-height:1.5}

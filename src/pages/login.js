@@ -49,5 +49,5 @@ export function renderLogin(root) {
   else if (demo) root.querySelector('#go').onclick = () => { signInDemo(); enter(); };
   else renderGoogleButton(root.querySelector('#gbtn')).then(enter).catch(e => { err.textContent = e.message; });
 
-  return () => { sky.destroy(); document.body.classList.remove('immersive'); };
+  return () => { sky.destroy(); document.body.classList.remove('immersive'); document.getElementById('login-css')?.remove(); };
 }

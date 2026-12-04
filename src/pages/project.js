@@ -14,6 +14,8 @@ import { openDrawer, col, copyText } from './drawer.js';
 import { openCompose, listTable } from './mail.js';
 import { reportDoc, reportMessage, today } from '../lib/report.js';
 import { session } from '../lib/auth.js';
+import { showMessage, openReply } from './reply.js';
+import { getAnalysis } from '../lib/api.js';
 
 const DAY = 864e5;
 const pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
@@ -108,10 +110,22 @@ export function renderProject(root, id) {
       openDrawer({ title: 'In the filtration sheet, not found in registration', desc: 'Not counted. Check the spelling in the filtration sheet.', rows: data.lists?.notFound || [], columns: nc, actions: [sendList('Not found in registration', nc)] }); },
     kitleft: () => kitDrawer(null, false),
     kitsent: () => kitDrawer(null, true),
-    questions: () => { const qc = [{ key: 'date', label: 'Date', cls: 'nowrap' }, { key: 'name', label: 'Name' }, col.email, col.phone, { key: 'message', label: 'Message', html: r => esc([r.subject, r.message].filter(Boolean).join(' — ')), text: r => [r.subject, r.message].filter(Boolean).join(' — ') }];
-      return openDrawer({ title: 'Questions from the website', desc: 'Messages from the Contact us form, newest first.', rows: [...(data.lists?.questions || [])].sort((a, b) => (b.date || '').localeCompare(a.date || '')),
-      columns: qc,
-      actions: [sendList('Questions from the website', qc), { label: 'Reply to these', run: list => openCompose({ title: 'Reply to these people', bcc: list.filter(r => r.email).map(r => ({ name: r.name, email: r.email })), subject: `${p.name}: your question`, text: '' }) }] }); }
+    questions: v => {
+      const all = [...(data.lists?.questions || [])].sort((a, b) => (b.t || 0) - (a.t || 0) || (b.date || '').localeCompare(a.date || ''));
+      const list = v === 'waiting' ? all.filter(q => !q.replied) : v === 'replied' ? all.filter(q => q.replied) : all;
+      const short = q => { const t = [q.subject, q.message].filter(Boolean).join(' — '); return t.length > 110 ? t.slice(0, 110) + '…' : t; };
+      const qc = [{ key: 'date', label: 'Date', cls: 'nowrap' }, { key: 'name', label: 'Name' }, col.email,
+        { key: 'message', label: 'Message', html: r => `<span class="qmsg" dir="auto">${esc(short(r))}</span> <button class="qfull" type="button" data-full="${esc(r.id)}" title="Read the whole message" aria-label="Read the whole message">!</button>`, text: r => [r.subject, r.message].filter(Boolean).join(' — ') },
+        { key: 'replied', label: 'Reply', html: r => r.replied ? `<span class="okb">✓ ${r.how === 'auto' ? 'Auto-replied' : 'Replied'}</span>${r.repliedOn ? `<small>${esc(r.repliedOn)}</small>` : ''}` : `<button class="primary sm" type="button" data-reply="${esc(r.id)}">Reply</button>`, text: r => r.replied ? (r.how === 'auto' ? 'Auto-replied' : 'Replied') : 'Waiting' }];
+      const find = k => all.find(q => q.id === k);
+      return openDrawer({ title: v === 'waiting' ? 'Messages waiting for a reply' : v === 'replied' ? 'Messages we answered' : 'Messages from the website', desc: 'From the Contact us form, newest first. Tap ! to read a whole message.', rows: list, columns: qc,
+        actions: [sendList('Messages from the website', qc)],
+        onClick: (e, shown, redraw) => {
+          const f = e.target.closest('[data-full]'); if (f) return showMessage(find(f.dataset.full));
+          const r = e.target.closest('[data-reply]'); if (!r) return;
+          openReply(id, p.name, find(r.dataset.reply), msg => { const q = data.questions; if (q) { q.replied = (q.replied || 0) + 1; q.waiting = Math.max(0, (q.waiting || 1) - 1); } forget(id); redraw(); draw(); toast(msg); });
+        } });
+    }
   };
 
   // Uncertain matches between the after-filtration sheet and registrations: the team decides, MARSAD remembers.
@@ -218,7 +232,21 @@ export function renderProject(root, id) {
       info: 'Arabic and English spellings are matched to one governorate name. Anything we cannot match shows as “Needs review”.', note: NOTES.govs(m) }));
     if (p.emirates) cards.push(qcard({ q: 'Which emirates joined?', desc: 'Teams by emirate.', body: rows(data.byEmirate), info: 'From the emirate column of the form.' }));
     if (p.kind === 'ideas') cards.push(qcard({ q: 'What are teams building?', desc: 'Ideas grouped by label (AI reads Arabic + English).', body: '<p class="ph">Ideas chart shows once labelling runs.</p>', info: 'Unclear ideas go to “Needs review” — the team picks the label with one click.' }));
+    cards.push(`<section class="qcard wide ai-card" id="ai-card"><header><h3>AI Agent analysis</h3><button class="ghost sm" type="button" id="ai-redo" title="Write it again from today's numbers">↻</button></header>
+      <p class="desc">Written by MARSAD's AI agent from this project's own numbers — no outside sources.</p>
+      <div class="ai-speed"><p class="of">Speed — teams per day, last three weeks</p>${daily(data.byDay)}</div><div id="ai-body"><p class="ph">The AI agent is reading the numbers…</p></div></section>`);
     return `<div class="grid q-grid">${cards.join('')}</div>`;
+  }
+  function fillAnalysis(fresh = false) {
+    const box = root.querySelector('#ai-body'); if (!box) return;
+    if (fresh) box.innerHTML = '<p class="ph">The AI agent is reading the numbers again…</p>';
+    getAnalysis(id, fresh).then(a => {
+      const el = root.querySelector('#ai-body'); if (!el) return;
+      if (!a) { el.innerHTML = '<p class="ph">Shows once the backend is connected.</p>'; return; }
+      const list = (t, x, cls = '') => x?.length ? `<div class="ai-part ${cls}"><h4>${t}</h4><ul>${x.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '';
+      el.innerHTML = `${a.headline ? `<p class="ai-head">${esc(a.headline)}</p>` : ''}<div class="ai-grid">${list('Strengths', a.strengths, 'good')}${list('Legacy', a.legacy)}${list('Weaknesses', a.weaknesses, 'bad')}${list('How to fix them', a.fix)}${list('How to grow — more schools, students and sponsors', a.grow, 'wide')}</div>
+        <p class="fine">Based on AI Agent analysis · ${a.at ? new Date(a.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</p>`;
+    }).catch(e => { const el = root.querySelector('#ai-body'); if (el) el.innerHTML = `<p class="ph">The AI agent could not answer now (${esc(e.message)}). Press ↻ to try again.</p>`; });
   }
 
   // After filtration: the same blocks as registration, before and after side by side, then the summary.
@@ -293,9 +321,11 @@ export function renderProject(root, id) {
     }
     if (data.questions) {
       const qd = data.questions;
-      parts.push(qcard({ q: 'Questions from the website', desc: 'Messages from the Contact us form. Tap to read them and reply.',
-        body: `<div class="duo"><div>${big(num(qd.today), 'questions', qd.today ? 'warn' : '')}<span class="of">today</span></div><div>${big(num(qd.yesterday), 'questions', 'dim')}<span class="of">yesterday</span></div></div><p class="of">${num(qd.week)} this week · ${num(qd.total)} in total</p>`,
-        take: qd.today ? 'Answer today’s questions before the end of the day.' : 'No new questions today.' }));
+      parts.push(qcard({ q: 'Messages from the website', desc: 'The Contact us form. Tap a number to read the messages and reply.',
+        body: `<div class="duo"><div>${big(num(qd.week), 'questions', qd.week ? 'warn' : '')}<span class="of">this week</span></div><div>${big(num(qd.total), 'questions', 'dim')}<span class="of">in total</span></div></div>
+          <div class="duo"><div>${big(num(qd.waiting ?? 0), 'questions', qd.waiting ? 'warn' : 'good', 'waiting')}<span class="of">waiting for a reply</span></div><div>${big(num(qd.replied ?? 0), 'questions', 'dim', 'replied')}<span class="of">answered${qd.auto ? ` · ${num(qd.auto)} automatically` : ''}</span></div></div>`,
+        info: 'The form has no date column, so a message counts from the day MARSAD first saw it. Answered = replied from MARSAD (by hand or automatically). Automatic replies need the facts box and the sending address in Settings.',
+        take: qd.waiting ? `${num(qd.waiting)} message${qd.waiting === 1 ? '' : 's'} still need an answer.` : 'Every message has an answer.' }));
     }
     const nm = paid().filter(t => !t.members).length, np = teams().filter(t => !t.paid).length;
     if (data.funnel) parts.push(qcard({ q: 'Selected teams', desc: 'Teams that passed review. Tap a stage to see names, mobiles and emails.', body: rows(Object.fromEntries(data.funnel.slice(1).map(x => [x.stage, x.n])), { drill: 'stage', sort: false }) }));
@@ -303,7 +333,7 @@ export function renderProject(root, id) {
       ${data.people != null || p.kind === 'robotics' ? `<li class="drill" role="button" tabindex="0" data-drill="nomembers"><span>${p.kind === 'robotics' ? 'Paid' : 'Registered'}, but team names not added yet</span><b>${num(nm)}</b></li>` : ''}
       ${p.kind === 'robotics' ? `<li class="drill" role="button" tabindex="0" data-drill="pending"><span>Registered, but not paid yet</span><b>${num(np)}</b></li>` : ''}
       ${ks?.need ? `<li class="drill" role="button" tabindex="0" data-drill="kitleft"><span>Kit not shipped yet</span><b>${num(ks.left)}</b></li>` : ''}
-      ${data.questions ? `<li class="drill" role="button" tabindex="0" data-drill="questions"><span>Asked a question on the website</span><b>${num(data.questions.total)}</b></li>` : ''}</ul>` }));
+      ${data.questions ? `<li class="drill" role="button" tabindex="0" data-drill="questions" data-v="waiting"><span>Sent a message on the website, not answered yet</span><b>${num(data.questions.waiting ?? data.questions.total)}</b></li>` : ''}</ul>` }));
     if (p.governorates === 'details') parts.push(qcard({ q: 'Teams by governorate', desc: 'Egyptian teams. Arabic or English spellings are matched to one name.', body: rows(data.byGovernorate, { drill: 'gov' }) }));
     if (data.byCountry && Object.keys(data.byCountry).length) parts.push(qcard({ q: 'Teams by country', desc: 'Where paid teams registered from.', body: rows(data.byCountry, { drill: 'country' }) }));
     parts.push(qcard({ q: 'Data checks', desc: 'Things to clean in the sheet.', body: `<ul class="list">
@@ -386,6 +416,7 @@ export function renderProject(root, id) {
     if (me.viewer && tab === 'details') tab = 'overview';
     view.innerHTML = tab === 'details' ? details() : tab === 'filtration' ? filtration() : tab === 'infographic' ? infoTab() : overview();
     view.querySelector('#send-ig')?.addEventListener('click', sendInfographic);
+    if (view.querySelector('#ai-body')) { fillAnalysis(); view.querySelector('#ai-redo').onclick = () => fillAnalysis(true); }
   }
 
   function sendInfographic() {
@@ -426,6 +457,7 @@ export function renderProject(root, id) {
   if (shown) getMe().then(m => { if (alive && !loaded && visibleProjects(m).some(x => x.id === id)) apply(m, JSON.parse(JSON.stringify(shown))); }).catch(() => {});
   let loadErr = '';
   Promise.all([getMe().catch(() => ({ viewer: true })), getProject(id).catch(e => { loadErr = e.message; return null; })]).then(([m, d]) => {
+    setTimeout(() => dispatchEvent(new Event('marsad:loaded')));
     if (!alive) return;
     if (!visibleProjects(m).some(x => x.id === id)) { location.hash = '/'; return; } // closed projects: super admin only
     loaded = true;

@@ -45,6 +45,7 @@ function route() {
 }
 
 addEventListener('hashchange', route);
+addEventListener('marsad:reload', route);
 // Desktop: read the saved sign-in and the backend address first, then show the first screen.
 initDesktop().catch(() => {}).finally(route);
 mountUpdateBar();

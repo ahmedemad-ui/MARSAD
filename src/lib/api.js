@@ -71,16 +71,26 @@ export function setViewAs(v) {
   dispatchEvent(new Event('marsad:view'));
 }
 
-export function getSummary(fresh = false) { return remember('summary', summaryNow, fresh); }
-async function summaryNow() {
+// Refresh: the backend drops its copy and reads every sheet again; the page then loads the new numbers.
+export async function refreshAll() {
+  if (!isDemo()) await call('refresh');
+  memo.clear();
+  await new Promise(r => { const done = () => { removeEventListener('marsad:loaded', done); r(); }; addEventListener('marsad:loaded', done); setTimeout(done, 25000); dispatchEvent(new Event('marsad:reload')); });
+}
+export async function draftReply(id, msg) { if (isDemo()) return { sure: false, why: 'Preview', subject: 'Re: your message', body: 'Hi,\n\nThank you for your message.\n\nBest regards' }; return (await call('draftReply', { id, msg })).draft; }
+export async function sendReply(id, msg, subject, body) { if (isDemo()) return { ok: true }; return call('sendReply', { id, msg, subject, body }); }
+export async function markReplied(id, mid) { if (isDemo()) return { ok: true }; return call('markReplied', { id, mid }); }
+export async function getAnalysis(id, fresh = false) { if (isDemo()) return null; return remember('ai:' + id, async () => (await call('analysis', { id, fresh })).analysis, fresh); }
+export function getSummary(fresh = false) { return remember('summary', () => summaryNow(fresh), fresh); }
+async function summaryNow(fresh) {
   if (isDemo()) { const m = await getMe(), all = demoSummary(); if (m.admin) return all; const ok = visibleProjects(m).map(p => p.id); return Object.fromEntries(Object.entries(all).filter(([k]) => ok.includes(k))); }
-  return (await call('summary')).projects;
+  return (await call('summary', { fresh })).projects;
 }
 
-export function getProject(id, fresh = false) { return remember('p:' + id, () => projectNow(id), fresh); }
-async function projectNow(id) {
+export function getProject(id, fresh = false) { return remember('p:' + id, () => projectNow(id, fresh), fresh); }
+async function projectNow(id, fresh) {
   if (isDemo()) { const p = demoExtras(id, demoSummary()[id] || null); return p && (await getMe()).viewer ? limit(p) : p; }
-  return (await call('project', { id })).project;
+  return (await call('project', { id, fresh })).project;
 }
 
 // Kits plan row: { key, team, kit, needed, missing, contact, done, note }.

@@ -39,7 +39,7 @@ export function openDrawer(opt) {
       : '<p class="ph">Nobody here.</p>';
   };
   draw();
-  el.querySelector('#dw-q').addEventListener('input', draw);
+  let qt = 0; el.querySelector('#dw-q').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(draw, 160); });
   el.addEventListener('click', e => {
     if (e.target.closest('[data-close]')) return closeDrawer();
     const a = e.target.closest('[data-act]'); if (a) return opt.actions[+a.dataset.act].run(shown);

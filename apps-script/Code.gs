@@ -28,6 +28,8 @@ var PRESETS = {
     date: 'Date', email: ['Email'], supervisor: 'Full name', phone: 'Phone', org: 'School or organisation',
     testFields: ['Team Name', 'School or organisation', 'Organisation'],
     fee: { registration: 250, kits: { 'Drive pack': 140, 'Kit without battery': 170, 'Full kit': 200 }, currency: 'USD' },
+    // "Which kit?" is saved by the form as an option number. Settings → kit numbers can change this.
+    kitMap: { '1385': 'Drive pack', '1386': 'Kit without battery', '1387': 'Full kit' },
     membersTab: 'Members Data Information', membersTeam: 'Team Name', membersCount: 'How many team members? (1–4)',
     memberGender: /^Member \d+ Gender$/,
     contactTab: 'Contact Us Responses', contactDate: 'Date',
@@ -71,8 +73,13 @@ function doPost(e) {
     roles_(user, req.viewAs);
     switch (req.action) {
       case 'me': out = { ok: true, email: user.email, admin: user.admin, viewer: user.viewer, view: user.view, superAdmin: user.superAdmin, open: openIds_() }; break;
-      case 'summary': out = { ok: true, projects: onlyOpen_(summary_(), user) }; break;
-      case 'project': canSee_(user, req.id); out = { ok: true, project: forUser_(project_(req.id), user) }; break;
+      case 'summary': if (req.fresh) CacheService.getScriptCache().remove('summary'); out = { ok: true, projects: onlyOpen_(summary_(), user) }; break;
+      case 'project': canSee_(user, req.id); if (req.fresh) CacheService.getScriptCache().removeAll(['proj:' + req.id, 'summary']); out = { ok: true, project: forUser_(project_(req.id), user) }; break;
+      case 'refresh': CacheService.getScriptCache().removeAll(allIds_().map(function (i) { return 'proj:' + i; }).concat(['summary'])); out = { ok: true }; break;
+      case 'draftReply': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = { ok: true, draft: draftReply_(req.id, req.msg || {}) }; break;
+      case 'sendReply': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = sendReply_(user, req.id, req.msg || {}, req.subject, req.body, false); break;
+      case 'markReplied': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); markMsg_(req.id, req.mid, user.email, 'by hand'); out = { ok: true }; break;
+      case 'analysis': canSee_(user, req.id); out = { ok: true, analysis: analysis_(req.id, !!req.fresh) }; break;
       case 'markKit': canSee_(user, req.id); out = markKit_(user, req.id, req.key, req.shipped, req.note); break;
       case 'confirmMatch': canSee_(user, req.id); out = confirmMatch_(user, req.id, req.filId, req.regKey); break;
       case 'report': out = report_(user, req.ids || [], req.part || 'overview'); break;
@@ -100,7 +107,7 @@ function verify_(idToken) {
   if (res.getResponseCode() !== 200) throw new Error('Session expired. Sign in again.');
   var t = JSON.parse(res.getContentText());
   var clientId = PropertiesService.getScriptProperties().getProperty('CLIENT_ID');
-  if (clientId && t.aud !== clientId) throw new Error('Wrong app.');
+  if (clientId && clientId.split(',').map(function (x) { return x.trim(); }).concat(['84802906543-tuicm7gdkkkhv4gunt9ec7656cdlgori.apps.googleusercontent.com']).indexOf(t.aud) < 0) throw new Error('Wrong app.');
   if (String(t.email_verified) !== 'true') throw new Error('Email not verified.');
   var domain = String(t.email || '').split('@')[1] || '';
   if (DOMAINS.indexOf(domain.toLowerCase()) < 0) throw new Error('Use your GIE account (gie.xyz or gie.ae).');
@@ -159,6 +166,7 @@ function config_(id) {
   var c = Object.assign({}, PRESETS[id] || {}, s);
   if (s.regSheet && sheetId_(s.regSheet)) c.sheet = s.regSheet; // a bad link in Settings never hides the agreed sheet
   if (s.usdRate) c.usdRate = +s.usdRate;
+  if (s.kitNumbers) { c.kitMap = Object.assign({}, c.kitMap || {}); String(s.kitNumbers).split(/[\n,;]+/).forEach(function (l) { var m = l.match(/(\d{3,})\s*[=:→-]+\s*(.+)/); if (m) c.kitMap[m[1]] = m[2].trim(); }); }
   c.filSheet = s.filSheet && sheetId_(s.filSheet) ? s.filSheet : (PRESETS[id] || {}).filSheet;
   ['filTeam', 'filEmail', 'member1Email', 'filMember1Email', 'filTab', 'level', 'teamsTab'].forEach(function (k) { if (s[k]) c[k] = s[k]; });
   c.confirmed = matches_(id);
@@ -203,11 +211,17 @@ function project_(id) {
     try { cache.put('proj:' + id, JSON.stringify(out), 120); } catch (e) { /* too large for cache: fine */ }
   }
   applyShipping_(out, shipping_(id)); // always fresh
+  applyMessages_(id, out);
   if (KIT_PLAN.indexOf(id) >= 0) out.kitPlan = sheetRows_('KitPlan', KIT_HEAD, id);
   if (ROBOTICS.indexOf(id) >= 0) applyPipeline_(out, sheetRows_('Pipeline', PIPE_HEAD, id));
   return out;
 }
 
+function allIds_() {
+  var ids = Object.keys(PRESETS).concat(Object.keys(PropertiesService.getScriptProperties().getProperties())
+    .filter(function (k) { return k.indexOf('settings:') === 0 && k !== 'settings:_app'; }).map(function (k) { return k.slice(9); }));
+  return ids.filter(function (v, i) { return ids.indexOf(v) === i; });
+}
 function summary_() {
   var cache = CacheService.getScriptCache(), hit = cache.get('summary');
   if (hit) return JSON.parse(hit);
@@ -216,7 +230,7 @@ function summary_() {
     .map(function (k) { return k.slice(9); }));
   var out = {};
   ids.filter(function (v, i) { return ids.indexOf(v) === i; }).forEach(function (id) {
-    try { var p = project_(id); if (p) out[id] = { teams: p.teams, people: p.people, girlsPct: p.girlsPct, byTrack: p.byTrack, byLevel: p.byLevel, weekNew: p.weekNew, prevWeekNew: p.prevWeekNew, pending: p.pending, promised: p.promised }; }
+    try { var p = project_(id); if (p) out[id] = { teams: p.teams, people: p.people, girlsPct: p.girlsPct, byTrack: p.byTrack, byLevel: p.byLevel, weekNew: p.weekNew, prevWeekNew: p.prevWeekNew, pending: p.pending, promised: p.promised, questions: p.questions || null }; }
     catch (e) { out[id] = { error: 'Could not read the sheet.' }; }
   });
   cache.put('summary', JSON.stringify(out), 120);
@@ -419,6 +433,8 @@ function kitOf_(r, c) {
   if (!/^y|نعم/i.test(String(r[c.kit] || ''))) return 'Has a kit';
   var t = String(r[c.kitType] || '').trim();
   if (c.kitMap && c.kitMap[t]) return c.kitMap[t];
+  var num = (t.match(/\d{3,}/) || [])[0];
+  if (num && c.kitMap && c.kitMap[num]) return c.kitMap[num];
   if (/drive/i.test(t)) return 'Drive pack';
   if (/without|no batt/i.test(t)) return 'Kit without battery';
   if (/full/i.test(t)) return 'Full kit';
@@ -693,3 +709,126 @@ function reportHtml_(id, p, part) {
 }
 
 if (typeof module !== 'undefined') module.exports = { autoCols_: autoCols_, levelOf_: levelOf_, applyPipeline_: applyPipeline_, matchFiltration_: matchFiltration_, summarize_: summarize_, isTest_: isTest_, governorate_: governorate_, kitOf_: kitOf_, applyShipping_: applyShipping_, forUser_: forUser_, reportHtml_: reportHtml_, PRESETS: PRESETS };
+
+// ---------- website messages (Contact us): first seen, replied, auto-reply ----------
+// The Contact us tab has no date column, so MARSAD writes down the day it first saw each message
+// (MARSAD — Data → "Messages"). Replied = answered from MARSAD (by hand or automatically).
+var MSG_HEAD = ['Project', 'Message id', 'First seen', 'Replied', 'Replied on', 'Replied by', 'How', 'Subject'];
+function msgId_(q) { return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, [q.email, q.name, q.message].join('|'))).slice(0, 16); }
+function msgLog_(projectId) {
+  var sh = dataTab_('Messages', MSG_HEAD), v = sh.getDataRange().getValues(), m = {};
+  for (var i = 1; i < v.length; i++) if (v[i][0] === projectId) m[String(v[i][1])] = { row: i + 1, seen: v[i][2], replied: v[i][3] === true || v[i][3] === 'TRUE', on: v[i][4], by: v[i][5], how: v[i][6] };
+  return { sh: sh, m: m };
+}
+function applyMessages_(id, out) {
+  var qs = out.lists && out.lists.questions; if (!qs || !qs.length) return;
+  var L; try { L = msgLog_(id); } catch (e) { return; }
+  var today = new Date(), add = [];
+  qs.forEach(function (q) {
+    q.id = msgId_(q);
+    var r = L.m[q.id];
+    if (!r) { r = { seen: today, replied: false }; L.m[q.id] = r; add.push([id, q.id, today, false, '', '', '', '']); }
+    var d = r.seen instanceof Date ? r.seen : new Date(r.seen);
+    if (!q.t) { q.t = d.getTime(); q.date = iso_(d); }
+    q.replied = !!r.replied; q.repliedOn = r.on instanceof Date ? iso_(r.on) : String(r.on || ''); q.repliedBy = r.by || ''; q.how = r.how || '';
+  });
+  if (add.length) L.sh.getRange(L.sh.getLastRow() + 1, 1, add.length, MSG_HEAD.length).setValues(add);
+  var start = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  out.questions = {
+    total: qs.length,
+    today: qs.filter(function (q) { return q.t >= start; }).length,
+    yesterday: qs.filter(function (q) { return q.t >= start - 864e5 && q.t < start; }).length,
+    week: qs.filter(function (q) { return q.t >= start - 6 * 864e5; }).length,
+    replied: qs.filter(function (q) { return q.replied; }).length,
+    waiting: qs.filter(function (q) { return !q.replied; }).length,
+    auto: qs.filter(function (q) { return q.how === 'auto'; }).length
+  };
+}
+function markMsg_(id, mid, by, how, subject) {
+  var L = msgLog_(id), r = L.m[mid], row = [id, mid, r ? r.seen : new Date(), true, new Date(), by, how, subject || ''];
+  if (r) L.sh.getRange(r.row, 1, 1, row.length).setValues([row]); else L.sh.appendRow(row);
+  CacheService.getScriptCache().removeAll(['proj:' + id, 'summary']);
+}
+
+// Gemini (text) — same free-tier key as the voice assistant.
+function gemini_(prompt, json) {
+  var key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
+  if (!key) throw new Error('GEMINI_KEY is not set.');
+  var model = PropertiesService.getScriptProperties().getProperty('GEMINI_TEXT_MODEL') || 'gemini-flash-latest';
+  var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
+    payload: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: json ? { responseMimeType: 'application/json', temperature: 0.2 } : { temperature: 0.4 } })
+  });
+  if (res.getResponseCode() !== 200) throw new Error('AI is busy (' + res.getResponseCode() + ').');
+  var t = JSON.parse(res.getContentText()), txt = (((t.candidates || [])[0] || {}).content || { parts: [] }).parts.map(function (x) { return x.text || ''; }).join('');
+  return json ? JSON.parse(txt.replace(/^```json|```$/g, '').trim()) : txt;
+}
+
+// Reply settings per project: replyFrom (the competition's address, must be a "Send mail as" address in Gmail),
+// replyCc (always in CC), knowledge (handbook, links, dates…), autoReply (on/off).
+function replyCfg_(id) {
+  var s = getSettings_(id);
+  return { from: String(s.replyFrom || '').trim(), cc: String(s.replyCc || '').split(/[\s,;]+/).filter(function (x) { return /@/.test(x); }).join(','),
+    knowledge: String(s.knowledge || '').trim(), auto: !!s.autoReply, name: NAMES[id] || id };
+}
+// Read the message, decide if the facts given are enough, and write the reply.
+// sure=false → MARSAD does not send it by itself (a person answers).
+function draftReply_(id, q) {
+  var c = replyCfg_(id);
+  var prompt = 'You answer emails for the competition "' + c.name + '" (organised by GIE). Read the message from the website contact form carefully.\n'
+    + 'FACTS YOU MAY USE (the only source of truth):\n' + (c.knowledge || '(none)') + '\n\n'
+    + 'MESSAGE\nFrom: ' + (q.name || '') + ' <' + (q.email || '') + '>\nSubject: ' + (q.subject || '') + '\n' + (q.message || '') + '\n\n'
+    + 'Rules: answer ONLY with the facts above; never invent dates, prices, links or promises. Reply in the language of the message (Arabic or English). '
+    + 'Warm, short, professional; greet the person by first name; end with "Best regards,\\n' + c.name + ' Team". '
+    + 'sure = true only if every question in the message is fully answered by the facts AND the message is a normal question (not a complaint, refund, payment problem, partnership, media, legal, or anything sensitive or unclear). '
+    + 'Return JSON: {"sure": boolean, "why": "one short line", "subject": "Re: <short subject fitting the message>", "body": "plain text reply"}';
+  var d = gemini_(prompt, true);
+  return { sure: !!d.sure, why: String(d.why || ''), subject: String(d.subject || ('Re: ' + (q.subject || 'Your message to ' + c.name))), body: String(d.body || '') };
+}
+function sendReply_(user, id, q, subject, body, auto) {
+  if (!q.email || !/@/.test(q.email)) throw new Error('This message has no email address.');
+  var c = replyCfg_(id), opt = { name: c.name, htmlBody: String(body || '').split(/\n/).map(function (l) { return esc_(l); }).join('<br>') };
+  if (c.cc) opt.cc = c.cc;
+  if (c.from) {
+    if (GmailApp.getAliases().map(function (a) { return a.toLowerCase(); }).indexOf(c.from.toLowerCase()) < 0) throw new Error(c.from + ' is not a "Send mail as" address in Gmail yet. Add it in Gmail → Settings → Accounts, or clear it in Settings.');
+    opt.from = c.from; opt.replyTo = c.from;
+  }
+  GmailApp.sendEmail(q.email, subject || 'Re: your message', String(body || ''), opt);
+  markMsg_(id, q.id || msgId_(q), auto ? 'MARSAD (auto)' : user.email, auto ? 'auto' : 'by hand', subject);
+  return { ok: true };
+}
+// Time trigger (every 15 minutes): answer the messages the facts fully cover; leave the rest for a person.
+// Run installAutoReply() once from the editor.
+function autoReply() {
+  allIds_().forEach(function (id) {
+    var c = replyCfg_(id); if (!c.auto || !c.knowledge) return;
+    var p; try { CacheService.getScriptCache().remove('proj:' + id); p = project_(id); } catch (e) { return; }
+    var qs = ((p && p.lists && p.lists.questions) || []).filter(function (q) { return !q.replied && q.email && q.t > Date.now() - 14 * 864e5; }).slice(0, 10);
+    qs.forEach(function (q) {
+      try { var d = draftReply_(id, q); if (d.sure && d.body) sendReply_({ email: 'auto' }, id, q, d.subject, d.body, true); } catch (e) { console.log(id + ' ' + e); }
+    });
+  });
+}
+function installAutoReply() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'autoReply') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('autoReply').timeBased().everyMinutes(15).create();
+  return 'ok';
+}
+
+// ---------- AI Agent analysis (per project, cached 12 hours) ----------
+function analysis_(id, fresh) {
+  var cache = CacheService.getScriptCache(), key = 'ai:' + id;
+  if (!fresh) { var hit = cache.get(key); if (hit) return JSON.parse(hit); }
+  var p = project_(id) || {}, c = config_(id);
+  var facts = { project: NAMES[id] || id, kind: c.kind || 'robotics', teams: p.teams, notPaidYet: p.pending, target: c.target || null, targetRange: c.targetRange || null, lastYear: c.lastYear || null,
+    newThisWeek: p.weekNew, weekBefore: p.prevWeekNew, perDayLast21: p.byDay, byTrack: p.byTrack, byLevel: p.byLevel, byGovernorate: p.byGovernorate, byCountry: p.byCountry,
+    girlsPct: p.girlsPct, members: p.people, kits: p.kits, funnel: p.funnel, websiteMessages: p.questions };
+  var prompt = 'You are an analyst for GIE (Egypt), which runs student competitions. Using ONLY these numbers, write a short, sharp analysis for management.\n' + JSON.stringify(facts) + '\n'
+    + 'No outside sources, no other countries\' projects, no invented numbers. Plain English, short lines. '
+    + 'Return JSON: {"headline": "one line", "strengths": [3-4 lines], "legacy": [2-3 lines: what this project builds over the years for GIE and the students], '
+    + '"weaknesses": [3-4 lines], "fix": [3-4 concrete actions to fix the weaknesses], "grow": [3-4 concrete ways to reach more schools, students and sponsors]}';
+  var a = gemini_(prompt, true);
+  a.at = new Date().toISOString();
+  cache.put(key, JSON.stringify(a), 43200);
+  return a;
+}

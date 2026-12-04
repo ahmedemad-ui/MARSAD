@@ -39,6 +39,12 @@ export function renderSettings(root) {
           <label>Event / done<input type="date" name="done" value="${esc(d.done || '')}"></label>
           ${p.kind === 'robotics' ? `<label>Dollar rate (EGP for $1)<input type="number" step="0.01" name="usdRate" value="${esc(s.usdRate || (p.id === 'seaperch-na' ? 54 : ''))}"></label>` : ''}
           ${p.kind === 'robotics' ? '<label>Ministry teams (per track, added by hand)<input type="text" name="ministry" value="' + esc(s.ministry || '') + '" placeholder="e.g. High 3, Middle 2"></label>' : ''}
+          ${p.kind === 'robotics' ? `<label class="wide">Kit numbers — the form saves "Which kit?" as a number. One per line<textarea name="kitNumbers" rows="3" placeholder="1385 = Drive pack&#10;1386 = Kit without battery&#10;1387 = Full kit">${esc(s.kitNumbers || (p.id === 'seaperch-na' ? '1385 = Drive pack\n1386 = Kit without battery\n1387 = Full kit' : ''))}</textarea></label>` : ''}
+          <h3 class="wide">Website messages — replies</h3>
+          <label>Send replies from (the competition's address)<input type="email" name="replyFrom" value="${esc(s.replyFrom || '')}" placeholder="info@…"></label>
+          <label>Always CC (one or more emails)<input type="text" name="replyCc" value="${esc(s.replyCc || '')}" placeholder="name@gie.xyz, …"></label>
+          <label class="wide">Facts the AI may use to answer — handbook text, links (files, website), dates, prices, contacts. It answers only from these<textarea name="knowledge" rows="8" placeholder="Handbook: https://…&#10;Website: https://…&#10;Registration closes: …&#10;Fees: …">${esc(s.knowledge || '')}</textarea></label>
+          <label class="check wide"><input type="checkbox" name="autoReply" ${s.autoReply ? 'checked' : ''}> Answer automatically, even at night — only messages the facts fully answer. The rest wait for you.</label>
           <button class="primary save" type="button">Save</button><span class="saved" role="status"></span>
         </div></details>`;
     }).join('')}
@@ -67,6 +73,7 @@ export function renderSettings(root) {
     const dates = { opens: f('opens'), closes: f('closes'), done: f('done') };
     Object.keys(dates).forEach(k => { if (!dates[k]) delete dates[k]; });
     const patch = { filTeam: f('filTeam') || undefined, filEmail: f('filEmail') || undefined, member1Email: f('member1Email') || undefined, filMember1Email: f('filMember1Email') || undefined, level: f('level') || undefined, teamsTab: f('teamsTab') || undefined, usdRate: +f('usdRate') || undefined, regSheet: f('regSheet'), filSheet: f('filSheet'), lastSheet: f('lastSheet'), target: +f('target') || null, ministry: f('ministry'), dates: Object.keys(dates).length ? dates : undefined };
+    Object.assign(patch, { replyFrom: f('replyFrom').trim(), replyCc: f('replyCc').trim(), knowledge: f('knowledge'), kitNumbers: f('kitNumbers') || undefined, autoReply: !!box.querySelector('[name=autoReply]')?.checked });
     setSettings(id, patch);
     const msg = box.querySelector('.saved');
     try { await saveProjectSettings(id, patch); msg.textContent = 'Saved'; } catch (e) { msg.textContent = 'Saved on this device only — ' + e.message; }
