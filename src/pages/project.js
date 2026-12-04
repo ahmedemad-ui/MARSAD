@@ -257,13 +257,21 @@ export function renderProject(root, id) {
     });
   };
 
+  // The voice assistant (or a link) can open a drill-down: "marsad:drill" { key, value }, or one waiting from the page before.
+  const openDrill = d => { if (!d?.key || !DRILLS[d.key]) return; if (me.viewer && !['teams', 'week', 'day', 'track', 'gov', 'stage'].includes(d.key)) return; DRILLS[d.key](d.value); };
+  let loaded = false;
+  const onDrill = e => { if (loaded) openDrill(e.detail); else sessionStorage.setItem('marsad.drill', JSON.stringify(e.detail)); };
+  addEventListener('marsad:drill', onDrill);
+
   Promise.all([getMe().catch(() => ({ viewer: true })), getProject(id).catch(() => null)]).then(([m, d]) => {
-    if (!alive) return; me = m; data = d || {};
+    if (!alive) return; me = m; data = d || {}; loaded = true;
     root.querySelector('#tabs').hidden = !!me.viewer; // overview-only people don't see that More details exists
     if (data.updated) root.querySelector('#upd').textContent = 'Updated ' + new Date(data.updated).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
     draw();
+    const waiting = sessionStorage.getItem('marsad.drill'); sessionStorage.removeItem('marsad.drill');
+    if (waiting) try { openDrill(JSON.parse(waiting)); } catch { /* ignore */ }
   });
-  return () => { alive = false; };
+  return () => { alive = false; removeEventListener('marsad:drill', onDrill); };
 }
 
 function toast(msg) {
