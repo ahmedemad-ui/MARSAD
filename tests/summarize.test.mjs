@@ -1,9 +1,13 @@
 // Runs the pure part of the backend on rows shaped like the SeaPerch sheet.  node tests/summarize.test.mjs
 import { createRequire } from 'module';
 import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { fileURLToPath } from 'url';
 const require = createRequire(import.meta.url);
-fs.copyFileSync(new URL('../apps-script/Code.gs', import.meta.url), '/tmp/marsad-code.cjs');
-const B = require('/tmp/marsad-code.cjs');
+const tmp = path.join(os.tmpdir(), 'marsad-code.cjs');
+fs.copyFileSync(fileURLToPath(new URL('../apps-script/Code.gs', import.meta.url)), tmp);
+const B = require(tmp);
 const c = { ...B.PRESETS['seaperch-na'] };
 const T = (o) => ({ 'Order ID': '21', 'Full name': 'Sup', Phone: '+20 10 0', Email: 'a@gmail.com', 'Which kit?': '', 'Team Name': 'A', 'School or organisation': 'X', Organisation: 'X', 'Competition class': 'Open Class', Country: 'Egypt', 'State/Province': '', City: '', 'Do you need a SeaPerch kit?': 'Yes', Date: '03/12/2026', Status: 'completed', Amount: '22680.00', ...o });
 const teams = [
