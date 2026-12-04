@@ -1,0 +1,52 @@
+name: Release (Windows + Mac)
+
+# Bump "version" in package.json and push to main: Windows and Mac installers are built and
+# published to ahmedemad-ui/MARSAD-downloads; installed apps update themselves.
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+
+jobs:
+  check-version:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.v.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - id: v
+        env:
+          HAS_TOKEN: ${{ secrets.RELEASE_TOKEN != '' }}
+          EVENT: ${{ github.event_name }}
+        run: node scripts/ci-check.mjs
+
+  build:
+    needs: check-version
+    if: needs.check-version.outputs.changed == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Sign-in and backend settings
+        env:
+          OAUTH_CLIENT_ID: ${{ secrets.OAUTH_CLIENT_ID }}
+          OAUTH_CLIENT_SECRET: ${{ secrets.OAUTH_CLIENT_SECRET }}
+          BACKEND_URL: ${{ secrets.BACKEND_URL }}
+        run: node scripts/ci-config.mjs
+      - run: npm install
+      - run: npm test
+      - name: Build
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run dist
+      - name: Upload to the downloads release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: node scripts/ci-upload.mjs
