@@ -63,6 +63,7 @@ function doPost(e) {
       case 'confirmMatch': out = confirmMatch_(user, req.id, req.filId, req.regKey); break;
       case 'report': out = report_(user, req.ids || [], req.part || 'overview'); break;
       case 'pdf': out = pdf_(req.name, req.html); break;
+      case 'voiceSession': out = voiceSession_(user); break;
       case 'saveSettings': out = saveSettings_(user, req.id, req.settings); break;
       default: out = { ok: false, error: 'Unknown action' };
     }
@@ -237,6 +238,29 @@ function report_(user, ids, part) {
   var name = 'MARSAD ' + (part === 'details' ? 'details' : 'overview') + ' ' + Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd') + '.pdf';
   var pdf = Utilities.newBlob(html, 'text/html', 'r.html').getAs('application/pdf').setName(name);
   return { ok: true, name: name, base64: Utilities.base64Encode(pdf.getBytes()) };
+}
+
+// ---------- voice assistant: one-time Gemini Live token (same way as GIE Pulse) ----------
+// Script property GEMINI_KEY (its own free-tier project, no billing) never leaves this script.
+// The app picks the model itself (pinned: Gemini 4 Live, 3.8 as fallback). VOICE_DAILY caps sessions per person per day.
+function voiceSession_(user) {
+  var props = PropertiesService.getScriptProperties();
+  var key = props.getProperty('GEMINI_KEY');
+  if (!key) throw new Error('voice_not_configured');
+  var cache = CacheService.getScriptCache();
+  var qk = 'vq_' + Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyyMMdd') + '_' + user.email;
+  var n = Number(cache.get(qk) || 0), max = Number(props.getProperty('VOICE_DAILY') || 80);
+  if (n >= max) throw new Error('voice_daily_limit');
+  cache.put(qk, String(n + 1), 21600);
+  var now = Date.now();
+  var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1alpha/auth_tokens', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
+    payload: JSON.stringify({ uses: 1, expireTime: new Date(now + 30 * 60000).toISOString(), newSessionExpireTime: new Date(now + 2 * 60000).toISOString() })
+  });
+  if (res.getResponseCode() !== 200) throw new Error('voice_token_failed ' + res.getResponseCode());
+  var t = JSON.parse(res.getContentText());
+  return { ok: true, token: t.name, voice: props.getProperty('GEMINI_VOICE') || 'Charon',
+    url: 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained' };
 }
 
 // A report built in the app (only what this person already sees on screen) → PDF.
