@@ -92,7 +92,7 @@ export const NOTES = {
         : { miss: 'Flat week-over-week pace.', means: `Steady acquisition in ${m.phase}.`, todo: 'Convert warm pipeline leads to build pre-deadline momentum.' };
   },
   pipelineCoverage(m) {
-    if (!m.target) return { miss: 'No target set for this project.', means: 'Set a target in Settings to compute PMP variance and coverage.', todo: 'Add target and closing date in Settings.' };
+    if (!m.target) return { miss: 'No target set for this project.', means: 'Set a target in Settings to compute variance and coverage.', todo: 'Add target and closing date in Settings.' };
     return m.gap === 0 ? { miss: 'Target milestone achieved.', means: `Variance is +${n(m.v - m.target)} ahead of baseline target.`, todo: 'Maintain quality checks and prepare logistics/kits early.' }
       : { miss: `${n(m.gap)} ${m.unit} remaining to target${m.weeksLeft != null ? ` (${n(m.weeksLeft)} week${m.weeksLeft === 1 ? '' : 's'} to close)` : ''}.`,
         means: `${m.coveragePct}% covered when combining actual (${n(m.v)}) + promised pipeline (${n(m.promised)}). Late-wave surge typically closes most of the gap.`,

@@ -18,6 +18,7 @@ export function topbar(active = '') {
     </nav>
     <div class="who">
       ${isDemo() ? '<span class="tag">Demo numbers</span>' : ''}
+      <span class="sync-pill" id="sync-pill" hidden aria-live="polite"></span>
       <label class="viewas" id="viewas" hidden><span>View</span><select aria-label="View the app as">${Object.entries(VIEW_NAMES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
       <button class="ghost refresh" id="refresh" type="button" title="Read every sheet again now">↻ Refresh</button>
       <img class="gie" src="logos/giew.png" alt="GIE">
@@ -36,6 +37,16 @@ export function wireTopbar(root) {
     const nb = document.getElementById('refresh') || b; nb.disabled = true; nb.textContent = msg;
     setTimeout(() => { nb.disabled = false; nb.textContent = '↻ Refresh'; }, 4000);
   });
+  const pill = root.querySelector('#sync-pill');
+  const onSync = e => {
+    if (!pill || !document.contains(pill)) return removeEventListener('marsad:sync', onSync);
+    const { state, detail } = e.detail || {};
+    pill.hidden = false;
+    pill.className = 'sync-pill ' + (state || '');
+    pill.textContent = state === 'syncing' ? '↻ Syncing…' : state === 'error' ? '⚠ Offline / stale' : '✓ Live ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    if (detail) pill.title = detail;
+  };
+  addEventListener('marsad:sync', onSync);
   root.querySelector('#signout')?.addEventListener('click', () => { signOut(); resetMe(); location.hash = '/login'; });
   getMe().then(m => {
     const a = root.querySelector('#nav-set'); if (a) a.hidden = !m.admin;
@@ -61,15 +72,13 @@ export function qcard({ q, desc, take, info, body, note, cls = '' }) {
 export const noteSheet = n => `<details class="nsheet-wrap">
   <summary class="nsheet-btn">
     <span class="nsheet-dot" aria-hidden="true"></span>
-    <span class="nsheet-lbl"><b>PMP Insights &amp; Next Actions</b><small>Missing · Meaning · Action</small></span>
+    <span class="nsheet-lbl"><b>Insights &amp; Next Actions</b><small>Missing · Meaning · Action</small></span>
     <span class="nsheet-chev" aria-hidden="true">▾</span>
   </summary>
   <dl class="nsheet"><div><dt>What we’re missing</dt><dd>${esc(n.miss)}</dd></div><div><dt>What it means</dt><dd>${esc(n.means)}</dd></div><div><dt>What to do</dt><dd>${esc(n.todo)}</dd></div></dl>
 </details>`;
 
-// Phone layout: label each table cell with its column name.
-let _lbl = 0;
-new MutationObserver(() => { if (_lbl) return; _lbl = requestAnimationFrame(() => { _lbl = 0; for (const t of document.querySelectorAll('table.stack:not([data-l])')) { t.dataset.l = '1'; const h = [...(t.rows[0]?.cells || [])].map(c => c.textContent); for (const r of t.tBodies[0]?.rows || []) for (const c of r.cells) c.dataset.l = h[c.cellIndex] || ''; } }); }).observe(document.getElementById('app') ? document.body : document.documentElement, { childList: true, subtree: true });
+// Mobile cell labels are stamped directly in drawer.js during rendering (no global DOM observer overhead).
 
 export function wireInfo(root) {
   root.addEventListener('click', e => {

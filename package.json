@@ -1,7 +1,7 @@
 {
   "name": "marsad",
   "productName": "MARSAD",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "MARSAD — See every project. Decide faster. GIE management dashboard.",
   "private": true,
   "type": "module",

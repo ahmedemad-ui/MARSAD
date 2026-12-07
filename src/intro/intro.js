@@ -173,6 +173,15 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
   return {
     replay() { t0 = performance.now(); ph = -1; morphT = null; },
     skip() { t0 = performance.now() - (T_GLOBE + 1) * 1000; ph = -1; },
+    update({ counts: nc = {}, locked: nlocked = locked } = {}) {
+      P.forEach((p, i) => {
+        p.v = nc[p.id]?.teams || 0;
+        const b = pinEls[i];
+        b.classList.toggle('locked', !!nlocked(p));
+        b.setAttribute('aria-label', p.name + (nlocked(p) ? ' (closed)' : ''));
+        b.querySelector('.lab').textContent = [p.short, p.v ? p.v.toLocaleString('en') : '', p.st.label].filter(Boolean).join(' · ');
+      });
+    },
     destroy() { cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('pointermove', onMove); pinsEl.innerHTML = ''; }
   };
 }

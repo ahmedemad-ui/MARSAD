@@ -8,8 +8,9 @@ Every AI assistant / editor working on this repository MUST follow these rules s
 4. **Always Save Everything on GitHub with a Version Bump:**
    - Every modified file (frontend, backend `apps-script/Code.gs`, `HANDOFF.md`, `AGENTS.md`) must be committed and pushed to `main` on GitHub (`ahmedemad-ui/MARSAD`) so any other tool/environment stays in sync.
    - Always check the current `"version"` in `package.json` and bump it to the next version before pushing.
-5. **Post-Push Release Links:** Pushing a bumped `"version"` in `package.json` to `main` triggers `.github/workflows/release.yml`, which builds `MARSAD-Setup.exe` and publishes it to `ahmedemad-ui/MARSAD-downloads` under tag `v<version>`. After pushing, monitor/check the release and provide the Windows (and Android, if available) download links.
-6. **CRITICAL — Auth & GIE Pulse Compatibility:**
+5. **Current Platform Focus — Mac Only Until Approved:** Until the user explicitly says **"طلع ويندز"** (or asks to publish all platforms), build and test **Mac only** locally (`npm run build && CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac --publish never`) instead of triggering Windows/Android/Web releases, to save CI minutes and tokens during testing.
+6. **Post-Push Release Links:** When the user asks to release/push a bumped `"version"` in `package.json` to `main`, `.github/workflows/release.yml` builds `MARSAD-Setup.exe` and publishes it to `ahmedemad-ui/MARSAD-downloads` under tag `v<version>`. Monitor the release and provide the Windows (and Android, if available) download links.
+7. **CRITICAL — Auth & GIE Pulse Compatibility:**
    - **NEVER modify `verify_()` in `apps-script/Code.gs`.**
    - **NEVER delete or overwrite `CLIENT_ID` in Google Apps Script `Script Properties`**, because **GIE Pulse** shares/depends on it.
-7. **PMP & Data Analysis Standard:** Management views must reflect scientific PMP & Data Analysis principles and fairly account for late-wave S-curve registration patterns (never penalizing early outreach weeks with unfair linear daily quotas).
+8. **PMP & Data Analysis Standard:** Management views must reflect scientific PMP & Data Analysis principles and fairly account for late-wave S-curve registration patterns (never penalizing early outreach weeks with unfair linear daily quotas).

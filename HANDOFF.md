@@ -6,8 +6,8 @@
 
 ## 1. Current Version & Sync Status
 
-- **Latest released version on `origin/main`:** `0.2.6`
-- **Previous version:** `0.2.5` (commit `4157e45`)
+- **Latest released version on `origin/main`:** `0.2.7`
+- **Previous version:** `0.2.6` (commit `c2124f5`)
 - **Repository:** `https://github.com/ahmedemad-ui/MARSAD` (`main` branch)
 - **Windows Releases Repo:** `https://github.com/ahmedemad-ui/MARSAD-downloads` (built automatically by `.github/workflows/release.yml` when `package.json` `"version"` changes on `main`).
 - **Android Status:** Configured via `capacitor.config.json` and `npm run android:sync` / `android:open` in `package.json`. No `android/` folder or automated Android APK workflow exists in `.github/workflows/release.yml` yet.
@@ -85,7 +85,22 @@ Whenever `apps-script/Code.gs` is updated:
 
 ---
 
-## 6. Next Action
+## 6. Current Testing Mode & Apps Script Reminder
 
-- `0.2.6` committed and pushed to `origin/main` (triggers `.github/workflows/release.yml` for Windows installer on `ahmedemad-ui/MARSAD-downloads`).
-- Remember to paste/deploy the updated `apps-script/Code.gs` to Google Apps Script (keeping `verify_()` and `CLIENT_ID` intact).
+- **Active Testing Focus (Mac Only):** Build and test locally on Mac (`CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac --publish never`) until the user explicitly says **"طلع ويندز"** / publish Windows, Web, and Android — avoiding unnecessary CI/token runs during test iterations.
+- **Apps Script (`apps-script/Code.gs`):** Paste/deploy the updated `apps-script/Code.gs` to Google Apps Script (keeping `verify_()` and `CLIENT_ID` intact). Run `installWarmTrigger()` once in Apps Script if you want 5-minute background cache warming for 4–5 concurrent projects (1,000–20,000 rows).
+
+---
+
+## 7. Released in `0.2.7`
+
+- **Removed literal `"PMP"` from UI labels:** Renamed to `"Insights & Next Actions"` and `"Target coverage & outlook"` while preserving scientific methodology and S-curve fairness.
+- **Aligned & Balanced Cards (`Overview` & `More details`):**
+  - Flex-aligned `.qcard` bottoms so all `"Insights & Next Actions"` dropdowns sit on the same baseline; made `.top` opaque/blurred so scrolled `.tabs` never bleed behind it.
+  - Balanced 2-column `.details-grid` across all projects (no orphaned square cards next to empty space); moved **Kits** up in Robotics; redesigned **Income** card (`inc-hero` with avg/team and exchange rate).
+- **Organized Settings (`src/pages/settings.js`):** Grouped each project into structured sections (`Sheets & Columns`, `Targets, Dates & Kits`, `Website Messages & Auto-Reply`) with a clean left-aligned Save footer clear of the Voice button.
+- **In-App Dark Infographic (`src/pages/infographic.js`):** Renders natively in the dark observatory theme on screen (`IG_SCREEN_CSS`), and exports as a clean high-contrast light A4 PDF (`IG_PDF_CSS`) when emailed.
+- **`After filtration` Full Overview + Nudge (`src/pages/project.js`):** Displays the exact Overview metrics/cards computed from approved/filtered teams at the top, followed below by `"What changed after filtration?"` and Drive export; added a temporary animated nudge on the `After filtration` tab when opening `Overview`.
+- **Speed & Scalability Overhaul (1,000–20,000 rows × 4–5 projects):**
+  - **Backend (`apps-script/Code.gs`):** Added `Utilities.zip` + 90KB chunked caching (`cachePut_`/`cacheGet_`/`cacheDel_`) bypassing the 100KB `CacheService` limit, request-scoped `openSheet_` memoization, fast `getValues()` instead of `getDisplayValues()`, single-attempt fast `gemini_` in `analysis_()` with instant fallback, and `warmAll()` / `installWarmTrigger()`.
+  - **Frontend (`api.js`, `intro.js`, `home.js`, `project.js`, `ui.js`, `drawer.js`):** Added persistent `localStorage` SWR cache + background revalidation with live topbar sync pill (`↻ Syncing…` → `✓ Live HH:MM` / `⚠ Offline / stale`), 0ms instant startup on Globe & `Home`, and windowed 120-row `IntersectionObserver` rendering + pre-indexed search in `drawer.js` (handling 20,000 rows without lag).

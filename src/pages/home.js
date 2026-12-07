@@ -1,7 +1,7 @@
 // Home: Live now (big cards) · Coming soon · Completed, then the four management questions.
 // No money on Home.
 import { statusOf, targetOf } from '../lib/status.js';
-import { getSummary, getReport, getMe, visibleProjects, warm } from '../lib/api.js';
+import { getSummary, getReport, getMe, peekSummary, peekMe, visibleProjects, warm, emitSync } from '../lib/api.js';
 import { openCompose } from './mail.js';
 import { reportMessage } from '../lib/report.js';
 import { session } from '../lib/auth.js';
@@ -10,21 +10,21 @@ import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num } from './ui.js';
 export function renderHome(root) {
   root.innerHTML = topbar('home') + '<main class="page home"><p class="loading">Loading…</p></main>';
   wireTopbar(root); wireInfo(root);
-  let alive = true;
+  let alive = true, renderedSig = '';
 
-  Promise.all([getMe().catch(() => ({})), getSummary().catch(() => ({}))]).then(([m, sum]) => {
-    setTimeout(() => dispatchEvent(new Event('marsad:loaded')));
-    if (!alive) return;
+  const paint = (m, sum, staleErr = '') => {
+    const sig = JSON.stringify([m?.view, sum]);
+    if (sig === renderedSig && !staleErr) return;
+    renderedSig = sig;
     const rows = visibleProjects(m).map(p => {
       const st = statusOf(p), s = sum[p.id] || {}, target = targetOf(p), v = s.teams || 0;
       return { p, st, s, v, target, pct: target ? v / target : null };
     });
     const live = rows.filter(r => r.st.key === 'live');
     const soon = rows.filter(r => r.st.key === 'soon').sort((a, b) => a.st.opens.localeCompare(b.st.opens))
-      .concat(rows.filter(r => r.st.key === 'unknown')); // no dates yet → listed last, label "Set dates"
+      .concat(rows.filter(r => r.st.key === 'unknown'));
     const done = rows.filter(r => ['done', 'closed'].includes(r.st.key));
 
-    warm(live.map(r => r.p.id)); // open projects load in the background → instant to open
     const season = live.reduce((n, r) => n + r.v, 0);
     const behind = live.filter(r => r.pct !== null && r.pct < .5).sort((a, b) => a.pct - b.pct);
     const closing = live.filter(r => r.st.closes).sort((a, b) => a.st.closes.localeCompare(b.st.closes));
@@ -42,6 +42,7 @@ export function renderHome(root) {
         <span><span class="nm">${esc(r.p.short)}</span><span class="of">${esc(line)}</span></span></a>`;
 
     root.querySelector('main').innerHTML = `
+      ${staleErr ? `<p class="loaderr" role="alert"><b>Could not refresh live numbers.</b> Showing last saved data (${esc(staleErr)}).</p>` : ''}
       <section class="hero"><div><h1>Good to see you.</h1><p>${live.length} project${live.length === 1 ? ' is' : 's are'} open now.</p></div>
         <button class="primary" type="button" id="send-all">Send overview by email</button></section>
 
@@ -71,6 +72,27 @@ export function renderHome(root) {
         text: reportMessage({ title: 'Registration overview of our open projects', count: ids.length, unit: 'projects', name: session()?.name || '' }),
         file: () => getReport(ids, 'overview') });
     };
+  };
+
+  // Instant 0ms render from cache when returning from a project, while syncing live numbers right away.
+  const cachedSum = peekSummary(), cachedMe = peekMe();
+  if (cachedSum) paint(cachedMe || {}, cachedSum);
+
+  emitSync('syncing');
+  let syncErr = '';
+  Promise.all([getMe().catch(() => ({})), getSummary(true).catch(e => { syncErr = e.message; return null; })]).then(([m, sum]) => {
+    setTimeout(() => dispatchEvent(new Event('marsad:loaded')));
+    if (!alive) return;
+    if (sum) {
+      paint(m, sum);
+      emitSync('ok');
+      const liveIds = visibleProjects(m).filter(p => statusOf(p).key === 'live').map(p => p.id);
+      warm(liveIds);
+    } else {
+      emitSync('error', syncErr || 'Offline');
+      if (cachedSum) paint(cachedMe || {}, cachedSum, syncErr || 'Offline');
+      else root.querySelector('main').innerHTML = `<p class="loaderr" role="alert"><b>Could not load projects.</b> ${esc(syncErr || 'Check your connection.')}</p>`;
+    }
   });
   return () => { alive = false; };
 }

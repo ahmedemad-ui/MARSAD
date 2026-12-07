@@ -73,9 +73,9 @@ function doPost(e) {
     roles_(user, req.viewAs);
     switch (req.action) {
       case 'me': out = { ok: true, email: user.email, admin: user.admin, viewer: user.viewer, view: user.view, superAdmin: user.superAdmin, open: openIds_() }; break;
-      case 'summary': if (req.fresh) CacheService.getScriptCache().remove('summary'); out = { ok: true, projects: onlyOpen_(summary_(), user) }; break;
-      case 'project': canSee_(user, req.id); if (req.fresh) CacheService.getScriptCache().removeAll(['proj:' + req.id, 'summary']); out = { ok: true, project: forUser_(project_(req.id), user) }; break;
-      case 'refresh': CacheService.getScriptCache().removeAll(allIds_().map(function (i) { return 'proj:' + i; }).concat(['summary'])); out = { ok: true }; break;
+      case 'summary': if (req.fresh) cacheDel_('summary'); out = { ok: true, projects: onlyOpen_(summary_(), user), updated: new Date().toISOString() }; break;
+      case 'project': canSee_(user, req.id); if (req.fresh) { cacheDel_('proj:' + req.id); cacheDel_('summary'); } out = { ok: true, project: forUser_(project_(req.id), user) }; break;
+      case 'refresh': allIds_().forEach(function (i) { cacheDel_('proj:' + i); }); cacheDel_('summary'); out = { ok: true }; break;
       case 'draftReply': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = { ok: true, draft: draftReply_(req.id, req.msg || {}) }; break;
       case 'sendReply': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = sendReply_(user, req.id, req.msg || {}, req.subject, req.body, false); break;
       case 'markReplied': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); markMsg_(req.id, req.mid, user.email, 'by hand'); out = { ok: true }; break;
@@ -168,7 +168,7 @@ function saveSettings_(user, id, settings) {
   if (!/^[a-z0-9_-]+$/.test(id || '')) throw new Error('Bad project id.');
   var merged = Object.assign(getSettings_(id), settings || {});
   PropertiesService.getScriptProperties().setProperty('settings:' + id, JSON.stringify(merged));
-  CacheService.getScriptCache().removeAll(['proj:' + id, 'summary']);
+  cacheDel_('proj:' + id); cacheDel_('summary');
   return { ok: true };
 }
 function config_(id) {
@@ -179,35 +179,94 @@ function config_(id) {
   if (s.kitNumbers) { c.kitMap = Object.assign({}, c.kitMap || {}); String(s.kitNumbers).split(/[\n,;]+/).forEach(function (l) { var m = l.match(/(\d{3,})\s*[=:→-]+\s*(.+)/); if (m) c.kitMap[m[1]] = m[2].trim(); }); }
   c.filSheet = s.filSheet && sheetId_(s.filSheet) ? s.filSheet : (PRESETS[id] || {}).filSheet;
   ['filTeam', 'filEmail', 'member1Email', 'filMember1Email', 'filTab', 'level', 'teamsTab'].forEach(function (k) { if (s[k]) c[k] = s[k]; });
-  c.confirmed = matches_(id);
+  c.confirmed = c.filSheet ? matches_(id) : {};
   c.hideTests = !!app.hideTests;
   return c;
 }
 
-// ---------- reading sheets ----------
-// A sheet link from Settings may be a full link, a link without https://, or just the sheet ID.
-// Anything else gives a clear message instead of Google's "Invalid argument: url".
+// ---------- compressed chunked cache (handles 20,000+ rows cleanly past 100KB CacheService limit) ----------
+function cachePut_(key, val, ttl) {
+  try {
+    var cache = CacheService.getScriptCache();
+    var json = JSON.stringify(val);
+    var blob = Utilities.zip([Utilities.newBlob(json, 'text/plain', 'd.json')]);
+    var b64 = Utilities.base64Encode(blob.getBytes());
+    var CHUNK = 90000;
+    if (b64.length <= CHUNK) { cache.put(key, JSON.stringify({ z: b64 }), ttl || 300); return; }
+    var chunks = [], map = {};
+    for (var i = 0; i < b64.length; i += CHUNK) {
+      var ck = key + '_c' + i;
+      chunks.push(ck); map[ck] = b64.slice(i, i + CHUNK);
+    }
+    map[key] = JSON.stringify({ chunks: chunks });
+    cache.putAll(map, ttl || 300);
+  } catch (e) { /* non-fatal */ }
+}
+function cacheGet_(key) {
+  try {
+    var cache = CacheService.getScriptCache(), raw = cache.get(key);
+    if (!raw) return null;
+    var meta = JSON.parse(raw), b64 = meta.z;
+    if (!b64 && meta.chunks) {
+      var got = cache.getAll(meta.chunks);
+      var parts = meta.chunks.map(function (ck) { return got[ck]; });
+      if (parts.some(function (x) { return !x; })) return null;
+      b64 = parts.join('');
+    }
+    if (!b64) return null;
+    var bytes = Utilities.base64Decode(b64);
+    var unzipped = Utilities.unzip(Utilities.newBlob(bytes, 'application/zip'));
+    return JSON.parse(unzipped[0].getDataAsString());
+  } catch (e) { return null; }
+}
+function cacheDel_(key) {
+  try {
+    var cache = CacheService.getScriptCache(), raw = cache.get(key);
+    if (raw) {
+      var meta = JSON.parse(raw);
+      if (meta && meta.chunks) { cache.removeAll([key].concat(meta.chunks)); return; }
+    }
+    cache.remove(key);
+  } catch (e) { /* ignore */ }
+}
+
+// ---------- reading sheets (memoized per execution + fast getValues) ----------
+var SS_MEMO_ = {};
 function sheetId_(x) { var m = String(x || '').match(/\/d\/([-\w]{25,})/) || String(x || '').trim().match(/^([-\w]{25,})$/); return m ? m[1] : ''; }
 function openSheet_(x) {
   var id = sheetId_(x);
   if (!id) throw new Error('The sheet link in Settings is not a Google Sheets link: "' + String(x || '').slice(0, 60) + '"');
-  return SpreadsheetApp.openById(id);
+  if (!SS_MEMO_[id]) SS_MEMO_[id] = SpreadsheetApp.openById(id);
+  return SS_MEMO_[id];
+}
+function cellStr_(v) {
+  if (v == null || v === '') return '';
+  if (v instanceof Date) return Utilities.formatDate(v, 'Africa/Cairo', 'dd/MM/yyyy HH:mm:ss');
+  return String(v);
 }
 function readTab_(url, tab) {
   var ss = openSheet_(url);
   var sh = tab ? ss.getSheetByName(tab) : ss.getSheets()[0];
   if (!sh) throw new Error('Tab not found: ' + tab);
-  var values = sh.getDataRange().getDisplayValues();
+  var values = sh.getDataRange().getValues();
+  if (!values.length) return [];
   var heads = values.shift().map(function (h) { return String(h).split('|')[0].trim(); }); // Forminator "Label|type-n"
-  return values.filter(function (r) { return r.join('').trim() !== ''; }).map(function (r) {
-    var o = {}; heads.forEach(function (h, i) { o[h] = r[i]; }); return o;
-  });
+  var out = [];
+  for (var r = 0; r < values.length; r++) {
+    var row = values[r], empty = true, o = {};
+    for (var i = 0; i < heads.length; i++) {
+      var s = cellStr_(row[i]);
+      if (empty && s.trim() !== '') empty = false;
+      o[heads[i]] = s;
+    }
+    if (!empty) out.push(o);
+  }
+  return out;
 }
 
 function project_(id) {
-  var cache = CacheService.getScriptCache(), hit = cache.get('proj:' + id), out;
-  if (hit) out = JSON.parse(hit);
-  else {
+  var out = cacheGet_('proj:' + id);
+  if (!out) {
     var c = config_(id);
     if (!c.sheet) return null;
     var teams = readTab_(c.sheet, c.teamsTab);
@@ -218,7 +277,7 @@ function project_(id) {
     var filtered = null;
     if (c.filSheet) { try { filtered = readTab_(c.filSheet, c.filTab); } catch (e) { filtered = null; } }
     out = summarize_(teams, members, c, new Date(), contacts, filtered);
-    try { cache.put('proj:' + id, JSON.stringify(out), 120); } catch (e) { /* too large for cache: fine */ }
+    cachePut_('proj:' + id, out, 300);
   }
   var tabs = dataTabs_(id);
   applyShipping_(out, tabs.ship); // always fresh, single Data sheet open
@@ -237,18 +296,28 @@ function allIds_() {
   return ids.filter(function (v, i) { return ids.indexOf(v) === i; });
 }
 function summary_() {
-  var cache = CacheService.getScriptCache(), hit = cache.get('summary');
-  if (hit) return JSON.parse(hit);
-  var ids = Object.keys(PRESETS).concat(Object.keys(PropertiesService.getScriptProperties().getProperties())
-    .filter(function (k) { return k.indexOf('settings:') === 0 && k !== 'settings:_app'; })
-    .map(function (k) { return k.slice(9); }));
+  var hit = cacheGet_('summary');
+  if (hit) return hit;
   var out = {};
-  ids.filter(function (v, i) { return ids.indexOf(v) === i; }).forEach(function (id) {
-    try { var p = project_(id); if (p) out[id] = { teams: p.teams, people: p.people, girlsPct: p.girlsPct, byTrack: p.byTrack, byLevel: p.byLevel, weekNew: p.weekNew, prevWeekNew: p.prevWeekNew, pending: p.pending, promised: p.promised, questions: p.questions || null }; }
+  allIds_().forEach(function (id) {
+    var c = config_(id);
+    if (!c.sheet) return;
+    try { var p = project_(id); if (p) out[id] = { teams: p.teams, people: p.people, girlsPct: p.girlsPct, byTrack: p.byTrack, byLevel: p.byLevel, weekNew: p.weekNew, prevWeekNew: p.prevWeekNew, pending: p.pending, promised: p.promised, questions: p.questions || null, updated: p.updated }; }
     catch (e) { out[id] = { error: 'Could not read the sheet.' }; }
   });
-  cache.put('summary', JSON.stringify(out), 120);
+  cachePut_('summary', out, 300);
   return out;
+}
+// Optional 5-min background warm trigger (run installWarmTrigger() once in Apps Script) so Home & projects load instantly.
+function warmAll() {
+  cacheDel_('summary');
+  openIds_().forEach(function (id) { try { cacheDel_('proj:' + id); project_(id); } catch (e) {} });
+  summary_();
+}
+function installWarmTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'warmAll') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('warmAll').timeBased().everyMinutes(5).create();
+  return 'ok';
 }
 
 // ---------- kit shipping log (MARSAD — Data → tab "Kits") ----------
@@ -278,8 +347,8 @@ function confirmMatch_(user, projectId, filId, regKey) {
   if (user.viewer) throw new Error('Not allowed.');
   var sh = dataTab_('Matches', ['Project', 'Filtration row', 'Registration team', 'By', 'On']), rows = sh.getDataRange().getValues();
   var row = [projectId, String(filId), String(regKey || 'none'), user.email, new Date()];
-  for (var i = 1; i < rows.length; i++) if (rows[i][0] === projectId && String(rows[i][1]) === String(filId)) { sh.getRange(i + 1, 1, 1, 5).setValues([row]); CacheService.getScriptCache().remove('proj:' + projectId); return { ok: true }; }
-  sh.appendRow(row); CacheService.getScriptCache().remove('proj:' + projectId);
+  for (var i = 1; i < rows.length; i++) if (rows[i][0] === projectId && String(rows[i][1]) === String(filId)) { sh.getRange(i + 1, 1, 1, 5).setValues([row]); cacheDel_('proj:' + projectId); return { ok: true }; }
+  sh.appendRow(row); cacheDel_('proj:' + projectId);
   return { ok: true };
 }
 function kitsSheet_() {
@@ -369,7 +438,7 @@ function pipelineSave_(user, projectId, r, remove) {
   if (!String(r.contact || '').trim() || !String(r.team || r.center || '').trim()) throw new Error('Add the contact name and the team or center name.');
   var res = upsert_('Pipeline', PIPE_HEAD, projectId, id, [projectId, id, String(r.contact).slice(0, 120), String(r.phone || '').slice(0, 40), String(r.email || '').slice(0, 120),
     String(r.team || '').slice(0, 120), String(r.center || '').slice(0, 120), Math.max(1, +r.teams || 1), user.email, new Date()]);
-  CacheService.getScriptCache().remove('summary');
+  cacheDel_('summary');
   res.id = id; return res;
 }
 function interestedSave_(user, projectId, r, remove) {
@@ -915,19 +984,21 @@ function applyMessages_(id, out, preloaded) {
 function markMsg_(id, mid, by, how, subject) {
   var L = msgLog_(id), r = L.m[mid], row = [id, mid, r ? r.seen : new Date(), true, new Date(), by, how, subject || ''];
   if (r) L.sh.getRange(r.row, 1, 1, row.length).setValues([row]); else L.sh.appendRow(row);
-  CacheService.getScriptCache().removeAll(['proj:' + id, 'summary']);
+  cacheDel_('proj:' + id); cacheDel_('summary');
 }
 
-// Gemini (text) — same free-tier key as the voice assistant, with retry + model fallback so transient 503s recover.
-function gemini_(prompt, json) {
+// Gemini (text) — fast mode does a single attempt with no sleep so UI never hangs; normal mode retries once on 429/503.
+function gemini_(prompt, json, fast) {
   var key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
   if (!key) throw new Error('GEMINI_KEY is not set.');
   var preferred = PropertiesService.getScriptProperties().getProperty('GEMINI_TEXT_MODEL');
-  var models = (preferred ? [preferred] : []).concat(['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'])
-    .filter(function (v, i, a) { return v && a.indexOf(v) === i; });
-  var lastCode = 0;
+  var models = fast
+    ? [preferred || 'gemini-2.5-flash']
+    : (preferred ? [preferred] : []).concat(['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'])
+      .filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+  var lastCode = 0, tries = fast ? 1 : 2;
   for (var m = 0; m < models.length; m++) {
-    for (var attempt = 0; attempt < 2; attempt++) {
+    for (var attempt = 0; attempt < tries; attempt++) {
       var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[m] + ':generateContent', {
         method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
         payload: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: json ? { responseMimeType: 'application/json', temperature: 0.2 } : { temperature: 0.4 } })
@@ -937,7 +1008,7 @@ function gemini_(prompt, json) {
         var t = JSON.parse(res.getContentText()), txt = (((t.candidates || [])[0] || {}).content || { parts: [] }).parts.map(function (x) { return x.text || ''; }).join('');
         return json ? JSON.parse(txt.replace(/^```json|```$/g, '').trim()) : txt;
       }
-      if (lastCode === 503 || lastCode === 429) Utilities.sleep(450 * (attempt + 1));
+      if (!fast && (lastCode === 503 || lastCode === 429)) Utilities.sleep(350 * (attempt + 1));
       else break;
     }
   }
@@ -982,7 +1053,7 @@ function sendReply_(user, id, q, subject, body, auto) {
 function autoReply() {
   allIds_().forEach(function (id) {
     var c = replyCfg_(id); if (!c.auto || !c.knowledge) return;
-    var p; try { CacheService.getScriptCache().remove('proj:' + id); p = project_(id); } catch (e) { return; }
+    var p; try { cacheDel_('proj:' + id); p = project_(id); } catch (e) { return; }
     var qs = ((p && p.lists && p.lists.questions) || []).filter(function (q) { return !q.replied && q.email && q.t > Date.now() - 14 * 864e5; }).slice(0, 10);
     qs.forEach(function (q) {
       try { var d = draftReply_(id, q); if (d.sure && d.body) sendReply_({ email: 'auto' }, id, q, d.subject, d.body, true); } catch (e) { console.log(id + ' ' + e); }
@@ -1026,7 +1097,7 @@ function pmpFallbackAnalysis_(facts) {
     'Package early traction metrics and female participation (' + (facts.girlsPct != null ? facts.girlsPct + '%' : 'tracked') + ') for sponsor outreach.'
   ];
   return {
-    headline: facts.project + ' — ' + v + ' teams' + (tgt ? ' (' + pct + '% of target)' : '') + ' · PMP & Data Analysis Summary',
+    headline: facts.project + ' — ' + v + ' teams' + (tgt ? ' (' + pct + '% of target)' : '') + ' · Executive Data Analysis',
     strengths: strengths, legacy: legacy, weaknesses: weaknesses, fix: fix, grow: grow,
     fallback: true, at: new Date().toISOString()
   };
@@ -1046,7 +1117,7 @@ function analysis_(id, fresh) {
     + '"weaknesses": [3-4 lines], "fix": [3-4 concrete PMP actions to fix risks/gaps], "grow": [3-4 concrete ways to reach more schools, students and sponsors]}';
   var a;
   try {
-    a = gemini_(prompt, true);
+    a = gemini_(prompt, true, true);
     a.at = new Date().toISOString();
     cache.put(key, JSON.stringify(a), 43200);
   } catch (e) {

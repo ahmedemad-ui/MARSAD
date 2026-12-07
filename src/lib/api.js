@@ -5,23 +5,64 @@ import { idToken } from './auth.js';
 import { PROJECTS } from '../data/projects.js';
 import { statusOf } from './status.js';
 
-// Answers are kept for a short while, so going back to a page, or switching tabs and steps, shows at once.
-// Keyed by view: the super admin trying the Management view never sees the admin numbers there.
-const memo = new Map(), TTL = 90e3;
+// Answers are kept in memory AND localStorage (SWR: stale-while-revalidate), so opening the app,
+// returning Home, or switching projects shows at once, while live sheets always sync in the background.
+const memo = new Map(), TTL = 30e3;
+const SWR_PRE = 'marsad.swr.';
 const mkey = k => (viewAs() || 'admin') + '|' + k;
+function swrRead(key) {
+  try {
+    const raw = localStorage.getItem(SWR_PRE + key);
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
+function swrWrite(key, v) {
+  try {
+    const json = JSON.stringify({ t: Date.now(), v });
+    if (json.length < 1800000) localStorage.setItem(SWR_PRE + key, json);
+  } catch { /* quota full: keep memory cache only */ }
+}
+export function emitSync(state, detail = '') {
+  dispatchEvent(new CustomEvent('marsad:sync', { detail: { state, detail, at: Date.now() } }));
+}
 function remember(k, fn, fresh = false) {
   const key = mkey(k), hit = memo.get(key);
   if (!fresh && hit && (hit.p || Date.now() - hit.t < TTL)) return hit.p || Promise.resolve(hit.v);
-  const p = fn().then(v => { memo.set(key, { t: Date.now(), v }); return v; }, e => { if (memo.get(key)?.p === p) memo.delete(key); throw e; });
+  const p = fn().then(v => {
+    memo.set(key, { t: Date.now(), v });
+    swrWrite(key, v);
+    return v;
+  }, e => {
+    if (memo.get(key)?.p === p) memo.delete(key);
+    throw e;
+  });
   memo.set(key, { ...(hit || {}), p });
   return p;
 }
-/** The last answer for a project, right now, or null (no waiting). */
-export const peekProject = id => memo.get(mkey('p:' + id))?.v ?? null;
-export const peekSummary = () => memo.get(mkey('summary'))?.v ?? null;
-export const forget = id => { memo.delete(mkey('p:' + id)); memo.delete(mkey('summary')); };
+/** The last answer right now from memory or localStorage (0ms, no waiting). */
+export function peekProject(id) {
+  const k = mkey('p:' + id), m = memo.get(k)?.v;
+  if (m) return m;
+  const disk = swrRead(k);
+  if (disk?.v) { memo.set(k, disk); return disk.v; }
+  return null;
+}
+export function peekSummary() {
+  const k = mkey('summary'), m = memo.get(k)?.v;
+  if (m) return m;
+  const disk = swrRead(k);
+  if (disk?.v) { memo.set(k, disk); return disk.v; }
+  return null;
+}
+export const peekMe = () => me || swrRead(mkey('me'))?.v || null;
+export const forget = id => {
+  [mkey('p:' + id), mkey('summary')].forEach(k => {
+    memo.delete(k);
+    try { localStorage.removeItem(SWR_PRE + k); } catch {}
+  });
+};
 /** Fetch the open projects in the background so opening one is instant. */
-export function warm(ids) { ids.forEach((id, i) => setTimeout(() => getProject(id).catch(() => {}), 600 + i * 500)); }
+export function warm(ids) { ids.forEach((id, i) => setTimeout(() => getProject(id).catch(() => {}), 800 + i * 600)); }
 
 // Projects this person may see: all for the super admin, the open ones for everyone else.
 export function visibleProjects(m) {
@@ -62,6 +103,7 @@ export async function getMe() {
     return me;
   }
   me = await call('me');
+  swrWrite(mkey('me'), me);
   return me;
 }
 export const resetMe = () => { me = null; };
@@ -73,9 +115,17 @@ export function setViewAs(v) {
 
 // Refresh: the backend drops its copy and reads every sheet again; the page then loads the new numbers.
 export async function refreshAll() {
-  if (!isDemo()) await call('refresh');
-  memo.clear();
-  await new Promise(r => { const done = () => { removeEventListener('marsad:loaded', done); r(); }; addEventListener('marsad:loaded', done); setTimeout(done, 25000); dispatchEvent(new Event('marsad:reload')); });
+  emitSync('syncing', 'Reading sheets…');
+  try {
+    if (!isDemo()) await call('refresh');
+    memo.clear();
+    try { Object.keys(localStorage).filter(k => k.startsWith(SWR_PRE)).forEach(k => localStorage.removeItem(k)); } catch {}
+    await new Promise(r => { const done = () => { removeEventListener('marsad:loaded', done); r(); }; addEventListener('marsad:loaded', done); setTimeout(done, 25000); dispatchEvent(new Event('marsad:reload')); });
+    emitSync('ok');
+  } catch (e) {
+    emitSync('error', e.message || 'Refresh failed');
+    throw e;
+  }
 }
 export async function draftReply(id, msg) { if (isDemo()) return { sure: false, why: 'Preview', subject: 'Re: your message', body: 'Hi,\n\nThank you for your message.\n\nBest regards' }; return (await call('draftReply', { id, msg })).draft; }
 export async function sendReply(id, msg, subject, body) { if (isDemo()) return { ok: true }; return call('sendReply', { id, msg, subject, body }); }

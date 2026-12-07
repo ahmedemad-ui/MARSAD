@@ -1,5 +1,4 @@
-// Settings, per project: sheet links (registration / filtration / last year), target, dates,
-// last-year numbers. Saved on this device now; saved for everyone once the backend is set up.
+// Settings, per project: structured into clear sections (Sheets, Targets & Dates, Kits, Automated Replies).
 import { PROJECTS } from '../data/projects.js';
 import { getSettings, setSettings, getApp, setApp } from '../lib/store.js';
 import { saveProjectSettings, getMe } from '../lib/api.js';
@@ -12,9 +11,11 @@ export function renderSettings(root) {
   root.innerHTML = topbar('settings') + `<main class="page settings">
     <h1>Settings</h1>
     <section class="panel"><h2>App</h2>
-      <label>Quote every (seconds) on intro / loading<input type="number" min="2" id="qi" value="${a.quoteSecondsIntro}"></label>
-      <label>Quote every (seconds) on Home<input type="number" min="5" id="qh" value="${a.quoteSecondsHome}"></label>
-      <label>Overview only — these people see the overview and nothing else. Tarek Salah and Mohamed Abboud are always included. Add more, one email per line<textarea id="vw" rows="3" placeholder="name@gie.xyz">${esc((a.viewers || []).join('\n'))}</textarea></label>
+      <div class="set-grid">
+        <label>Quote every (seconds) on intro / loading<input type="number" min="2" id="qi" value="${a.quoteSecondsIntro}"></label>
+        <label>Quote every (seconds) on Home<input type="number" min="5" id="qh" value="${a.quoteSecondsHome}"></label>
+      </div>
+      <label class="set-blk">Overview only — these people see the overview and nothing else. Tarek Salah and Mohamed Abboud are always included. Add more, one email per line<textarea id="vw" rows="3" placeholder="name@gie.xyz">${esc((a.viewers || []).join('\n'))}</textarea></label>
       <fieldset class="opennow" id="open"><legend>Open now — Management and the Team see only these projects. You (super admin) see all of them.</legend>
         ${PROJECTS.map(p => `<label class="check"><input type="checkbox" value="${p.id}" ${statusOf(p).key === 'live' ? 'checked' : ''}> ${esc(p.name)}</label>`).join('')}</fieldset>
       <label class="check"><input type="checkbox" id="ht" ${a.hideTests ? 'checked' : ''}> Hide test registrations <span>GIE emails, and teams or schools named "test" or "GIE". Keep off while IT is testing.</span></label>
@@ -22,31 +23,46 @@ export function renderSettings(root) {
     ${PROJECTS.map(p => {
       const s = getSettings(p.id), d = { ...(p.dates || {}), ...(s.dates || {}) };
       return `<details class="panel" data-id="${p.id}"><summary><img src="logos/${p.logo}" alt=""> ${esc(p.name)}</summary>
-        <div class="fields">
-          <label>Registration sheet link<input type="url" name="regSheet" value="${esc(s.regSheet || '')}" placeholder="https://docs.google.com/spreadsheets/…"></label>
-          ${p.hasFiltration ? `<label>After-filtration sheet link (approved teams)<input type="url" name="filSheet" value="${esc(s.filSheet || '')}"></label>
-          <p class="fine wide">To be sure a team is the same in both sheets, at least two of these must match. Write the column names as they are in each sheet.</p>
-          <label>Team name — in the filtration sheet<input type="text" name="filTeam" value="${esc(s.filTeam || '')}" placeholder="Team Name"></label>
-          <label>Supervisor email — in the filtration sheet<input type="text" name="filEmail" value="${esc(s.filEmail || '')}" placeholder="Email"></label>
-          <label>First member email — in registration<input type="text" name="member1Email" value="${esc(s.member1Email || '')}" placeholder="Member 1 Email"></label>
-          <label>First member email — in the filtration sheet<input type="text" name="filMember1Email" value="${esc(s.filMember1Email || '')}" placeholder="Member 1 Email"></label>` : ''}
-          ${p.levels ? `<label>School / university column (STEM vs GP)<input type="text" name="level" value="${esc(s.level || '')}" placeholder="found by name if empty"></label>` : ''}
-          <label>Registration tab name (optional)<input type="text" name="teamsTab" value="${esc(s.teamsTab || '')}" placeholder="first tab if empty"></label>
-          <label>Last-year sheet link (optional)<input type="url" name="lastSheet" value="${esc(s.lastSheet || '')}"></label>
-          <label>Target (teams)<input type="number" name="target" value="${esc(s.target || '')}" placeholder="${p.target?.total || (p.lastYear?.total ? Math.round(p.lastYear.total * 1.1) : '')}"></label>
-          <label>Opens<input type="date" name="opens" value="${esc(d.opens || '')}"></label>
-          <label>Closes<input type="date" name="closes" value="${esc(d.closes || '')}"></label>
-          <label>Event / done<input type="date" name="done" value="${esc(d.done || '')}"></label>
-          ${p.kind === 'robotics' ? `<label>Dollar rate (EGP for $1)<input type="number" step="0.01" name="usdRate" value="${esc(s.usdRate || (p.id === 'seaperch-na' ? 54 : ''))}"></label>` : ''}
-          ${p.kind === 'robotics' ? '<label>Ministry teams (per track, added by hand)<input type="text" name="ministry" value="' + esc(s.ministry || '') + '" placeholder="e.g. High 3, Middle 2"></label>' : ''}
-          ${p.kind === 'robotics' ? `<label class="wide">Kit numbers — the form saves "Which kit?" as a number. One per line<textarea name="kitNumbers" rows="3" placeholder="1385 = Drive pack&#10;1386 = Kit without battery&#10;1387 = Full kit">${esc(s.kitNumbers || (p.id === 'seaperch-na' ? '1385 = Drive pack\n1386 = Kit without battery\n1387 = Full kit' : ''))}</textarea></label>` : ''}
-          <h3 class="wide">Website messages — replies</h3>
-          <label>Send replies from (the competition's address)<input type="email" name="replyFrom" value="${esc(s.replyFrom || '')}" placeholder="info@…"></label>
-          <label>Always CC (one or more emails)<input type="text" name="replyCc" value="${esc(s.replyCc || '')}" placeholder="name@gie.xyz, …"></label>
-          <label class="wide">Facts the AI may use to answer — handbook text, links (files, website), dates, prices, contacts. It answers only from these<textarea name="knowledge" rows="8" placeholder="Handbook: https://…&#10;Website: https://…&#10;Registration closes: …&#10;Fees: …">${esc(s.knowledge || '')}</textarea></label>
-          <label class="check wide"><input type="checkbox" name="autoReply" ${s.autoReply ? 'checked' : ''}> Answer automatically, even at night — only messages the facts fully answer. The rest wait for you.</label>
-          <button class="primary save" type="button">Save</button><span class="saved" role="status"></span>
-        </div></details>`;
+        <div class="set-sections">
+          <fieldset class="set-sec"><legend>Sheets &amp; Columns</legend>
+            <div class="set-grid">
+              <label>Registration sheet link<input type="url" name="regSheet" value="${esc(s.regSheet || '')}" placeholder="https://docs.google.com/spreadsheets/…"></label>
+              <label>Registration tab name (optional)<input type="text" name="teamsTab" value="${esc(s.teamsTab || '')}" placeholder="first tab if empty"></label>
+              <label>Last-year sheet link (optional)<input type="url" name="lastSheet" value="${esc(s.lastSheet || '')}"></label>
+              ${p.levels ? `<label>School / university column (STEM vs GP)<input type="text" name="level" value="${esc(s.level || '')}" placeholder="found by name if empty"></label>` : ''}
+              ${p.hasFiltration ? `<label class="wide">After-filtration sheet link (approved teams)<input type="url" name="filSheet" value="${esc(s.filSheet || '')}"></label>
+              <p class="fine wide">To match a team across both sheets, at least two columns must match:</p>
+              <label>Team name — in filtration sheet<input type="text" name="filTeam" value="${esc(s.filTeam || '')}" placeholder="Team Name"></label>
+              <label>Supervisor email — in filtration sheet<input type="text" name="filEmail" value="${esc(s.filEmail || '')}" placeholder="Email"></label>
+              <label>First member email — in registration<input type="text" name="member1Email" value="${esc(s.member1Email || '')}" placeholder="Member 1 Email"></label>
+              <label>First member email — in filtration<input type="text" name="filMember1Email" value="${esc(s.filMember1Email || '')}" placeholder="Member 1 Email"></label>` : ''}
+            </div>
+          </fieldset>
+
+          <fieldset class="set-sec"><legend>Targets, Dates${p.kind === 'robotics' ? ' &amp; Kits' : ''}</legend>
+            <div class="set-grid">
+              <label>Target (teams)<input type="number" name="target" value="${esc(s.target || '')}" placeholder="${p.target?.total || (p.lastYear?.total ? Math.round(p.lastYear.total * 1.1) : '')}"></label>
+              <label>Opens<input type="date" name="opens" value="${esc(d.opens || '')}"></label>
+              <label>Closes<input type="date" name="closes" value="${esc(d.closes || '')}"></label>
+              <label>Event / done<input type="date" name="done" value="${esc(d.done || '')}"></label>
+              ${p.kind === 'robotics' ? `<label>Dollar rate (EGP for $1)<input type="number" step="0.01" name="usdRate" value="${esc(s.usdRate || (p.id === 'seaperch-na' ? 54 : ''))}"></label>
+              <label>Ministry teams (added by hand)<input type="text" name="ministry" value="${esc(s.ministry || '')}" placeholder="e.g. High 3, Middle 2"></label>
+              <label class="wide">Kit numbers — option code to kit name (one per line)<textarea name="kitNumbers" rows="3" placeholder="1385 = Drive pack&#10;1386 = Kit without battery&#10;1387 = Full kit">${esc(s.kitNumbers || (p.id === 'seaperch-na' ? '1385 = Drive pack\n1386 = Kit without battery\n1387 = Full kit' : ''))}</textarea></label>` : ''}
+            </div>
+          </fieldset>
+
+          <fieldset class="set-sec"><legend>Website Messages &amp; Auto-Reply</legend>
+            <div class="set-grid">
+              <label>Send replies from (competition email)<input type="email" name="replyFrom" value="${esc(s.replyFrom || '')}" placeholder="info@…"></label>
+              <label>Always CC (one or more emails)<input type="text" name="replyCc" value="${esc(s.replyCc || '')}" placeholder="name@gie.xyz, …"></label>
+              <label class="wide">Facts the AI uses to answer (handbook, links, dates, prices, contacts)<textarea name="knowledge" rows="6" placeholder="Handbook: https://…&#10;Website: https://…&#10;Registration closes: …&#10;Fees: …">${esc(s.knowledge || '')}</textarea></label>
+            </div>
+            <label class="check"><input type="checkbox" name="autoReply" ${s.autoReply ? 'checked' : ''}> Answer automatically, even at night — only messages the facts fully answer. The rest wait for you.</label>
+          </fieldset>
+
+          <div class="set-foot"><button class="primary save" type="button">Save ${esc(p.short)}</button><span class="saved" role="status"></span></div>
+        </div>
+      </details>`;
     }).join('')}
   </main>`;
   wireTopbar(root);
@@ -76,6 +92,6 @@ export function renderSettings(root) {
     Object.assign(patch, { replyFrom: f('replyFrom').trim(), replyCc: f('replyCc').trim(), knowledge: f('knowledge'), kitNumbers: f('kitNumbers') || undefined, autoReply: !!box.querySelector('[name=autoReply]')?.checked });
     setSettings(id, patch);
     const msg = box.querySelector('.saved');
-    try { await saveProjectSettings(id, patch); msg.textContent = 'Saved'; } catch (e) { msg.textContent = 'Saved on this device only — ' + e.message; }
+    try { await saveProjectSettings(id, patch); msg.textContent = 'Saved ✓'; } catch (e) { msg.textContent = 'Saved on this device only — ' + e.message; }
   });
 }
