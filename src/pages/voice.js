@@ -89,7 +89,7 @@ const DAY = 864e5;
 const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim();
 const like = (a, b) => !b || norm(a).includes(norm(b)) || norm(b).includes(norm(a));
 function pickList(d, a) {
-  const teams = d.lists?.teams || [], paid = teams.filter(t => t.paid), kit = paid.filter(t => t.kit && t.kit !== 'Has a kit');
+  const teams = d.lists?.teams || [], paid = teams.filter(t => t.paid), kit = paid.filter(t => t.kit && t.kit !== 'No kit' && t.kit !== 'Has a kit');
   const L = {
     paid_teams: ['Paid teams', paid], new_this_week: ['New this week', paid.filter(t => new Date(t.date + 'T00:00') >= Date.now() - 7 * DAY)],
     not_paid: ['Registered, not paid yet', teams.filter(t => !t.paid)], no_members: ['Paid, team names not added yet', paid.filter(t => !t.members)],

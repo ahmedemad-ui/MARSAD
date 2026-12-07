@@ -126,7 +126,7 @@ export function projectsDoc(list, part = 'overview') {
     if (robo) h += k(d.income == null ? '—' : Math.round(d.income).toLocaleString('en') + ' ' + (d.currency || ''), 'income');
     h += k(d.kitShipping ? d.kitShipping.left : '—', 'kits left to ship') + k(d.questions ? d.questions.today : '—', 'questions today') + (robo ? k(d.pending, 'not paid yet') : k(d.duplicates ?? 0, 'duplicates removed'));
     if (d.kits && Object.keys(d.kits).length) h += '<p><b>Kits by type</b></p>' + kv(d.kits);
-    h += sec('Kits not shipped yet', t.filter(x => x.paid && x.kit && x.kit !== 'Has a kit' && !x.shipped));
+    h += sec('Kits not shipped yet', t.filter(x => x.paid && x.kit && x.kit !== 'No kit' && x.kit !== 'Has a kit' && !x.shipped));
     h += sec(robo ? 'Paid, team names not added' : 'Team names not added', t.filter(x => x.paid && x.members === false));
     if (robo) h += sec('Registered, not paid', t.filter(x => !x.paid));
     return h;

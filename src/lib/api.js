@@ -21,7 +21,7 @@ export const peekProject = id => memo.get(mkey('p:' + id))?.v ?? null;
 export const peekSummary = () => memo.get(mkey('summary'))?.v ?? null;
 export const forget = id => { memo.delete(mkey('p:' + id)); memo.delete(mkey('summary')); };
 /** Fetch the open projects in the background so opening one is instant. */
-export function warm(ids) { ids.forEach((id, i) => setTimeout(() => getProject(id).catch(() => {}), 300 + i * 250)); }
+export function warm(ids) { ids.forEach((id, i) => setTimeout(() => getProject(id).catch(() => {}), 600 + i * 500)); }
 
 // Projects this person may see: all for the super admin, the open ones for everyone else.
 export function visibleProjects(m) {
@@ -103,6 +103,16 @@ export async function savePipeline(id, row, remove = false) {
   if (isDemo()) { const l = (demoPipe[id] ||= []); const i = l.findIndex(x => x.id === row.id); if (remove) { if (i >= 0) l.splice(i, 1); return { ok: true }; } const r = { ...row, id: row.id || String(Date.now()), by: 'preview@gie.xyz', on: new Date().toISOString().slice(0, 10) }; i >= 0 ? (l[i] = r) : l.push(r); return { ok: true, id: r.id }; }
   return call('pipeline', { id, row, remove });
 }
+// Teams interested row: same fields as pipeline, tracked separately before teams commit.
+export async function saveInterested(id, row, remove = false) {
+  if (isDemo()) { const l = (demoInt[id] ||= []); const i = l.findIndex(x => x.id === row.id); if (remove) { if (i >= 0) l.splice(i, 1); return { ok: true }; } const r = { ...row, id: row.id || String(Date.now()), by: 'preview@gie.xyz', on: new Date().toISOString().slice(0, 10) }; i >= 0 ? (l[i] = r) : l.push(r); return { ok: true, id: r.id }; }
+  return call('interested', { id, row, remove });
+}
+// Generate a divided, highlighted filtration Google Sheet on Drive.
+export async function createFiltrationSheet(id) {
+  if (isDemo()) throw new Error('Connect the backend to generate a Google Sheet on Drive.');
+  return call('createFiltrationSheet', { id });
+}
 
 export async function markKit(id, key, shipped, note = '') {
   if (isDemo()) { demoShip[key] = shipped ? { on: new Date().toISOString().slice(0, 10), note } : null; return { ok: true }; }
@@ -150,7 +160,7 @@ export async function saveProjectSettings(id, settings) {
 }
 
 // ---------------- demo data (shown with a "Demo numbers" tag) ----------------
-const demoShip = {}, demoPlan = {}, demoPipe = {};
+const demoShip = {}, demoPlan = {}, demoPipe = {}, demoInt = {};
 function demoExtras(id, p) {
   if (!p) return p;
   p.kitPlan = Object.values(demoPlan[id] || {}).map(r => ({ 'Team key': r.key, Team: r.team, 'Kit type': r.kit, Needed: r.needed, Missing: r.missing, 'Contact needed': r.contact, Done: r.done, Note: r.note, By: r.by, On: r.on }));
@@ -158,6 +168,7 @@ function demoExtras(id, p) {
     const names = new Set(p.lists.teams.map(t => String(t.team).toLowerCase()));
     p.pipeline = (demoPipe[id] || []).map(r => ({ ...r, teams: +r.teams || 1, registered: names.has(String(r.team || '').toLowerCase()) }));
     p.promised = p.pipeline.filter(x => !x.registered).reduce((n, x) => n + x.teams, 0);
+    p.interested = (demoInt[id] || []).map(r => ({ ...r, teams: +r.teams || 1, registered: names.has(String(r.team || '').toLowerCase()) }));
   }
   return p;
 }
@@ -191,17 +202,17 @@ function demoSeaPerch() {
   const teams = [
     T('2201', 'Blue Fins', 'High', 'Alexandria', 'Full kit', false, 'Sample supervisor A', 'Sample STEM School', 0),
     T('2202', 'Deep Current', 'High', 'Cairo', 'Kit without battery', true, 'Sample supervisor B', 'Sample Language School', 0),
-    T('2203', 'Nile Divers', 'Middle', 'Giza', 'Has a kit', true, 'Sample supervisor C', 'Sample Experimental School', 1),
+    T('2203', 'Nile Divers', 'Middle', 'Giza', 'No kit', true, 'Sample supervisor C', 'Sample Experimental School', 1),
     T('2204', 'Coral Code', 'Middle', 'Cairo', 'Drive pack', true, 'Sample supervisor D', 'Sample Prep School', 1),
     T('2205', 'Aqua Owls', 'High', 'Alexandria', 'Full kit', true, 'Sample supervisor E', 'Sample STEM School', 2),
-    T('2206', 'Open Waters', 'Open', 'Dakahlia', 'Has a kit', false, 'Sample supervisor F', 'Sample Robotics Club', 3),
+    T('2206', 'Open Waters', 'Open', 'Dakahlia', 'No kit', false, 'Sample supervisor F', 'Sample Robotics Club', 3),
     T('S-1', 'Deep Divers', 'Middle', '', '', null, 'Sample supervisor G', 'Sample Language School', 0, false),
     T('S-2', 'Wave Makers', 'High', '', '', null, 'Sample supervisor H', 'Sample School', 1, false),
     T('S-3', 'Sea Stars', 'Open', '', '', null, 'Sample supervisor I', 'Sample Club', 2, false)
   ];
-  teams.forEach(t => { const s = demoShip[t.key]; if (t.kit && t.kit !== 'Has a kit') { t.shipped = !!s; t.shippedOn = s?.on || ''; t.shipNote = s?.note || ''; } });
+  teams.forEach(t => { const s = demoShip[t.key]; if (t.kit && t.kit !== 'No kit') { t.shipped = !!s; t.shippedOn = s?.on || ''; t.shipNote = s?.note || ''; } });
   if (demoShip['2205'] === undefined) { demoShip['2205'] = { on: d(0), note: 'Aramex 1234' }; return demoSeaPerch(); }
-  const need = teams.filter(t => t.paid && t.kit && t.kit !== 'Has a kit'), shipped = need.filter(t => t.shipped).length;
+  const need = teams.filter(t => t.paid && t.kit && t.kit !== 'No kit'), shipped = need.filter(t => t.shipped).length;
   const count = (list, f) => list.reduce((m, t) => { const k = f(t); if (k) m[k] = (m[k] || 0) + 1; return m; }, {});
   const paid = teams.filter(t => t.paid);
   return {

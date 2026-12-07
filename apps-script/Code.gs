@@ -53,11 +53,11 @@ PRESETS['fanni'] = { kind: 'ideas', stages: ['Registered', 'Approved', 'Semi-fin
 // Egypt Deep Tech + Egypt AI & IoT: idea competitions in two levels — STEM (school) and GP (university, graduation projects).
 // A column in the sheet says school or university (Settings → "School / university column"; found by name otherwise).
 // Targets this year: GP 250–300 · STEM 200–250 (a range). No payment, no Order ID. Kits are free (Kits plan in More details).
-PRESETS['deeptech'] = { kind: 'ideas', stages: ['Registered', 'Approved'], approvedStage: 'Approved', dedupe: true, levels: true,
+PRESETS['deeptech'] = { kind: 'ideas', stages: ['Registered', 'Approved'], approvedStage: 'Approved', dedupe: true, dedupeKeep: 'last', filterMode: 'egypt', levels: true,
   targetRange: { GP: [250, 300], STEM: [200, 250] }, lastYear: 473 };
-PRESETS['iot-eg'] = { kind: 'ideas', stages: ['Registered', 'Approved'], approvedStage: 'Approved', dedupe: true, levels: true,
+PRESETS['iot-eg'] = { kind: 'ideas', stages: ['Registered', 'Approved'], approvedStage: 'Approved', dedupe: true, dedupeKeep: 'last', filterMode: 'egypt', levels: true,
   targetRange: { GP: [250, 300], STEM: [200, 250] }, lastYear: 757 };
-PRESETS['iot-ae'] = { kind: 'ideas', dedupe: true, lastYear: 524, target: 576 };
+PRESETS['iot-ae'] = { kind: 'ideas', dedupe: true, dedupeKeep: 'last', filterMode: 'uae', lastYear: 524, target: 576 };
 var OPEN_NOW = ['seaperch-na', 'deeptech', 'iot-eg'];
 var VIEWS = ['admin', 'management', 'team'];
 var NAMES = { 'seaperch-na': 'SeaPerch North Africa', 'minesweepers': 'Minesweepers', 'metal-monsters': 'Metal Monsters', 'fanni': 'Fanni Mobtaker', 'deeptech': 'Deep Tech Geeks Egypt', 'iot-eg': 'Egypt AI & IoT', 'iot-ae': 'UAE AI & IoT Challenge' };
@@ -88,6 +88,8 @@ function doPost(e) {
       case 'saveSettings': out = saveSettings_(user, req.id, req.settings); break;
       case 'kitPlan': canSee_(user, req.id); out = kitPlanSave_(user, req.id, req.row || {}); break;
       case 'pipeline': canSee_(user, req.id); out = pipelineSave_(user, req.id, req.row || {}, !!req.remove); break;
+      case 'interested': canSee_(user, req.id); out = interestedSave_(user, req.id, req.row || {}, !!req.remove); break;
+      case 'createFiltrationSheet': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = createFiltrationSheet_(user, req.id); break;
       default: out = { ok: false, error: 'Unknown action' };
     }
   } catch (err) {
@@ -103,11 +105,19 @@ function verify_(idToken) {
   var key = 'tok:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, idToken));
   var hit = cache.get(key);
   if (hit) return JSON.parse(hit);
-  var res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken), { muteHttpExceptions: true });
+  var isAt = /^ya29\./.test(idToken);
+  var url = isAt
+    ? 'https://oauth2.googleapis.com/tokeninfo?access_token=' + encodeURIComponent(idToken)
+    : 'https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken);
+  var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
   if (res.getResponseCode() !== 200) throw new Error('Session expired. Sign in again.');
   var t = JSON.parse(res.getContentText());
   var clientId = PropertiesService.getScriptProperties().getProperty('CLIENT_ID');
-  if (clientId && clientId.split(',').map(function (x) { return x.trim(); }).concat(['84802906543-tuicm7gdkkkhv4gunt9ec7656cdlgori.apps.googleusercontent.com']).indexOf(t.aud) < 0) throw new Error('Wrong app.');
+  var allowed = (clientId ? clientId.split(',').map(function (x) { return x.trim(); }) : [])
+    .concat(['84802906543-tuicm7gdkkkhv4gunt9ec7656cdlgori.apps.googleusercontent.com'])
+    .filter(Boolean);
+  var aud = t.aud || t.azp || '';
+  if (allowed.length && allowed.indexOf(aud) < 0 && allowed.indexOf(t.azp || '') < 0) throw new Error('Wrong app.');
   if (String(t.email_verified) !== 'true') throw new Error('Email not verified.');
   var domain = String(t.email || '').split('@')[1] || '';
   if (DOMAINS.indexOf(domain.toLowerCase()) < 0) throw new Error('Use your GIE account (gie.xyz or gie.ae).');
@@ -210,10 +220,14 @@ function project_(id) {
     out = summarize_(teams, members, c, new Date(), contacts, filtered);
     try { cache.put('proj:' + id, JSON.stringify(out), 120); } catch (e) { /* too large for cache: fine */ }
   }
-  applyShipping_(out, shipping_(id)); // always fresh
-  applyMessages_(id, out);
-  if (KIT_PLAN.indexOf(id) >= 0) out.kitPlan = sheetRows_('KitPlan', KIT_HEAD, id);
-  if (ROBOTICS.indexOf(id) >= 0) applyPipeline_(out, sheetRows_('Pipeline', PIPE_HEAD, id));
+  var tabs = dataTabs_(id);
+  applyShipping_(out, tabs.ship); // always fresh, single Data sheet open
+  applyMessages_(id, out, tabs.msg);
+  if (KIT_PLAN.indexOf(id) >= 0) out.kitPlan = tabs.kitPlan;
+  if (ROBOTICS.indexOf(id) >= 0) {
+    applyPipeline_(out, tabs.pipeline);
+    applyInterested_(out, tabs.interested);
+  }
   return out;
 }
 
@@ -291,15 +305,42 @@ function markKit_(user, projectId, key, shipped, note) {
   } finally { lock.releaseLock(); }
 }
 
-// ---------- Kits plan & teams pipeline (MARSAD — Data → tabs "KitPlan" and "Pipeline") ----------
+// ---------- Kits plan, pipeline & interested (MARSAD — Data → tabs "KitPlan", "Pipeline", "Interested") ----------
 var KIT_HEAD = ['Project', 'Team key', 'Team', 'Kit type', 'Needed', 'Missing', 'Contact needed', 'Done', 'Note', 'By', 'On'];
 var PIPE_HEAD = ['Project', 'Id', 'Contact name', 'Phone', 'Email', 'Team name', 'Center name', 'Teams', 'Added by', 'Added on'];
+var INT_HEAD = ['Project', 'Id', 'Contact name', 'Phone', 'Email', 'Team name', 'Center name', 'Teams', 'Added by', 'Added on'];
+function dataBook_() {
+  var id = PropertiesService.getScriptProperties().getProperty('DATA_SHEET') || setup();
+  return SpreadsheetApp.openById(id);
+}
+function rowsFromSheet_(sh, head, projectId) {
+  if (!sh) return [];
+  return sh.getDataRange().getValues().slice(1).filter(function (r) { return r[0] === projectId; }).map(function (r) {
+    var o = {}; head.forEach(function (h, i) { var v = r[i]; o[h] = v instanceof Date ? Utilities.formatDate(v, 'Africa/Cairo', 'yyyy-MM-dd') : v; }); return o;
+  });
+}
+function dataTabs_(projectId) {
+  var ss = dataBook_();
+  var ship = {}, msg = { sh: null, m: {} };
+  var shKits = ss.getSheetByName('Kits');
+  if (shKits) shKits.getDataRange().getValues().slice(1).forEach(function (r) {
+    if (r[0] === projectId) ship[String(r[1])] = { shipped: r[3] === true || r[3] === 'TRUE', on: r[4] ? Utilities.formatDate(new Date(r[4]), 'Africa/Cairo', 'yyyy-MM-dd') : '', by: r[5], note: r[6] };
+  });
+  var shMsg = ss.getSheetByName('Messages');
+  if (!shMsg) { shMsg = ss.insertSheet('Messages'); shMsg.appendRow(MSG_HEAD); shMsg.setFrozenRows(1); }
+  msg.sh = shMsg;
+  var mv = shMsg.getDataRange().getValues();
+  for (var i = 1; i < mv.length; i++) if (mv[i][0] === projectId) msg.m[String(mv[i][1])] = { row: i + 1, seen: mv[i][2], replied: mv[i][3] === true || mv[i][3] === 'TRUE', on: mv[i][4], by: mv[i][5], how: mv[i][6] };
+  return {
+    ship: ship,
+    msg: msg,
+    kitPlan: KIT_PLAN.indexOf(projectId) >= 0 ? rowsFromSheet_(ss.getSheetByName('KitPlan'), KIT_HEAD, projectId) : [],
+    pipeline: ROBOTICS.indexOf(projectId) >= 0 ? rowsFromSheet_(ss.getSheetByName('Pipeline'), PIPE_HEAD, projectId) : [],
+    interested: ROBOTICS.indexOf(projectId) >= 0 ? rowsFromSheet_(ss.getSheetByName('Interested'), INT_HEAD, projectId) : []
+  };
+}
 function sheetRows_(tab, head, projectId) {
-  try {
-    return dataTab_(tab, head).getDataRange().getValues().slice(1).filter(function (r) { return r[0] === projectId; }).map(function (r) {
-      var o = {}; head.forEach(function (h, i) { var v = r[i]; o[h] = v instanceof Date ? Utilities.formatDate(v, 'Africa/Cairo', 'yyyy-MM-dd') : v; }); return o;
-    });
-  } catch (e) { return []; }
+  try { return rowsFromSheet_(dataTab_(tab, head), head, projectId); } catch (e) { return []; }
 }
 function upsert_(tab, head, projectId, key, row) {
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
@@ -329,6 +370,16 @@ function pipelineSave_(user, projectId, r, remove) {
   var res = upsert_('Pipeline', PIPE_HEAD, projectId, id, [projectId, id, String(r.contact).slice(0, 120), String(r.phone || '').slice(0, 40), String(r.email || '').slice(0, 120),
     String(r.team || '').slice(0, 120), String(r.center || '').slice(0, 120), Math.max(1, +r.teams || 1), user.email, new Date()]);
   CacheService.getScriptCache().remove('summary');
+  res.id = id; return res;
+}
+function interestedSave_(user, projectId, r, remove) {
+  if (user.viewer) throw new Error('Not allowed.');
+  if (ROBOTICS.indexOf(projectId) < 0) throw new Error('Interested teams is for robotics projects.');
+  var id = r.id || Utilities.getUuid().slice(0, 8);
+  if (remove) return upsert_('Interested', INT_HEAD, projectId, id, null);
+  if (!String(r.contact || '').trim() || !String(r.team || r.center || '').trim()) throw new Error('Add the contact name and the team or center name.');
+  var res = upsert_('Interested', INT_HEAD, projectId, id, [projectId, id, String(r.contact).slice(0, 120), String(r.phone || '').slice(0, 40), String(r.email || '').slice(0, 120),
+    String(r.team || '').slice(0, 120), String(r.center || '').slice(0, 120), Math.max(1, +r.teams || 1), user.email, new Date()]);
   res.id = id; return res;
 }
 
@@ -427,10 +478,10 @@ function governorate_(state, city) {
   return 'Needs review';
 }
 
-// Kit: "Do you need a kit?" = No → Has a kit. Yes → type from the "Which kit?" text, Settings kitMap
+// Kit: "Do you need a kit?" = No → No kit. Yes → type from the "Which kit?" text, Settings kitMap
 // (form option value → name), or worked out from the amount: amount (EGP) = (registration + kit) × dollar rate.
 function kitOf_(r, c) {
-  if (!/^y|نعم/i.test(String(r[c.kit] || ''))) return 'Has a kit';
+  if (!/^y|نعم/i.test(String(r[c.kit] || ''))) return 'No kit';
   var t = String(r[c.kitType] || '').trim();
   if (c.kitMap && c.kitMap[t]) return c.kitMap[t];
   var num = (t.match(/\d{3,}/) || [])[0];
@@ -466,6 +517,8 @@ function autoCols_(heads, c) {
   if (!c.track) c.track = find(/track|class|category|المسار/i);
   if (!c.place) c.place = find(/governorate|state|province|محافظ/i);
   if (!c.city) c.city = find(/city|المدينة/i);
+  if (!c.idea) c.idea = find(/idea|project\s*(description|title|summary|name)|abstract|solution|الفكرة|وصف المشروع|ملخص/i, /team/i);
+  if (!c.gradYear) c.gradYear = find(/grad|graduation|academic\s*year|study\s*year|تخرج|سنة التخرج|الفرقة|السنة الدراسية/i);
   if (!c.memberGender) { var g = heads.filter(function (h) { return /gender|الجنس|النوع/i.test(h); }); if (g.length) c.memberGender = new RegExp('^(' + g.map(function (h) { return h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|') + ')$'); }
   return c;
 }
@@ -480,21 +533,116 @@ function levelOf_(r, c) {
 // Pick a column by name pattern (Contact Us forms differ per project).
 function pick_(row, re) { for (var k in row) if (re.test(k)) return row[k]; return ''; }
 
+// Deduplicate across multiple keys (team+email, email+member1, team+phone).
+// When keepLast=true, keep the LATEST registration (someone re-registering to update team/member details).
+function dedupeRows_(rows, c) {
+  var keysOf = function (r) {
+    var tm = normName_(r[c.team]);
+    var em = normEmail_((c.email || []).map(function (e) { return r[e]; }).filter(String)[0]);
+    var m1 = normEmail_(c.member1Email ? r[c.member1Email] : '');
+    var ph = String(r[c.phone] || '').replace(/\D+/g, '').slice(-10);
+    var out = [];
+    if (tm && em) out.push('te:' + tm + '|' + em);
+    if (em && m1) out.push('em:' + em + '|' + m1);
+    if (tm && ph.length >= 8) out.push('tp:' + tm + '|' + ph);
+    return out;
+  };
+  var keepLast = c.dedupeKeep === 'last';
+  var ordered = keepLast ? rows.slice().reverse() : rows;
+  var seen = {}, kept = [], dups = 0;
+  ordered.forEach(function (r) {
+    var ks = keysOf(r);
+    if (!ks.length) { kept.push(r); return; }
+    if (ks.some(function (k) { return seen[k]; })) { dups++; return; }
+    ks.forEach(function (k) { seen[k] = true; });
+    kept.push(r);
+  });
+  if (keepLast) kept.reverse();
+  return { rows: kept, duplicates: dups };
+}
+
+// Automated filtration rules for Egypt (Deep Tech / AI & IoT) and UAE (UAE AI & IoT).
+var AI_IDEA_RE = /\b(ai|ml|dl|nlp|llm|iot|aiot|cv|cnn|rnn|gan|rag|iot|smart|neural|deep\s*tech|deep\s*learning|machine\s*learning|artificial\s*intelligence|computer\s*vision|robotics?|robot|sensor|embedded|arduino|esp32|raspberry|fpga|autonomous|drone|quantum|biotech|nanotech|blockchain|cyber|cloud|predictive|automation|detect|diagnosis|classify|recognition|intelligent)\b|ذكاء\s*اصطناع|تعلم\s*(الآلة|آلي|عميق)|انترنت\s*الاشياء|إنترنت\s*الأشياء|ذكي|روبوت|مستشعر|حساس|شبكات\s*عصبية|رؤية\s*حاسوبية|معالجة\s*اللغة|أتمتة|ديب\s*تك|تقنية\s*عميقة|تشخيص|تنبؤ/i;
+var STEM_RE = /\b(stem|alobour\s*stem|obour\s*stem|maadi\s*stem|october\s*stem)\b|ستيم|شتيم|المتفوقين\s*(للعلوم|في\s*العلوم)?/i;
+var NON_STEM_RE = /\b(language|official|experimental|international|national|american|british|igcse|ib|azhar|technical|industrial|prep|primary)\b|لغات|تجريب|رسمي|خاصة|خاص|دولي|أزهر|ثانوية\s*عامة|صناعي|فني/i;
+var EGYPT_STEM_CITIES = /\b(obour|maadi|october|alexandria|dakahlia|kafr\s*el\s*sheikh|assiut|ismailia|gharbia|menofia|monufia|red\s*sea|qena|sohag|luxor|sharkia|sharqia|fayoum|beni\s*suef|minya|qalyubia|sadat|new\s*cairo)\b|العبور|المعادي|اكتوبر|أكتوبر|اسكندرية|الإسكندرية|الدقهلية|كفر\s*الشيخ|اسيوط|أسيوط|الاسماعيلية|الإسماعيلية|الغربية|المنوفية|البحر\s*الأحمر|قنا|سوهاج|الاقصر|الأقصر|الشرقية|الفيوم|بني\s*سويف|المنيا|القليوبية|السادات|القاهرة\s*الجديدة/i;
+
+function ideaTextOf_(r, c) {
+  if (c.idea && r[c.idea]) return String(r[c.idea]);
+  return Object.keys(r).filter(function (k) { return /idea|project|title|desc|abstract|solution|فكرة|مشروع|ملخص/i.test(k) && !/team\s*name|اسم الفريق/i.test(k); })
+    .map(function (k) { return String(r[k] || ''); }).join(' ').trim();
+}
+function gradYearOf_(r, c) {
+  var txt = c.gradYear && r[c.gradYear] ? String(r[c.gradYear]) : Object.keys(r).filter(function (k) { return /grad|year|تخرج|الفرقة|السنة/i.test(k); }).map(function (k) { return String(r[k] || ''); }).join(' ');
+  return txt.trim();
+}
+function classifyRow_(r, c, aiVerdict) {
+  var mode = c.filterMode;
+  if (!mode) return { ok: true, yellow: false, reasons: [], bucket: 'ready' };
+  var ideaTxt = ideaTextOf_(r, c);
+  var ideaOk = aiVerdict != null ? !!aiVerdict : (ideaTxt.length >= 6 && AI_IDEA_RE.test(ideaTxt));
+  var reasons = [], yellow = false, bucket = 'ready';
+  if (!ideaOk) {
+    reasons.push(mode === 'uae' ? 'Idea needs AI/smart review' : 'Idea not clearly AI / Deep Tech');
+    yellow = true; bucket = 'unrelated';
+  }
+  if (mode === 'egypt') {
+    var lv = levelOf_(r, c);
+    if (lv === 'STEM') {
+      var org = String(r[c.org] || '').trim();
+      if (STEM_RE.test(org)) { /* confirmed STEM */ }
+      else if (NON_STEM_RE.test(org) || !org) {
+        reasons.push('Not a STEM school');
+        yellow = true; if (bucket === 'ready') bucket = 'non_stem';
+      } else if (EGYPT_STEM_CITIES.test(org) || org.length < 30) {
+        reasons.push('Need review to confirm school');
+        yellow = true; if (bucket === 'ready') bucket = 'school_review';
+      } else {
+        reasons.push('Need review to confirm school');
+        yellow = true; if (bucket === 'ready') bucket = 'school_review';
+      }
+    } else if (lv === 'GP') {
+      var gy = gradYearOf_(r, c);
+      if (gy) {
+        var has2027 = /2027|٢٠٢٧|fourth|4th|final|senior|رابع|بكالوريوس/i.test(gy);
+        var hasOther = /202[0-689]|203\d|٢٠٢[٠-٦٨٩]|1st|2nd|3rd|first|second|third|freshman|sophomore|junior|اولى|أولى|تانية|ثانية|تالتة|ثالثة/i.test(gy);
+        if (hasOther && !has2027) {
+          reasons.push('GP graduation year is not 2027');
+          yellow = true; if (bucket === 'ready') bucket = 'not_2027';
+        }
+      }
+    }
+  }
+  return { ok: reasons.length === 0, yellow: yellow, reasons: reasons, bucket: bucket };
+}
+function autoFilter_(rows, c) {
+  if (!c.filterMode) return null;
+  var counts = { total: rows.length, passed: 0, unrelated: 0, nonStem: 0, schoolReview: 0, notGrad2027: 0, flagged: 0 };
+  var items = rows.map(function (r, idx) {
+    var res = classifyRow_(r, c, null);
+    if (res.ok) counts.passed++;
+    else {
+      counts.flagged++;
+      if (res.bucket === 'unrelated') counts.unrelated++;
+      else if (res.bucket === 'non_stem') counts.nonStem++;
+      else if (res.bucket === 'school_review') counts.schoolReview++;
+      else if (res.bucket === 'not_2027') counts.notGrad2027++;
+    }
+    return { i: idx, ok: res.ok, yellow: res.yellow, bucket: res.bucket, reasons: res.reasons };
+  });
+  return { mode: c.filterMode, counts: counts, items: items };
+}
+
 function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
   var hidden = 0;
   var rows = teamRows.filter(function (r) { if (c.hideTests && isTest_(r, c)) { hidden++; return false; } return true; });
-  // Same team sent twice (same team name + same email) → counted once. Robotics use the order ID instead.
+  // Same team sent twice → counted once (robotics use order ID instead). Idea competitions keep the latest submission.
   var duplicates = 0;
   if (c.dedupe) {
-    var seen = {};
-    rows = rows.filter(function (r) {
-      var k = normName_(r[c.team]) + '|' + normEmail_((c.email || []).map(function (e) { return r[e]; }).filter(String)[0]);
-      if (k === '|') return true;
-      if (seen[k]) { duplicates++; return false; }
-      seen[k] = true; return true;
-    });
+    var dd = dedupeRows_(rows, c);
+    rows = dd.rows; duplicates = dd.duplicates;
   }
-  var isPaid = c.paidId ? function (r) { return String(r[c.paidId] || '').trim() !== ''; }
+  var isPaid = c.paidId ? function (r) { return /^\d+$/.test(String(r[c.paidId] || '').trim()); }
     : function (r) { return !c.status || String(r[c.status] || '').trim().toLowerCase() === String(c.paidValue || '').toLowerCase(); };
   var paid = rows.filter(isPaid), pending = rows.filter(function (r) { return !isPaid(r); });
 
@@ -525,6 +673,7 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
   // stages (idea competitions). Approved = matched FOR SURE to a row of the after-filtration sheet
   // (see matchFiltration_: at least two details must agree; anything less goes to the team for review).
   var match = filteredRows ? matchFiltration_(rows, filteredRows, c, c.confirmed || {}) : null;
+  var autoFil = !filteredRows && c.filterMode ? autoFilter_(rows, c) : null;
   var filOf = function (r) { return match ? match.byReg[rows.indexOf(r)] || null : null; };
   var stageOf = function (r) {
     if (!c.stages) return '';
@@ -536,6 +685,10 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
       if (hit && hit !== c.stages[0]) return hit;
     }
     if (f) return c.approvedStage || c.stages[1];
+    if (autoFil) {
+      var af = autoFil.items[rows.indexOf(r)];
+      if (af && af.ok) return c.approvedStage || c.stages[1];
+    }
     return c.stages[0];
   };
   var approvedIdx = c.stages && c.approvedStage ? c.stages.indexOf(c.approvedStage) : -1;
@@ -594,6 +747,7 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
     } : null,
     lists: { teams: teams, questions: questions || [], review: match ? match.review : [], notFound: match ? match.notFound : [] },
     matching: match ? { sure: match.sure, review: match.review.length, notFound: match.notFound.length, keys: match.keys } : null,
+    autoFiltration: autoFil ? { mode: autoFil.mode, counts: autoFil.counts } : null,
     updated: now.toISOString()
   };
 }
@@ -649,7 +803,7 @@ function applyShipping_(p, ship) {
   if (!p || !p.lists) return p;
   var need = 0, shipped = 0;
   p.lists.teams.forEach(function (t) {
-    if (!t.paid || !t.kit || t.kit === 'Has a kit') return;
+    if (!t.paid || !t.kit || t.kit === 'No kit' || t.kit === 'Has a kit') return;
     need++;
     var s = ship[t.key];
     t.shipped = !!(s && s.shipped); t.shippedOn = s && s.shipped ? s.on : ''; t.shipNote = s ? s.note || '' : '';
@@ -674,11 +828,24 @@ function applyPipeline_(p, rows) {
   return p;
 }
 
+// Teams interested (robotics): early leads who expressed interest before committing to register.
+function applyInterested_(p, rows) {
+  if (!p || !p.lists) return p;
+  var names = {}, emails = {};
+  p.lists.teams.forEach(function (t) { names[normName_(t.team)] = true; names[normName_(t.org)] = true; emails[normEmail_(t.email)] = true; });
+  delete names['']; delete emails[''];
+  p.interested = rows.map(function (r) {
+    var done = !!(names[normName_(r['Team name'])] || (r['Center name'] && names[normName_(r['Center name'])]) || emails[normEmail_(r.Email)]);
+    return { id: r.Id, contact: r['Contact name'], phone: r.Phone, email: r.Email, team: r['Team name'], center: r['Center name'], teams: +r.Teams || 1, by: r['Added by'], on: r['Added on'], registered: done };
+  });
+  return p;
+}
+
 // Overview-only people get numbers and charts only: no names, contacts, money or More details.
 function forUser_(p, user) {
   if (!p || !user.viewer) return p;
   var safe = JSON.parse(JSON.stringify(p));
-  ['income', 'currency', 'usdRate', 'kits', 'kitShipping', 'questions', 'hiddenTests', 'byCountry', 'kitPlan', 'pipeline'].forEach(function (k) { delete safe[k]; });
+  ['income', 'currency', 'usdRate', 'kits', 'kitShipping', 'questions', 'hiddenTests', 'byCountry', 'kitPlan', 'pipeline', 'interested'].forEach(function (k) { delete safe[k]; });
   delete safe.matching;
   safe.lists = { teams: safe.lists.teams.map(function (t) { return { key: t.key, paid: t.paid, team: t.team, track: t.track, date: t.date, governorate: t.governorate, level: t.level, stage: t.stage, people: t.people, girls: t.girls }; }), questions: [] };
   safe.limited = true;
@@ -699,7 +866,7 @@ function reportHtml_(id, p, part) {
   var head = '<tr><th>Team</th><th>Supervisor</th><th>Mobile</th><th>Email</th><th>Class</th></tr>';
   h += k(p.income == null ? '—' : Math.round(p.income).toLocaleString() + ' ' + (p.currency || ''), 'income') + k(p.kitShipping ? p.kitShipping.left : '—', 'kits left to ship') + k(p.questions ? p.questions.today : '—', 'questions today') + k(p.pending, 'not paid yet');
   h += '<p class="t"><b>Kits by type</b></p>' + table(p.kits);
-  var left = t.filter(function (x) { return x.paid && x.kit && x.kit !== 'Has a kit' && !x.shipped; });
+  var left = t.filter(function (x) { return x.paid && x.kit && x.kit !== 'No kit' && x.kit !== 'Has a kit' && !x.shipped; });
   if (left.length) h += '<p class="t"><b>Kits not shipped yet</b></p><table>' + head + left.map(row).join('') + '</table>';
   var noMem = t.filter(function (x) { return x.paid && !x.members; });
   if (noMem.length) h += '<p class="t"><b>Paid, team names not added</b></p><table>' + head + noMem.map(row).join('') + '</table>';
@@ -708,7 +875,7 @@ function reportHtml_(id, p, part) {
   return h;
 }
 
-if (typeof module !== 'undefined') module.exports = { autoCols_: autoCols_, levelOf_: levelOf_, applyPipeline_: applyPipeline_, matchFiltration_: matchFiltration_, summarize_: summarize_, isTest_: isTest_, governorate_: governorate_, kitOf_: kitOf_, applyShipping_: applyShipping_, forUser_: forUser_, reportHtml_: reportHtml_, PRESETS: PRESETS };
+if (typeof module !== 'undefined') module.exports = { autoCols_: autoCols_, levelOf_: levelOf_, applyPipeline_: applyPipeline_, applyInterested_: applyInterested_, matchFiltration_: matchFiltration_, dedupeRows_: dedupeRows_, classifyRow_: classifyRow_, autoFilter_: autoFilter_, summarize_: summarize_, isTest_: isTest_, governorate_: governorate_, kitOf_: kitOf_, applyShipping_: applyShipping_, forUser_: forUser_, reportHtml_: reportHtml_, PRESETS: PRESETS };
 
 // ---------- website messages (Contact us): first seen, replied, auto-reply ----------
 // The Contact us tab has no date column, so MARSAD writes down the day it first saw each message
@@ -720,9 +887,10 @@ function msgLog_(projectId) {
   for (var i = 1; i < v.length; i++) if (v[i][0] === projectId) m[String(v[i][1])] = { row: i + 1, seen: v[i][2], replied: v[i][3] === true || v[i][3] === 'TRUE', on: v[i][4], by: v[i][5], how: v[i][6] };
   return { sh: sh, m: m };
 }
-function applyMessages_(id, out) {
+function applyMessages_(id, out, preloaded) {
   var qs = out.lists && out.lists.questions; if (!qs || !qs.length) return;
-  var L; try { L = msgLog_(id); } catch (e) { return; }
+  var L = preloaded;
+  if (!L) { try { L = msgLog_(id); } catch (e) { return; } }
   var today = new Date(), add = [];
   qs.forEach(function (q) {
     q.id = msgId_(q);
@@ -750,18 +918,30 @@ function markMsg_(id, mid, by, how, subject) {
   CacheService.getScriptCache().removeAll(['proj:' + id, 'summary']);
 }
 
-// Gemini (text) — same free-tier key as the voice assistant.
+// Gemini (text) — same free-tier key as the voice assistant, with retry + model fallback so transient 503s recover.
 function gemini_(prompt, json) {
   var key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
   if (!key) throw new Error('GEMINI_KEY is not set.');
-  var model = PropertiesService.getScriptProperties().getProperty('GEMINI_TEXT_MODEL') || 'gemini-flash-latest';
-  var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
-    method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
-    payload: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: json ? { responseMimeType: 'application/json', temperature: 0.2 } : { temperature: 0.4 } })
-  });
-  if (res.getResponseCode() !== 200) throw new Error('AI is busy (' + res.getResponseCode() + ').');
-  var t = JSON.parse(res.getContentText()), txt = (((t.candidates || [])[0] || {}).content || { parts: [] }).parts.map(function (x) { return x.text || ''; }).join('');
-  return json ? JSON.parse(txt.replace(/^```json|```$/g, '').trim()) : txt;
+  var preferred = PropertiesService.getScriptProperties().getProperty('GEMINI_TEXT_MODEL');
+  var models = (preferred ? [preferred] : []).concat(['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'])
+    .filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+  var lastCode = 0;
+  for (var m = 0; m < models.length; m++) {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[m] + ':generateContent', {
+        method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
+        payload: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: json ? { responseMimeType: 'application/json', temperature: 0.2 } : { temperature: 0.4 } })
+      });
+      lastCode = res.getResponseCode();
+      if (lastCode === 200) {
+        var t = JSON.parse(res.getContentText()), txt = (((t.candidates || [])[0] || {}).content || { parts: [] }).parts.map(function (x) { return x.text || ''; }).join('');
+        return json ? JSON.parse(txt.replace(/^```json|```$/g, '').trim()) : txt;
+      }
+      if (lastCode === 503 || lastCode === 429) Utilities.sleep(450 * (attempt + 1));
+      else break;
+    }
+  }
+  throw new Error('AI is busy (' + lastCode + ').');
 }
 
 // Reply settings per project: replyFrom (the competition's address, must be a "Send mail as" address in Gmail),
@@ -815,20 +995,154 @@ function installAutoReply() {
   return 'ok';
 }
 
-// ---------- AI Agent analysis (per project, cached 12 hours) ----------
+// ---------- AI Agent analysis (per project, cached 12 hours, deterministic PMP fallback on AI busy) ----------
+function pmpFallbackAnalysis_(facts) {
+  var v = facts.teams || 0, tgt = facts.target || 0, pct = tgt ? Math.round(v / tgt * 100) : 0;
+  var pending = facts.notPaidYet || 0, promised = facts.promised || 0;
+  var govs = Object.keys(facts.byGovernorate || {}).filter(function (g) { return g !== 'Needs review'; });
+  var tracks = Object.entries ? Object.keys(facts.byTrack || {}).map(function (k) { return [k, facts.byTrack[k]]; }).sort(function (a, b) { return b[1] - a[1]; }) : [];
+  var topTrack = tracks[0];
+  var strengths = [
+    tgt ? ('Current acquisition stands at ' + v + ' teams (' + pct + '% of ' + tgt + ' target)' + (promised ? ' plus ' + promised + ' promised in pipeline.' : '.')) : (v + ' teams registered so far.'),
+    topTrack ? ('Strongest segment is "' + topTrack[0] + '" with ' + topTrack[1] + ' teams (' + (v ? Math.round(topTrack[1] / v * 100) : 0) + '% share).') : 'Registration distribution across segments is being tracked.',
+    facts.girlsPct != null ? ('Female participation is ' + facts.girlsPct + '% across ' + (facts.members || 0) + ' registered members.') : 'Member gender breakdown will enrich once member forms are submitted.'
+  ];
+  var legacy = [
+    facts.lastYear ? ('Builds directly on last year\'s cohort of ' + facts.lastYear + ' teams, strengthening GIE\'s recurring school and university pipeline.') : 'Establishes a structured, trackable baseline of schools, supervisors, and participants for future seasons.',
+    govs.length ? ('Active reach across ' + govs.length + ' governorate(s), expanding regional STEM & innovation footprint.') : 'Creates reusable outreach contacts across schools and centers.'
+  ];
+  var weaknesses = [];
+  if (pending > 0) weaknesses.push(pending + ' team(s) started registration but have not completed payment yet — immediate conversion opportunity.');
+  if (govs.length > 0 && govs.length < 10) weaknesses.push('Geographic concentration in ' + govs.length + ' governorate(s); other governorates remain under-penetrated.');
+  if (facts.websiteMessages && facts.websiteMessages.waiting > 0) weaknesses.push(facts.websiteMessages.waiting + ' website inquiry(ies) are still waiting for a reply.');
+  if (!weaknesses.length) weaknesses.push('Early-phase S-curve volume: student competitions typically concentrate sign-ups near the closing deadline, requiring proactive pipeline tracking.');
+  var fix = [];
+  if (pending > 0) fix.push('Run direct phone/WhatsApp follow-up on all ' + pending + ' unpaid registrations to convert warm leads.');
+  if (facts.websiteMessages && facts.websiteMessages.waiting > 0) fix.push('Clear the ' + facts.websiteMessages.waiting + ' pending website inquiries using verified competition facts.');
+  fix.push('Track weekly school/university outreach commitments in the pipeline rather than relying solely on linear daily averages.');
+  var grow = [
+    'Leverage top-performing ' + (topTrack ? topTrack[0] : 'active') + ' supervisors and alumni ambassadors for peer referrals.',
+    'Target under-represented governorates with focused info sessions and ready-to-share competition handbooks.',
+    'Package early traction metrics and female participation (' + (facts.girlsPct != null ? facts.girlsPct + '%' : 'tracked') + ') for sponsor outreach.'
+  ];
+  return {
+    headline: facts.project + ' — ' + v + ' teams' + (tgt ? ' (' + pct + '% of target)' : '') + ' · PMP & Data Analysis Summary',
+    strengths: strengths, legacy: legacy, weaknesses: weaknesses, fix: fix, grow: grow,
+    fallback: true, at: new Date().toISOString()
+  };
+}
+
 function analysis_(id, fresh) {
   var cache = CacheService.getScriptCache(), key = 'ai:' + id;
   if (!fresh) { var hit = cache.get(key); if (hit) return JSON.parse(hit); }
   var p = project_(id) || {}, c = config_(id);
-  var facts = { project: NAMES[id] || id, kind: c.kind || 'robotics', teams: p.teams, notPaidYet: p.pending, target: c.target || null, targetRange: c.targetRange || null, lastYear: c.lastYear || null,
-    newThisWeek: p.weekNew, weekBefore: p.prevWeekNew, perDayLast21: p.byDay, byTrack: p.byTrack, byLevel: p.byLevel, byGovernorate: p.byGovernorate, byCountry: p.byCountry,
-    girlsPct: p.girlsPct, members: p.people, kits: p.kits, funnel: p.funnel, websiteMessages: p.questions };
-  var prompt = 'You are an analyst for GIE (Egypt), which runs student competitions. Using ONLY these numbers, write a short, sharp analysis for management.\n' + JSON.stringify(facts) + '\n'
-    + 'No outside sources, no other countries\' projects, no invented numbers. Plain English, short lines. '
-    + 'Return JSON: {"headline": "one line", "strengths": [3-4 lines], "legacy": [2-3 lines: what this project builds over the years for GIE and the students], '
-    + '"weaknesses": [3-4 lines], "fix": [3-4 concrete actions to fix the weaknesses], "grow": [3-4 concrete ways to reach more schools, students and sponsors]}';
-  var a = gemini_(prompt, true);
-  a.at = new Date().toISOString();
-  cache.put(key, JSON.stringify(a), 43200);
+  var facts = { project: NAMES[id] || id, kind: c.kind || 'robotics', teams: p.teams, notPaidYet: p.pending, promised: p.promised || 0, target: s_target_(c), targetRange: c.targetRange || null, lastYear: c.lastYear || null,
+    newThisWeek: p.weekNew, weekBefore: p.prevWeekNew, byTrack: p.byTrack, byLevel: p.byLevel, byGovernorate: p.byGovernorate, byCountry: p.byCountry,
+    girlsPct: p.girlsPct, members: p.people, kits: p.kits, funnel: p.funnel, autoFiltration: p.autoFiltration || null, websiteMessages: p.questions };
+  var prompt = 'You are a PMP-certified project management & data analyst for GIE (Egypt), which runs student competitions. Using ONLY these numbers, write an executive, scientific analysis for senior management.\n' + JSON.stringify(facts) + '\n'
+    + 'Context: Student competitions follow a late-wave S-curve where most registrations arrive near the deadline; evaluate momentum, conversion gaps, geographic/track balance, and risk fairly.\n'
+    + 'No outside sources, no other countries\' projects, no invented numbers. Plain English, concise bullet points. '
+    + 'Return JSON: {"headline": "one sharp executive line", "strengths": [3-4 lines], "legacy": [2-3 lines: what this project builds over the years for GIE and the students], '
+    + '"weaknesses": [3-4 lines], "fix": [3-4 concrete PMP actions to fix risks/gaps], "grow": [3-4 concrete ways to reach more schools, students and sponsors]}';
+  var a;
+  try {
+    a = gemini_(prompt, true);
+    a.at = new Date().toISOString();
+    cache.put(key, JSON.stringify(a), 43200);
+  } catch (e) {
+    a = pmpFallbackAnalysis_(facts);
+    cache.put(key, JSON.stringify(a), 300);
+  }
   return a;
+}
+
+// ---------- Automated filtration Google Sheet export (on Drive, shared with requester) ----------
+function aiCheckIdeasBatch_(rows, c) {
+  var key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
+  if (!key || !rows.length) return {};
+  var verdicts = {};
+  var batchSize = 35;
+  for (var i = 0; i < rows.length && i < 210; i += batchSize) {
+    var slice = rows.slice(i, i + batchSize).map(function (r, idx) {
+      return { i: i + idx, team: String(r[c.team] || ''), idea: ideaTextOf_(r, c).slice(0, 350) };
+    });
+    var rule = c.filterMode === 'uae'
+      ? 'true if the idea uses AI, machine learning, smart tech, IoT, robotics, or intelligent automation; false if clearly unrelated or empty.'
+      : 'true if the idea is related to AI or Deep Tech (ML, IoT, robotics, biotech, nanotech, quantum, advanced hardware/software engineering); false if clearly unrelated or empty.';
+    var prompt = 'Classify each student competition idea. ' + rule + ' Return JSON array of {"i": number, "ok": boolean}.\n' + JSON.stringify(slice);
+    try {
+      var res = gemini_(prompt, true);
+      if (Array.isArray(res)) res.forEach(function (x) { if (x && typeof x.i === 'number') verdicts[x.i] = !!x.ok; });
+    } catch (e) { /* fall back to keyword classification for this batch */ }
+  }
+  return verdicts;
+}
+
+function writeFilteredTab_(ss, name, headers, rows, opts) {
+  var sh = ss.getSheetByName(name) || ss.insertSheet(name);
+  sh.clear();
+  var outHeaders = opts.withCheck ? ['Approved?', 'Filtration Status', 'Notes'].concat(headers) : headers;
+  sh.appendRow(outHeaders);
+  sh.setFrozenRows(1);
+  sh.getRange(1, 1, 1, outHeaders.length).setFontWeight('bold').setBackground('#14161A').setFontColor('#FFFFFF');
+  if (!rows.length) return sh;
+  var data = rows.map(function (item) {
+    var r = item.row || item;
+    var base = headers.map(function (h) { return r[h] != null ? r[h] : ''; });
+    return opts.withCheck ? [!!item.ok, item.ok ? 'Approved' : 'Needs Review', (item.reasons || []).join(' · ')].concat(base) : base;
+  });
+  sh.getRange(2, 1, data.length, outHeaders.length).setValues(data);
+  if (opts.withCheck) {
+    sh.getRange(2, 1, data.length, 1).insertCheckboxes();
+    rows.forEach(function (item, idx) {
+      if (item.yellow) sh.getRange(idx + 2, 1, 1, outHeaders.length).setBackground('#FFF3B0');
+    });
+  } else if (opts.highlightAllYellow) {
+    sh.getRange(2, 1, data.length, outHeaders.length).setBackground('#FFF3B0');
+  }
+  return sh;
+}
+
+function createFiltrationSheet_(user, id) {
+  var c = config_(id);
+  if (!c.sheet) throw new Error('Add the registration sheet link in Settings first.');
+  if (!c.filterMode) throw new Error('Automated filtration sheet export is configured for Egypt AI & IoT, Deep Tech, and UAE AI & IoT.');
+  var raw = readTab_(c.sheet, c.teamsTab);
+  if (!raw.length) throw new Error('No registrations found in the sheet.');
+  var heads = Object.keys(raw[0]);
+  autoCols_(heads, c);
+  var rows = raw.filter(function (r) { return !(c.hideTests && isTest_(r, c)); });
+  var dd = dedupeRows_(rows, c);
+  rows = dd.rows;
+  var aiVerdicts = aiCheckIdeasBatch_(rows, c);
+  var classified = rows.map(function (r, idx) {
+    var cl = classifyRow_(r, c, aiVerdicts[idx]);
+    return { row: r, ok: cl.ok, yellow: cl.yellow, bucket: cl.bucket, reasons: cl.reasons };
+  });
+  var title = (NAMES[id] || id) + ' — Filtration ' + Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd HH:mm');
+  var ss = SpreadsheetApp.create(title);
+  var first = ss.getSheets()[0]; first.setName('All (Review)');
+  writeFilteredTab_(ss, 'All (Review)', heads, classified, { withCheck: true });
+
+  var ready = classified.filter(function (x) { return x.ok; }).map(function (x) { return x.row; });
+  var unrelated = classified.filter(function (x) { return x.bucket === 'unrelated'; }).map(function (x) { return x.row; });
+  writeFilteredTab_(ss, 'Unrelated ideas', heads, unrelated, { highlightAllYellow: true });
+
+  if (c.filterMode === 'egypt') {
+    var schoolRev = classified.filter(function (x) { return x.bucket === 'school_review'; }).map(function (x) { return x.row; });
+    var nonStem = classified.filter(function (x) { return x.bucket === 'non_stem'; }).map(function (x) { return x.row; });
+    var not2027 = classified.filter(function (x) { return x.bucket === 'not_2027'; }).map(function (x) { return x.row; });
+    writeFilteredTab_(ss, 'Need review to confirm school', heads, schoolRev, { highlightAllYellow: true });
+    writeFilteredTab_(ss, 'Non-STEM schools', heads, nonStem, {});
+    writeFilteredTab_(ss, 'Not 2027 GP', heads, not2027, {});
+  }
+  writeFilteredTab_(ss, 'Ready after filtration', heads, ready, {});
+  if (user && user.email) { try { ss.addEditor(user.email); } catch (e) { /* non-blocking if same owner */ } }
+  return {
+    ok: true,
+    id: ss.getId(),
+    url: ss.getUrl(),
+    title: title,
+    counts: { total: classified.length, duplicatesRemoved: dd.duplicates, ready: ready.length, unrelated: unrelated.length, flagged: classified.filter(function (x) { return !x.ok; }).length }
+  };
 }

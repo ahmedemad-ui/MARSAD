@@ -2,33 +2,61 @@
 // After filtration and the PDFs always say the same thing.
 // Each note answers three plain questions, like a line in a sheet: what are we missing · what it means · what to do.
 import { statusOf, targetOf, rangeOf } from './status.js';
+import { getSettings } from './store.js';
 
 const DAY = 864e5;
 export const pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
 export const unitOf = p => (p.kind === 'robotics' ? 'paid teams' : 'teams');
 export const LEVEL_NAMES = { GP: 'GP (university)', STEM: 'STEM (school)' };
+export const todayIso = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
-/** Counted teams: robotics = paid (has an order ID); idea competitions = every registered team (no payment). */
+/** Counted teams: robotics = paid (numeric order ID); idea competitions = every registered team (no payment). */
 export const counted = data => (data.lists?.teams || []).filter(t => t.paid);
 /** Approved = passed filtration (any stage after "Registered"). */
 export const approvedOf = data => counted(data).filter(t => t.stage && t.stage !== 'Registered');
 
+/** Per-day series from registration opening date up to today (falls back to earliest registration day or 21 days). */
+export function daysSinceOpen(p, data = {}, maxDays = 90) {
+  const s = getSettings(p.id), opens = s.dates?.opens || p.dates?.opens;
+  const keys = Object.keys(data.byDay || {}).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
+  const end = new Date(); end.setHours(0, 0, 0, 0);
+  let start = opens ? new Date(opens + 'T00:00') : (keys[0] ? new Date(keys[0] + 'T00:00') : new Date(end - 20 * DAY));
+  if (isNaN(start.getTime()) || start > end) start = new Date(end - 20 * DAY);
+  const minStart = new Date(end - (maxDays - 1) * DAY);
+  if (start < minStart) start = minStart;
+  const out = [];
+  for (let t = start.getTime(); t <= end.getTime(); t += DAY) {
+    const d = new Date(t);
+    const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    out.push([k, data.byDay?.[k] || 0]);
+  }
+  return out;
+}
+
 export function metrics(p, data = {}) {
   const st = statusOf(p), target = targetOf(p), range = rangeOf(p), v = data.teams || 0;
-  const closes = st.closes || p.dates?.closes;
+  const s = getSettings(p.id), opens = s.dates?.opens || p.dates?.opens, closes = st.closes || p.dates?.closes;
   const weekNew = data.weekNew || 0, prev = data.prevWeekNew;
-  const weeksLeft = closes ? Math.max(.1, (new Date(closes) - Date.now()) / (7 * DAY)) : null;
+  const todayNew = data.byDay?.[todayIso()] || 0;
+  const activeDays = Object.values(data.byDay || {}).filter(x => x > 0).length;
+  const daysOpen = opens ? Math.max(1, Math.ceil((Date.now() - new Date(opens + 'T00:00')) / DAY)) : Math.max(1, activeDays || 7);
+  const weeksLeft = closes ? Math.max(0, Math.ceil((new Date(closes) - Date.now()) / (7 * DAY))) : null;
+  const totalSpan = opens && closes ? Math.max(1, new Date(closes) - new Date(opens)) : null;
+  const elapsedPct = totalSpan ? Math.min(100, Math.max(0, Math.round((Date.now() - new Date(opens)) / totalSpan * 100))) : null;
+  const phase = elapsedPct == null ? 'Active Window' : elapsedPct < 30 ? 'Early Outreach (Awareness)' : elapsedPct < 70 ? 'Mid-Campaign Growth' : 'Peak Surge Window (Late Wave)';
   const gap = target ? Math.max(0, target - v) : null;
-  const needWeek = weeksLeft && gap != null ? Math.ceil(gap / weeksLeft) : null;
-  const perDay = Math.round(weekNew / 7 * 10) / 10;
+  const promised = data.promised || 0;
+  const coveragePct = target ? pct(v + promised, target) : null;
+  const perDay = Math.round(v / daysOpen * 10) / 10;
   const change = prev == null ? null : weekNew - prev;
   const changePct = prev ? Math.round((weekNew - prev) / prev * 100) : null;
   const byLevel = data.byLevel || null;
   const govs = Object.entries(data.byGovernorate || {}).filter(([k]) => k && k !== 'Needs review').sort((a, b) => b[1] - a[1]);
-  const approved = data.funnel?.[1]?.n ?? null;
-  return { st, target, range, v, last: p.lastYear?.total || null, lastByLevel: p.lastYear?.byLevel || null, closes, weekNew, prev, perDay, change, changePct,
-    weeksLeft: weeksLeft == null ? null : Math.ceil(weeksLeft), gap, needWeek, byLevel, govs, unit: unitOf(p),
-    people: data.people || null, girls: data.girls ?? null, girlsPct: data.girlsPct ?? null, approved, promised: data.promised || 0,
+  const approved = data.funnel?.[1]?.n ?? data.autoFiltration?.counts?.passed ?? null;
+  return { st, target, range, v, last: p.lastYear?.total || null, lastByLevel: p.lastYear?.byLevel || null, opens, closes,
+    todayNew, activeDays, daysOpen, weekNew, prev, perDay, change, changePct, elapsedPct, phase,
+    weeksLeft, gap, promised, coveragePct, byLevel, govs, unit: unitOf(p),
+    people: data.people || null, girls: data.girls ?? null, girlsPct: data.girlsPct ?? null, approved,
     passRate: approved != null && v ? pct(approved, v) : null };
 }
 
@@ -53,26 +81,22 @@ export const NOTES = {
       : { miss: `${n(r[0] - v)} ${key} teams to the low end (${n(r[0])}).`, means: `${LEVEL_NAMES[key]} is ${pct(v, r[0])}% of the way.`, todo: key === 'GP' ? 'Reach universities: graduation-project supervisors and student clubs.' : 'Reach schools: STEM schools and science teachers.' };
   },
   perDay(m) {
-    return { miss: m.needWeek != null ? `We need about ${n(Math.ceil(m.needWeek / 7))} a day to finish on time.` : 'The closing date is not set, so the needed pace is unknown.',
-      means: m.perDay ? `At ${m.perDay} a day we get about ${n(Math.round(m.perDay * 7))} a week.` : 'No teams registered in the last 7 days.',
-      todo: m.closes ? 'Compare this with the daily need every morning.' : 'Add the closing date in Settings.' };
-  },
-  week(m) {
-    return { miss: m.needWeek != null && m.weekNew < m.needWeek ? `${n(m.needWeek - m.weekNew)} short of what we need this week.` : 'Nothing this week.',
-      means: m.prev == null ? 'First week of numbers.' : `The week before had ${n(m.prev)}.`,
-      todo: 'Tap the number to see this week’s teams and thank their supervisors.' };
+    return { miss: m.todayNew ? 'Nothing today — registrations are flowing in.' : 'No new registrations recorded today yet.',
+      means: `${n(m.todayNew)} today · average ${m.perDay}/day over ${n(m.daysOpen)} day(s) since launch.`,
+      todo: 'Share today’s registration link with pending supervisors and active school partners.' };
   },
   speed(m) {
-    if (m.change == null) return { miss: 'Only one week of numbers so far.', means: 'The trend shows from next week.', todo: 'Check again next week.' };
-    return m.change > 0 ? { miss: 'Nothing — faster than last week.', means: `Up ${n(m.change)}${m.changePct != null ? ` (+${m.changePct}%)` : ''} on the week before.`, todo: 'Keep what worked this week (posts, school visits, calls).' }
-      : m.change < 0 ? { miss: `${n(-m.change)} fewer teams than the week before.`, means: 'Registration is slowing down.', todo: 'Push a reminder to schools and universities this week.' }
-        : { miss: 'No change on the week before.', means: 'Same pace.', todo: 'A small push now gives a better last-minute rush.' };
+    if (m.change == null) return { miss: 'Baseline week still building.', means: `Currently in ${m.phase} — student competitions typically surge late in the cycle.`, todo: 'Focus on pipeline outreach and follow-up; avoid judging early linear run-rate alone.' };
+    return m.change > 0 ? { miss: 'Nothing — momentum is accelerating.', means: `Up ${n(m.change)}${m.changePct != null ? ` (+${m.changePct}%)` : ''} vs prior 7 days (${m.phase}).`, todo: 'Double down on the channels driving this week’s surge.' }
+      : m.change < 0 ? { miss: `${n(-m.change)} fewer than prior 7 days.`, means: `Normal S-curve dip during ${m.phase} before the closing wave.`, todo: 'Trigger targeted reminders to interested centers and unpaid teams.' }
+        : { miss: 'Flat week-over-week pace.', means: `Steady acquisition in ${m.phase}.`, todo: 'Convert warm pipeline leads to build pre-deadline momentum.' };
   },
-  need(m) {
-    if (m.needWeek == null) return { miss: m.target ? 'The closing date.' : 'The target and the closing date.', means: 'We cannot work out the weekly need.', todo: 'Add them in Settings.' };
-    return m.gap === 0 ? { miss: 'Nothing — target reached.', means: 'Any team from now is above target.', todo: 'Keep the pace for a safe margin.' }
-      : { miss: `${n(m.gap)} ${m.unit} in ${n(m.weeksLeft)} week${m.weeksLeft === 1 ? '' : 's'}.`, means: m.weekNew >= m.needWeek ? 'At this week’s pace we make it.' : `We are ${n(m.needWeek - m.weekNew)} a week behind. Targets are often met at the last minute, but do not count on it.`,
-        todo: m.weekNew >= m.needWeek ? 'Keep the current outreach.' : 'Plan extra outreach now, not in the last week.' };
+  pipelineCoverage(m) {
+    if (!m.target) return { miss: 'No target set for this project.', means: 'Set a target in Settings to compute PMP variance and coverage.', todo: 'Add target and closing date in Settings.' };
+    return m.gap === 0 ? { miss: 'Target milestone achieved.', means: `Variance is +${n(m.v - m.target)} ahead of baseline target.`, todo: 'Maintain quality checks and prepare logistics/kits early.' }
+      : { miss: `${n(m.gap)} ${m.unit} remaining to target${m.weeksLeft != null ? ` (${n(m.weeksLeft)} week${m.weeksLeft === 1 ? '' : 's'} to close)` : ''}.`,
+        means: `${m.coveragePct}% covered when combining actual (${n(m.v)}) + promised pipeline (${n(m.promised)}). Late-wave surge typically closes most of the gap.`,
+        todo: m.promised ? `Prioritize converting the ${n(m.promised)} promised teams and expanding pipeline outreach.` : 'Build pipeline commitments from schools, universities, and training centers.' };
   },
   govs(m) {
     const top = m.govs[0], all = m.govs.reduce((s, g) => s + g[1], 0);

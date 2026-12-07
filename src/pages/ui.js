@@ -58,7 +58,14 @@ export function qcard({ q, desc, take, info, body, note, cls = '' }) {
     ${note ? noteSheet(note) : ''}
   </section>`;
 }
-export const noteSheet = n => `<dl class="nsheet"><div><dt>What we’re missing</dt><dd>${esc(n.miss)}</dd></div><div><dt>What it means</dt><dd>${esc(n.means)}</dd></div><div><dt>What to do</dt><dd>${esc(n.todo)}</dd></div></dl>`;
+export const noteSheet = n => `<details class="nsheet-wrap">
+  <summary class="nsheet-btn">
+    <span class="nsheet-dot" aria-hidden="true"></span>
+    <span class="nsheet-lbl"><b>PMP Insights &amp; Next Actions</b><small>Missing · Meaning · Action</small></span>
+    <span class="nsheet-chev" aria-hidden="true">▾</span>
+  </summary>
+  <dl class="nsheet"><div><dt>What we’re missing</dt><dd>${esc(n.miss)}</dd></div><div><dt>What it means</dt><dd>${esc(n.means)}</dd></div><div><dt>What to do</dt><dd>${esc(n.todo)}</dd></div></dl>
+</details>`;
 
 // Phone layout: label each table cell with its column name.
 let _lbl = 0;

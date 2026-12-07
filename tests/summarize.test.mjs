@@ -14,6 +14,7 @@ const teams = [
   T({ 'Order ID': '2117', 'Team Name': 'Yurts', 'School or organisation': 'Test', 'State/Province': 'الإسكندرية', City: 'Alexandria' }),
   T({ 'Order ID': '2118', 'Team Name': 'NISYGs', 'Competition class': 'Middle School Class', 'State/Province': 'Andaman and Nicobar Islands', City: 'Alexandria', Amount: '24300.00' }),
   T({ 'Team Name': 'Sharks', 'Competition class': 'High School Class', 'State/Province': 'Cairo', Status: 'pending', Amount: '', 'Order ID': '' }),
+  T({ 'Team Name': '3omda - test', 'Competition class': 'Open Class', 'State/Province': 'Cairo', Status: 'ordered', Amount: '10000.00', 'Order ID': 'Ordered' }),
   T({ 'Order ID': '2120', 'Team Name': 'Voucher', 'Competition class': 'Open Class', Amount: '0.00', 'Do you need a SeaPerch kit?': 'No', Date: '01/01/2026' }),
   T({ 'Order ID': '2121', 'Team Name': 'Owls', 'State/Province': 'الجيزة', Email: 'it@gie.xyz', Amount: '21060.00', Date: '20/11/2026' })
 ];
@@ -23,13 +24,13 @@ const now = new Date(2026, 11, 3, 22);
 const a = B.summarize_(teams, members, { ...c, hideTests: false }, now, contacts);
 const b = B.summarize_(teams, members, { ...c, hideTests: true }, now, contacts);
 const ok = (cond, msg) => { if (!cond) { console.error('FAIL', msg); process.exitCode = 1; } else console.log('ok  ', msg); };
-ok(a.teams === 4 && a.pending === 1, 'paid = has order ID (voucher with 0 counts): 4 paid, 1 pending');
-ok(b.teams === 2 && b.hiddenTests === 2, 'hide tests: school "Test" and @gie.xyz removed');
+ok(a.teams === 4 && a.pending === 2, 'paid = numeric order ID only ("Ordered" is pending, voucher 0 counts): 4 paid, 2 pending');
+ok(b.teams === 2 && b.hiddenTests === 3, 'hide tests: school "Test", "3omda - test", and @gie.xyz removed');
 ok(a.byTrack.Open === 3 && a.byTrack.Middle === 1, 'classes cleaned: ' + JSON.stringify(a.byTrack));
 ok(a.byGovernorate.Alexandria === 2 && a.byGovernorate.Giza === 1, 'governorates from Arabic/English: ' + JSON.stringify(a.byGovernorate));
 ok(a.girlsPct === 50 && a.people === 2, 'girls 50% of 2 people');
 ok(a.weekNew === 2 && a.prevWeekNew === 1, 'this week 2, week before 1');
-ok(a.kits['Kit without battery'] === 1 && a.kits['Full kit'] === 1 && a.kits['Drive pack'] === 1 && a.kits['Has a kit'] === 1, 'kit type from amount at 54 EGP/USD: ' + JSON.stringify(a.kits));
+ok(a.kits['Kit without battery'] === 1 && a.kits['Full kit'] === 1 && a.kits['Drive pack'] === 1 && a.kits['No kit'] === 1, 'kit type + No kit counted: ' + JSON.stringify(a.kits));
 ok(a.questions.total === 3 && a.questions.today === 1 && a.lists.questions[0].name === 'Mona', 'questions + contact list');
 ok(a.lists.teams.filter(t => t.paid && !t.members).length === 3, '3 paid teams without member names');
 ok(a.target === 45 && a.lastYear === 35, 'target 45, last year 35');
@@ -66,17 +67,21 @@ const fb = B.summarize_(fr, [], { ...f, confirmed: { [fa.lists.review[1].id]: 'V
 ok(fb.matching.sure === 3 && fb.funnel[1].n === 3, 'after the team confirms a match, it counts');
 ok(B.forUser_(fa, { viewer: true }).matching === undefined, 'overview-only people do not get matching details');
 
-// ---- Deep Tech / AI & IoT: idea forms, no payment, STEM vs GP, duplicates counted once ----
+// ---- Deep Tech / AI & IoT: idea forms, no payment, STEM vs GP, duplicates keep latest, auto-filtration ----
 {
   const rowsI = [
-    { 'Team Name': 'Nova', Email: 'n@x.com', 'School or University': 'University', Governorate: 'Cairo', Date: '03/12/2026', 'Member 1 Gender': 'Female', 'Member 2 Gender': 'Male' },
-    { 'Team Name': 'nova ', Email: 'N@x.com', 'School or University': 'University', Governorate: 'Cairo', Date: '03/12/2026' },
-    { 'Team Name': 'Stem Stars', Email: 's@x.com', 'School or University': 'School', Governorate: 'الجيزة', Date: '02/12/2026', 'Member 1 Gender': 'أنثى' }
+    { 'Team Name': 'Nova', Email: 'n@x.com', 'School or University': 'University', 'Graduation Year': '2027', School: 'Cairo University', Idea: 'Smart AI medical diagnosis using deep learning', Governorate: 'Cairo', Date: '01/12/2026', 'Member 1 Gender': 'Female', 'Member 2 Gender': 'Male' },
+    { 'Team Name': 'nova ', Email: 'N@x.com', 'School or University': 'University', 'Graduation Year': '2027', School: 'Cairo University', Idea: 'AI medical imaging assistant', Governorate: 'Cairo', Date: '03/12/2026', 'Member 1 Gender': 'Female', 'Member 2 Gender': 'Male' },
+    { 'Team Name': 'Stem Stars', Email: 's@x.com', 'School or University': 'School', School: 'ستيم العبور', Idea: 'IoT smart irrigation sensor', Governorate: 'الجيزة', Date: '02/12/2026', 'Member 1 Gender': 'أنثى' },
+    { 'Team Name': 'Plain School', Email: 'p@x.com', 'School or University': 'School', School: 'Al Salam Language School', Idea: 'AI robot', Governorate: 'Cairo', Date: '02/12/2026' },
+    { 'Team Name': 'Junior GP', Email: 'j@x.com', 'School or University': 'University', 'Graduation Year': '2029', School: 'Ain Shams', Idea: 'AI drone', Governorate: 'Cairo', Date: '02/12/2026' }
   ];
   const ci = B.autoCols_(Object.keys(rowsI[0]), { ...B.PRESETS['deeptech'] });
   const d = B.summarize_(rowsI, [], ci, now, null, null);
-  ok(d.teams === 2 && d.duplicates === 1, 'idea form: duplicate team counted once, no payment needed');
-  ok(d.byLevel.GP === 1 && d.byLevel.STEM === 1, 'STEM / GP from the school-or-university column: ' + JSON.stringify(d.byLevel));
+  ok(d.teams === 4 && d.duplicates === 1, 'idea form: duplicate kept latest, 4 unique teams');
+  ok(d.lists.teams[0].date === '2026-12-03', 'dedupe kept latest submission date (2026-12-03)');
+  ok(d.byLevel.GP === 2 && d.byLevel.STEM === 2, 'STEM / GP from school-or-university column: ' + JSON.stringify(d.byLevel));
+  ok(d.autoFiltration && d.autoFiltration.counts.passed === 2 && d.autoFiltration.counts.nonStem === 1 && d.autoFiltration.counts.notGrad2027 === 1, 'auto-filtration counts: ' + JSON.stringify(d.autoFiltration.counts));
   ok(d.girls === 2 && d.people === 3, 'girls from the team row genders: ' + d.girls + '/' + d.people);
   ok(d.target === 450 && d.targetRange.GP[1] === 300, 'target = low end of GP 250–300 + STEM 200–250');
   const pp = B.applyPipeline_(JSON.parse(JSON.stringify(a)), [{ Id: '1', 'Contact name': 'Ali', 'Team name': 'NISYGs', Teams: 1 }, { Id: '2', 'Contact name': 'Sara', 'Center name': 'Robo Center', Teams: 3 }]);
