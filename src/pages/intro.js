@@ -39,7 +39,7 @@ export function renderIntro(root) {
 
   syncEl.hidden = false; syncEl.className = 'sync-pill syncing'; syncEl.textContent = '↻ Syncing live sheets…';
   emitSync('syncing');
-  Promise.all([getMe().catch(() => ({})), getSummary(true).catch(e => ({ _err: e.message }))]).then(([m, counts]) => {
+  Promise.all([getMe().catch(() => ({})), getSummary(false).catch(e => ({ _err: e.message }))]).then(([m, counts]) => {
     if (!alive) return;
     if (counts?._err) {
       syncEl.className = 'sync-pill err'; syncEl.textContent = '⚠ Using saved numbers';

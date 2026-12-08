@@ -10,7 +10,7 @@ import { getSettings, setSettings } from '../lib/store.js';
 import {
   getProject, peekProject, forget, getMe, peekMe, markKit, getReport, confirmMatch, makePdf,
   visibleProjects, saveKitPlan, savePipeline, saveInterested, createFiltrationSheet,
-  saveProjectSettings, getAnalysis, emitSync
+  saveProjectSettings, getAnalysis, peekAnalysis, emitSync
 } from '../lib/api.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num } from './ui.js';
 import { metrics, NOTES, beforeAfter, daysSinceOpen, todayIso, approvedOf, LEVEL_NAMES } from '../lib/insight.js';
@@ -76,7 +76,7 @@ export function renderProject(root, id) {
     <div class="tabs">
       <div class="seg" role="tablist" id="tabs">
         <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
-        ${showFilTab ? `<button role="tab" data-tab="filtration" aria-selected="false">After filtration${showNudge ? '<span class="tab-nudge" id="tab-nudge" aria-hidden="true">Filtered view</span>' : ''}</button>` : ''}
+        ${showFilTab ? `<button role="tab" data-tab="filtration" aria-selected="false">After filtration${showNudge ? '<i class="fil-dot" id="tab-nudge" aria-hidden="true"></i>' : ''}</button>` : ''}
         <button role="tab" data-tab="infographic" aria-selected="false">Infographic</button>
         <button role="tab" data-tab="ai" aria-selected="false">AI Analysis</button>
         <button role="tab" data-tab="details" aria-selected="false" id="tab-details" hidden>More details</button>
@@ -316,7 +316,7 @@ export function renderProject(root, id) {
   }
 
   function overview() {
-    return `<div class="grid q-grid">${overviewCards(data).join('')}</div>`;
+    return `<div class="grid details-grid">${balanceGrid(overviewCards(data))}</div>`;
   }
 
   function aiTab() {
@@ -335,7 +335,8 @@ export function renderProject(root, id) {
   }
   function fillAnalysis(fresh = false) {
     const box = root.querySelector('#ai-body');
-    if (aiCache && !fresh) { if (box) renderAiBody(aiCache); return; }
+    const cached = !fresh && (aiCache || peekAnalysis(id));
+    if (cached) { aiCache = cached; if (box) renderAiBody(cached); return; }
     if (box && fresh) box.innerHTML = '<p class="ph">Analyzing live project numbers…</p>';
     getAnalysis(id, fresh).then(a => { aiCache = a; renderAiBody(a); })
       .catch(e => { const el = root.querySelector('#ai-body'); if (el) el.innerHTML = `<p class="ph">Analysis unavailable (${esc(e.message)}). Press ↻ to try again.</p>`; });
@@ -396,7 +397,7 @@ export function renderProject(root, id) {
       info: 'Per governorate: teams that passed ÷ teams that registered.' }) : '';
 
     return `<h2 class="sec" style="margin-top:6px">After-filtration numbers (same Overview metrics)</h2>
-      <div class="grid q-grid">${filteredOverview.join('')}</div>
+      <div class="grid details-grid">${balanceGrid(filteredOverview)}</div>
       <h2 class="sec">What changed after filtration?</h2>
       <div class="grid ba-grid">${blocks.join('')}</div>
       <div class="grid q-grid">${summary}${govCard}${genCard}</div>`;
@@ -611,16 +612,29 @@ export function renderProject(root, id) {
         try {
           const r = await createFiltrationSheet(id);
           stEl.textContent = '✓ Created on Google Drive';
-          resEl.innerHTML = `<div class="fil-box"><p><b>${esc(r.title)}</b> — ${num(r.counts.ready)} ready of ${num(r.counts.total)} unique (${num(r.counts.duplicatesRemoved)} duplicates removed, ${num(r.counts.flagged)} flagged in yellow).</p>
-            <p class="fil-btns"><a class="primary" href="${esc(r.url)}" target="_blank" rel="noopener">Open Filtration Sheet</a> <button class="ghost" type="button" id="link-fil">Link to this project</button></p></div>`;
-          resEl.querySelector('#link-fil').onclick = async lb => {
-            lb.currentTarget.disabled = true;
-            try {
-              await saveProjectSettings(id, { filSheet: r.url, filTab: 'Ready after filtration' });
-              setSettings(id, { filSheet: r.url });
-              toast('Linked! Refresh to read from Ready after filtration.');
-            } catch (err) { toast(err.message); lb.currentTarget.disabled = false; }
-          };
+          if (r.dual) {
+            const cardHtml = (label, item, key) => item ? `<div class="fil-box"><p><b>${esc(item.title)}</b> — ${num(item.counts.ready)} ready of ${num(item.counts.total)} unique (${num(item.counts.duplicatesRemoved)} duplicates removed, ${num(item.counts.flagged)} flagged in yellow).</p>
+              <p class="fil-btns"><a class="primary" href="${esc(item.url)}" target="_blank" rel="noopener">Open ${label} Sheet</a> <button class="ghost" type="button" data-linkfil="${key}" data-url="${esc(item.url)}">Link ${label} filtration</button></p></div>` : '';
+            resEl.innerHTML = cardHtml('STEM', r.stem, 'filSheet') + cardHtml('GP', r.gp, 'filSheetGp');
+            resEl.querySelectorAll('[data-linkfil]').forEach(lb => lb.onclick = async () => {
+              lb.disabled = true;
+              const k = lb.dataset.linkfil, url = lb.dataset.url;
+              const patch = k === 'filSheetGp' ? { filSheetGp: url, filTabGp: 'Ready after filtration' } : { filSheet: url, filTab: 'Ready after filtration' };
+              try { await saveProjectSettings(id, patch); setSettings(id, { [k]: url }); toast('✓ Linked! Refresh to read from Ready after filtration.'); }
+              catch (err) { toast(err.message); lb.disabled = false; }
+            });
+          } else {
+            resEl.innerHTML = `<div class="fil-box"><p><b>${esc(r.title)}</b> — ${num(r.counts.ready)} ready of ${num(r.counts.total)} unique (${num(r.counts.duplicatesRemoved)} duplicates removed, ${num(r.counts.flagged)} flagged in yellow).</p>
+              <p class="fil-btns"><a class="primary" href="${esc(r.url)}" target="_blank" rel="noopener">Open Filtration Sheet</a> <button class="ghost" type="button" id="link-fil">Link to this project</button></p></div>`;
+            resEl.querySelector('#link-fil').onclick = async lb => {
+              lb.currentTarget.disabled = true;
+              try {
+                await saveProjectSettings(id, { filSheet: r.url, filTab: 'Ready after filtration' });
+                setSettings(id, { filSheet: r.url });
+                toast('✓ Linked! Refresh to read from Ready after filtration.');
+              } catch (err) { toast(err.message); lb.currentTarget.disabled = false; }
+            };
+          }
         } catch (err) {
           stEl.textContent = '✕ ' + err.message;
         } finally { genBtn.disabled = false; }
@@ -667,7 +681,7 @@ export function renderProject(root, id) {
   if (shown) apply(me, JSON.parse(JSON.stringify(shown)), true);
   emitSync('syncing');
   let loadErr = '';
-  Promise.all([getMe().catch(() => ({ viewer: true })), getProject(id, true).catch(e => { loadErr = e.message; return null; })]).then(([m, d]) => {
+  Promise.all([getMe().catch(() => ({ viewer: true })), getProject(id, false).catch(e => { loadErr = e.message; return null; })]).then(([m, d]) => {
     setTimeout(() => dispatchEvent(new Event('marsad:loaded')));
     if (!alive) return;
     if (!visibleProjects(m).some(x => x.id === id)) { location.hash = '/'; return; }
@@ -675,8 +689,12 @@ export function renderProject(root, id) {
     if (d) {
       apply(m, JSON.parse(JSON.stringify(d)));
       emitSync('ok');
+    } else if (!loadErr) {
+      apply(m, {});
+      emitSync('ok');
+      root.querySelector('#view').insertAdjacentHTML('afterbegin', '<p class="loaderr" role="status"><b>No registration sheet linked yet.</b> Add the sheet link in Settings to see live numbers.</p>');
     } else {
-      emitSync('error', loadErr || 'Sync failed');
+      emitSync('error', loadErr);
     }
     if (loadErr) root.querySelector('#view').insertAdjacentHTML('afterbegin', `<p class="loaderr" role="alert"><b>Could not refresh live numbers.</b> ${esc(loadErr)}${shown ? ' Showing saved data.' : ''}</p>`);
     const waiting = sessionStorage.getItem('marsad.drill'); sessionStorage.removeItem('marsad.drill');
@@ -688,5 +706,5 @@ export function renderProject(root, id) {
 function toast(msg) {
   let t = document.getElementById('toast');
   if (!t) { t = document.createElement('p'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
-  t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2200);
+  t.textContent = msg; t.classList.toggle('ok', /^✓/.test(msg)); t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2400);
 }

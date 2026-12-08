@@ -42,10 +42,11 @@ const BASE_IG = `
 .ig .donut-leg{flex:1;display:grid;gap:7px;font-size:12px}
 .ig .donut-leg div{display:flex;justify-content:space-between;align-items:center;padding-bottom:4px}
 .ig .donut-leg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
-.ig .note{margin-top:12px;padding-top:8px;font-size:11.5px;display:grid;gap:4px}
-.ig .note div{display:grid;grid-template-columns:96px 1fr;gap:8px}
+.ig .note{width:100%;max-width:none;margin-top:14px;padding-top:12px;font-size:12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ig .note div{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07)}
+.ig .note b{font-size:11px;text-transform:uppercase;letter-spacing:.06em}
 .ig .ft{font-size:10.5px;padding-top:10px;margin-top:8px;display:flex;justify-content:space-between}
-@media(max-width:760px){.ig .kpis,.ig .grid2{grid-template-columns:1fr}.ig .row{grid-template-columns:100px 1fr 66px}}
+@media(max-width:760px){.ig .kpis,.ig .grid2,.ig .note{grid-template-columns:1fr}.ig .row{grid-template-columns:100px 1fr 66px}}
 `;
 
 export const IG_SCREEN_CSS = BASE_IG + `
@@ -75,6 +76,7 @@ export const IG_PDF_CSS = BASE_IG + `
 .ig .trk em.hi{background:${C.ink}}
 .ig .donut-leg div{border-bottom:1px dashed ${C.line}}
 .ig .note{border-top:1px dashed ${C.line}}
+.ig .note div{background:${C.bg};border-color:${C.line}}
 .ig .ft{border-top:1px solid ${C.line}}
 .ig svg text.ig-num{fill:${C.ink}}
 .ig svg text.ig-mut{fill:${C.soft}}

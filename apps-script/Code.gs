@@ -56,6 +56,8 @@ PRESETS['fanni'] = { kind: 'ideas', stages: ['Registered', 'Approved', 'Semi-fin
 PRESETS['deeptech'] = { kind: 'ideas', stages: ['Registered', 'Approved'], approvedStage: 'Approved', dedupe: true, dedupeKeep: 'last', filterMode: 'egypt', levels: true,
   targetRange: { GP: [250, 300], STEM: [200, 250] }, lastYear: 473 };
 PRESETS['iot-eg'] = { kind: 'ideas', stages: ['Registered', 'Approved'], approvedStage: 'Approved', dedupe: true, dedupeKeep: 'last', filterMode: 'egypt', levels: true,
+  sheet: 'https://docs.google.com/spreadsheets/d/1nrKhhC-NO95w2NK32NK0nozjLRQJP3EXLXPiZTv-9iY',
+  gpSheet: 'https://docs.google.com/spreadsheets/d/1GPMIcgiKsWZ_Z2qU8fO6AdbAwWtFAJ-2PjMoiueMt9Q',
   targetRange: { GP: [250, 300], STEM: [200, 250] }, lastYear: 757 };
 PRESETS['iot-ae'] = { kind: 'ideas', dedupe: true, dedupeKeep: 'last', filterMode: 'uae', lastYear: 524, target: 576 };
 var OPEN_NOW = ['seaperch-na', 'deeptech', 'iot-eg'];
@@ -175,11 +177,13 @@ function config_(id) {
   var s = getSettings_(id), app = getSettings_('_app');
   var c = Object.assign({}, PRESETS[id] || {}, s);
   if (s.regSheet && sheetId_(s.regSheet)) c.sheet = s.regSheet; // a bad link in Settings never hides the agreed sheet
+  if (s.regSheetGp && sheetId_(s.regSheetGp)) c.gpSheet = s.regSheetGp;
   if (s.usdRate) c.usdRate = +s.usdRate;
   if (s.kitNumbers) { c.kitMap = Object.assign({}, c.kitMap || {}); String(s.kitNumbers).split(/[\n,;]+/).forEach(function (l) { var m = l.match(/(\d{3,})\s*[=:→-]+\s*(.+)/); if (m) c.kitMap[m[1]] = m[2].trim(); }); }
   c.filSheet = s.filSheet && sheetId_(s.filSheet) ? s.filSheet : (PRESETS[id] || {}).filSheet;
-  ['filTeam', 'filEmail', 'member1Email', 'filMember1Email', 'filTab', 'level', 'teamsTab'].forEach(function (k) { if (s[k]) c[k] = s[k]; });
-  c.confirmed = c.filSheet ? matches_(id) : {};
+  c.filSheetGp = s.filSheetGp && sheetId_(s.filSheetGp) ? s.filSheetGp : (PRESETS[id] || {}).filSheetGp;
+  ['filTeam', 'filEmail', 'member1Email', 'filMember1Email', 'filTab', 'filTabGp', 'level', 'teamsTab', 'gpTab'].forEach(function (k) { if (s[k]) c[k] = s[k]; });
+  c.confirmed = (c.filSheet || c.filSheetGp) ? matches_(id) : {};
   c.hideTests = !!app.hideTests;
   return c;
 }
@@ -268,14 +272,25 @@ function project_(id) {
   var out = cacheGet_('proj:' + id);
   if (!out) {
     var c = config_(id);
-    if (!c.sheet) return null;
-    var teams = readTab_(c.sheet, c.teamsTab);
-    autoCols_(teams[0] ? Object.keys(teams[0]) : [], c);
-    var members = c.membersTab ? readTab_(c.sheet, c.membersTab) : [];
+    if (!c.sheet && !c.gpSheet) return null;
+    var teams = c.sheet ? readTab_(c.sheet, c.teamsTab) : [];
+    if (c.gpSheet) {
+      teams.forEach(function (r) { r._srcLevel = 'STEM'; });
+      var gpRows = readTab_(c.gpSheet, c.gpTab);
+      gpRows.forEach(function (r) { r._srcLevel = 'GP'; });
+      teams = teams.concat(gpRows);
+    }
+    var headMap = {};
+    teams.slice(0, 2).concat(teams.slice(-1)).forEach(function (r) { Object.keys(r || {}).forEach(function (k) { if (k !== '_srcLevel') headMap[k] = true; }); });
+    autoCols_(Object.keys(headMap), c);
+    var members = c.sheet && c.membersTab ? readTab_(c.sheet, c.membersTab) : [];
     var contacts = null;
-    if (c.contactTab) { try { contacts = readTab_(c.sheet, c.contactTab); } catch (e) { contacts = null; } } // tab may not exist
+    if (c.sheet && c.contactTab) { try { contacts = readTab_(c.sheet, c.contactTab); } catch (e) { contacts = null; } } // tab may not exist
     var filtered = null;
     if (c.filSheet) { try { filtered = readTab_(c.filSheet, c.filTab); } catch (e) { filtered = null; } }
+    if (c.filSheetGp) {
+      try { var fGp = readTab_(c.filSheetGp, c.filTabGp || c.filTab); filtered = (filtered || []).concat(fGp); } catch (e) { /* optional */ }
+    }
     out = summarize_(teams, members, c, new Date(), contacts, filtered);
     cachePut_('proj:' + id, out, 300);
   }
@@ -308,10 +323,12 @@ function summary_() {
   cachePut_('summary', out, 300);
   return out;
 }
-// Optional 5-min background warm trigger (run installWarmTrigger() once in Apps Script) so Home & projects load instantly.
+// Optional 5-min background warm trigger (run installWarmTrigger() once in Apps Script) so Home, projects & AI load instantly.
 function warmAll() {
   cacheDel_('summary');
-  openIds_().forEach(function (id) { try { cacheDel_('proj:' + id); project_(id); } catch (e) {} });
+  openIds_().forEach(function (id) {
+    try { cacheDel_('proj:' + id); project_(id); analysis_(id, false); } catch (e) {}
+  });
   summary_();
 }
 function installWarmTrigger() {
@@ -591,8 +608,9 @@ function autoCols_(heads, c) {
   if (!c.memberGender) { var g = heads.filter(function (h) { return /gender|الجنس|النوع/i.test(h); }); if (g.length) c.memberGender = new RegExp('^(' + g.map(function (h) { return h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|') + ')$'); }
   return c;
 }
-// STEM (school) or GP (university / graduation project), from the school-or-university column or the track.
+// STEM (school) or GP (university / graduation project), from source tag, school-or-university column, or track.
 function levelOf_(r, c) {
+  if (r && r._srcLevel) return r._srcLevel;
   var t = String((c.level && r[c.level]) || r[c.track] || '').toLowerCase();
   if (/univ|grad|college|جامع|تخرج|كلية|\bgp\b/.test(t)) return 'GP';
   if (/school|stem|مدرس|ثانو|high|prep/.test(t)) return 'STEM';
@@ -1022,10 +1040,14 @@ function replyCfg_(id) {
   return { from: String(s.replyFrom || '').trim(), cc: String(s.replyCc || '').split(/[\s,;]+/).filter(function (x) { return /@/.test(x); }).join(','),
     knowledge: String(s.knowledge || '').trim(), auto: !!s.autoReply, name: NAMES[id] || id };
 }
-// Read the message, decide if the facts given are enough, and write the reply.
+// Read the message, decide if the facts given are enough, and write the reply quickly (fast single-attempt + instant template fallback).
 // sure=false → MARSAD does not send it by itself (a person answers).
 function draftReply_(id, q) {
-  var c = replyCfg_(id);
+  var c = replyCfg_(id), ck = 'draft:' + id + ':' + (q.id || msgId_(q));
+  var hit = CacheService.getScriptCache().get(ck);
+  if (hit) try { return JSON.parse(hit); } catch (e) {}
+  var first = String(q.name || 'there').trim().split(/\s+/)[0] || 'there';
+  var subj = 'Re: ' + (q.subject || 'Your message to ' + c.name);
   var prompt = 'You answer emails for the competition "' + c.name + '" (organised by GIE). Read the message from the website contact form carefully.\n'
     + 'FACTS YOU MAY USE (the only source of truth):\n' + (c.knowledge || '(none)') + '\n\n'
     + 'MESSAGE\nFrom: ' + (q.name || '') + ' <' + (q.email || '') + '>\nSubject: ' + (q.subject || '') + '\n' + (q.message || '') + '\n\n'
@@ -1033,20 +1055,43 @@ function draftReply_(id, q) {
     + 'Warm, short, professional; greet the person by first name; end with "Best regards,\\n' + c.name + ' Team". '
     + 'sure = true only if every question in the message is fully answered by the facts AND the message is a normal question (not a complaint, refund, payment problem, partnership, media, legal, or anything sensitive or unclear). '
     + 'Return JSON: {"sure": boolean, "why": "one short line", "subject": "Re: <short subject fitting the message>", "body": "plain text reply"}';
-  var d = gemini_(prompt, true);
-  return { sure: !!d.sure, why: String(d.why || ''), subject: String(d.subject || ('Re: ' + (q.subject || 'Your message to ' + c.name))), body: String(d.body || '') };
+  var out;
+  try {
+    var d = gemini_(prompt, true, true);
+    out = { sure: !!d.sure, why: String(d.why || ''), subject: String(d.subject || subj), body: String(d.body || '') };
+  } catch (e) {
+    out = {
+      sure: false,
+      why: 'AI draft busy — instant template ready to edit',
+      subject: subj,
+      body: 'Hi ' + first + ',\n\nThank you for reaching out to ' + c.name + '.\n\n'
+        + (c.knowledge ? 'Here are the key competition details:\n' + c.knowledge.split('\n').slice(0, 4).join('\n') + '\n\n' : '')
+        + 'Best regards,\n' + c.name + ' Team'
+    };
+  }
+  try { CacheService.getScriptCache().put(ck, JSON.stringify(out), 3600); } catch (e) {}
+  return out;
 }
 function sendReply_(user, id, q, subject, body, auto) {
   if (!q.email || !/@/.test(q.email)) throw new Error('This message has no email address.');
   var c = replyCfg_(id), opt = { name: c.name, htmlBody: String(body || '').split(/\n/).map(function (l) { return esc_(l); }).join('<br>') };
   if (c.cc) opt.cc = c.cc;
   if (c.from) {
-    if (GmailApp.getAliases().map(function (a) { return a.toLowerCase(); }).indexOf(c.from.toLowerCase()) < 0) throw new Error(c.from + ' is not a "Send mail as" address in Gmail yet. Add it in Gmail → Settings → Accounts, or clear it in Settings.');
+    var allowed = GmailApp.getAliases().map(function (a) { return a.toLowerCase(); });
+    var primary = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
+    if (primary) allowed.push(primary);
+    if (allowed.indexOf(c.from.toLowerCase()) < 0) {
+      throw new Error(c.from + ' is not added as a "Send mail as" address in Gmail yet. Add it in Gmail → Settings → Accounts and Import → Send mail as.');
+    }
     opt.from = c.from; opt.replyTo = c.from;
   }
   GmailApp.sendEmail(q.email, subject || 'Re: your message', String(body || ''), opt);
   markMsg_(id, q.id || msgId_(q), auto ? 'MARSAD (auto)' : user.email, auto ? 'auto' : 'by hand', subject);
-  return { ok: true };
+  return { ok: true, from: c.from || Session.getEffectiveUser().getEmail(), to: q.email, cc: c.cc || '' };
+}
+// Run once from Apps Script editor if needed to grant GmailApp sending/alias permissions.
+function checkMailAuth() {
+  return { email: Session.getEffectiveUser().getEmail(), aliases: GmailApp.getAliases() };
 }
 // Time trigger (every 15 minutes): answer the messages the facts fully cover; leave the rest for a person.
 // Run installAutoReply() once from the editor.
@@ -1174,13 +1219,12 @@ function writeFilteredTab_(ss, name, headers, rows, opts) {
   return sh;
 }
 
-function createFiltrationSheet_(user, id) {
-  var c = config_(id);
-  if (!c.sheet) throw new Error('Add the registration sheet link in Settings first.');
-  if (!c.filterMode) throw new Error('Automated filtration sheet export is configured for Egypt AI & IoT, Deep Tech, and UAE AI & IoT.');
-  var raw = readTab_(c.sheet, c.teamsTab);
-  if (!raw.length) throw new Error('No registrations found in the sheet.');
-  var heads = Object.keys(raw[0]);
+function buildOneFiltrationSheet_(user, id, label, sheetUrl, tabName, srcLevel, baseCfg) {
+  var raw = readTab_(sheetUrl, tabName);
+  if (!raw.length) return null;
+  var c = Object.assign({}, baseCfg);
+  if (srcLevel) raw.forEach(function (r) { r._srcLevel = srcLevel; });
+  var heads = Object.keys(raw[0]).filter(function (k) { return k !== '_srcLevel'; });
   autoCols_(heads, c);
   var rows = raw.filter(function (r) { return !(c.hideTests && isTest_(r, c)); });
   var dd = dedupeRows_(rows, c);
@@ -1190,7 +1234,7 @@ function createFiltrationSheet_(user, id) {
     var cl = classifyRow_(r, c, aiVerdicts[idx]);
     return { row: r, ok: cl.ok, yellow: cl.yellow, bucket: cl.bucket, reasons: cl.reasons };
   });
-  var title = (NAMES[id] || id) + ' — Filtration ' + Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd HH:mm');
+  var title = (NAMES[id] || id) + (label ? ' (' + label + ')' : '') + ' — Filtration ' + Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd HH:mm');
   var ss = SpreadsheetApp.create(title);
   var first = ss.getSheets()[0]; first.setName('All (Review)');
   writeFilteredTab_(ss, 'All (Review)', heads, classified, { withCheck: true });
@@ -1200,20 +1244,33 @@ function createFiltrationSheet_(user, id) {
   writeFilteredTab_(ss, 'Unrelated ideas', heads, unrelated, { highlightAllYellow: true });
 
   if (c.filterMode === 'egypt') {
-    var schoolRev = classified.filter(function (x) { return x.bucket === 'school_review'; }).map(function (x) { return x.row; });
-    var nonStem = classified.filter(function (x) { return x.bucket === 'non_stem'; }).map(function (x) { return x.row; });
-    var not2027 = classified.filter(function (x) { return x.bucket === 'not_2027'; }).map(function (x) { return x.row; });
-    writeFilteredTab_(ss, 'Need review to confirm school', heads, schoolRev, { highlightAllYellow: true });
-    writeFilteredTab_(ss, 'Non-STEM schools', heads, nonStem, {});
-    writeFilteredTab_(ss, 'Not 2027 GP', heads, not2027, {});
+    if (!srcLevel || srcLevel === 'STEM') {
+      writeFilteredTab_(ss, 'Need review to confirm school', heads, classified.filter(function (x) { return x.bucket === 'school_review'; }).map(function (x) { return x.row; }), { highlightAllYellow: true });
+      writeFilteredTab_(ss, 'Non-STEM schools', heads, classified.filter(function (x) { return x.bucket === 'non_stem'; }).map(function (x) { return x.row; }), {});
+    }
+    if (!srcLevel || srcLevel === 'GP') {
+      writeFilteredTab_(ss, 'Not 2027 GP', heads, classified.filter(function (x) { return x.bucket === 'not_2027'; }).map(function (x) { return x.row; }), {});
+    }
   }
   writeFilteredTab_(ss, 'Ready after filtration', heads, ready, {});
   if (user && user.email) { try { ss.addEditor(user.email); } catch (e) { /* non-blocking if same owner */ } }
   return {
-    ok: true,
-    id: ss.getId(),
-    url: ss.getUrl(),
-    title: title,
+    id: ss.getId(), url: ss.getUrl(), title: title,
     counts: { total: classified.length, duplicatesRemoved: dd.duplicates, ready: ready.length, unrelated: unrelated.length, flagged: classified.filter(function (x) { return !x.ok; }).length }
   };
+}
+
+function createFiltrationSheet_(user, id) {
+  var c = config_(id);
+  if (!c.sheet && !c.gpSheet) throw new Error('Add the registration sheet link in Settings first.');
+  if (!c.filterMode) throw new Error('Automated filtration sheet export is configured for Egypt AI & IoT, Deep Tech, and UAE AI & IoT.');
+  if (c.gpSheet) {
+    var stem = c.sheet ? buildOneFiltrationSheet_(user, id, 'STEM', c.sheet, c.teamsTab, 'STEM', c) : null;
+    var gp = buildOneFiltrationSheet_(user, id, 'GP', c.gpSheet, c.gpTab, 'GP', c);
+    if (!stem && !gp) throw new Error('No registrations found in the sheets.');
+    return { ok: true, dual: true, stem: stem, gp: gp };
+  }
+  var single = buildOneFiltrationSheet_(user, id, '', c.sheet, c.teamsTab, '', c);
+  if (!single) throw new Error('No registrations found in the sheet.');
+  return Object.assign({ ok: true }, single);
 }

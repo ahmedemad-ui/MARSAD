@@ -55,6 +55,13 @@ export function peekSummary() {
   return null;
 }
 export const peekMe = () => me || swrRead(mkey('me'))?.v || null;
+export function peekAnalysis(id) {
+  const k = mkey('ai:' + id), m = memo.get(k)?.v;
+  if (m) return m;
+  const disk = swrRead(k);
+  if (disk?.v) { memo.set(k, disk); return disk.v; }
+  return null;
+}
 export const forget = id => {
   [mkey('p:' + id), mkey('summary')].forEach(k => {
     memo.delete(k);

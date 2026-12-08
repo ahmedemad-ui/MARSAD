@@ -26,11 +26,14 @@ export function renderSettings(root) {
         <div class="set-sections">
           <fieldset class="set-sec"><legend>Sheets &amp; Columns</legend>
             <div class="set-grid">
-              <label>Registration sheet link<input type="url" name="regSheet" value="${esc(s.regSheet || '')}" placeholder="https://docs.google.com/spreadsheets/…"></label>
+              <label>${p.levels ? 'STEM / High Schools sheet link' : 'Registration sheet link'}<input type="url" name="regSheet" value="${esc(s.regSheet || '')}" placeholder="https://docs.google.com/spreadsheets/…"></label>
               <label>Registration tab name (optional)<input type="text" name="teamsTab" value="${esc(s.teamsTab || '')}" placeholder="first tab if empty"></label>
+              ${p.levels ? `<label>GP / Graduation Projects sheet link (optional)<input type="url" name="regSheetGp" value="${esc(s.regSheetGp || '')}" placeholder="https://docs.google.com/spreadsheets/…"></label>
+              <label>GP tab name (optional)<input type="text" name="gpTab" value="${esc(s.gpTab || '')}" placeholder="first tab if empty"></label>` : ''}
               <label>Last-year sheet link (optional)<input type="url" name="lastSheet" value="${esc(s.lastSheet || '')}"></label>
               ${p.levels ? `<label>School / university column (STEM vs GP)<input type="text" name="level" value="${esc(s.level || '')}" placeholder="found by name if empty"></label>` : ''}
-              ${p.hasFiltration ? `<label class="wide">After-filtration sheet link (approved teams)<input type="url" name="filSheet" value="${esc(s.filSheet || '')}"></label>
+              ${p.hasFiltration ? `<label class="${p.levels ? '' : 'wide'}">${p.levels ? 'STEM After-filtration sheet link' : 'After-filtration sheet link (approved teams)'}<input type="url" name="filSheet" value="${esc(s.filSheet || '')}"></label>
+              ${p.levels ? `<label>GP After-filtration sheet link<input type="url" name="filSheetGp" value="${esc(s.filSheetGp || '')}"></label>` : ''}
               <p class="fine wide">To match a team across both sheets, at least two columns must match:</p>
               <label>Team name — in filtration sheet<input type="text" name="filTeam" value="${esc(s.filTeam || '')}" placeholder="Team Name"></label>
               <label>Supervisor email — in filtration sheet<input type="text" name="filEmail" value="${esc(s.filEmail || '')}" placeholder="Email"></label>
@@ -88,7 +91,7 @@ export function renderSettings(root) {
     const box = btn.closest('[data-id]'), id = box.dataset.id, f = n => box.querySelector(`[name=${n}]`)?.value || '';
     const dates = { opens: f('opens'), closes: f('closes'), done: f('done') };
     Object.keys(dates).forEach(k => { if (!dates[k]) delete dates[k]; });
-    const patch = { filTeam: f('filTeam') || undefined, filEmail: f('filEmail') || undefined, member1Email: f('member1Email') || undefined, filMember1Email: f('filMember1Email') || undefined, level: f('level') || undefined, teamsTab: f('teamsTab') || undefined, usdRate: +f('usdRate') || undefined, regSheet: f('regSheet'), filSheet: f('filSheet'), lastSheet: f('lastSheet'), target: +f('target') || null, ministry: f('ministry'), dates: Object.keys(dates).length ? dates : undefined };
+    const patch = { filTeam: f('filTeam') || undefined, filEmail: f('filEmail') || undefined, member1Email: f('member1Email') || undefined, filMember1Email: f('filMember1Email') || undefined, level: f('level') || undefined, teamsTab: f('teamsTab') || undefined, gpTab: f('gpTab') || undefined, usdRate: +f('usdRate') || undefined, regSheet: f('regSheet'), regSheetGp: f('regSheetGp'), filSheet: f('filSheet'), filSheetGp: f('filSheetGp'), lastSheet: f('lastSheet'), target: +f('target') || null, ministry: f('ministry'), dates: Object.keys(dates).length ? dates : undefined };
     Object.assign(patch, { replyFrom: f('replyFrom').trim(), replyCc: f('replyCc').trim(), knowledge: f('knowledge'), kitNumbers: f('kitNumbers') || undefined, autoReply: !!box.querySelector('[name=autoReply]')?.checked });
     setSettings(id, patch);
     const msg = box.querySelector('.saved');

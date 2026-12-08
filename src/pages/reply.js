@@ -1,5 +1,5 @@
-// Website messages: read the whole message, and answer it from the competition's own address.
-// The AI writes the reply from the facts in Settings; the person only checks it and presses Send.
+// Website messages: read the incoming message cleanly (3-line preview + Read more ▾),
+// review fast AI suggestion (approve/use or edit), and send strictly from the competition email with green Sent feedback.
 import { esc } from './ui.js';
 import { draftReply, sendReply, markReplied } from '../lib/api.js';
 import { getSettings } from '../lib/store.js';
@@ -22,32 +22,82 @@ export function showMessage(q) {
     ${q.subject ? `<p class="rp-sub">${esc(q.subject)}</p>` : ''}<div class="rp-msg" dir="auto">${esc(q.message || '').replace(/\n/g, '<br>')}</div>`);
 }
 
-/** Reply: the AI draft is ready to send; subject follows the person's message. */
+/** Reply: incoming message visible at top (clamped + Read more ▾), fast AI suggestion, strict competition From + CC, green Sent screen. */
 export function openReply(projectId, projectName, q, onDone) {
   const s = getSettings(projectId);
-  const m = modal(`<header><div><h2>Reply to ${esc(q.name || q.email)}</h2><p>From <b>${esc(s.replyFrom || 'your Gmail')}</b>${s.replyCc ? ` · CC ${esc(s.replyCc)}` : ''}</p></div><button class="ghost" type="button" data-x aria-label="Close">✕</button></header>
-    <details class="rp-orig"><summary>Their message</summary><div class="rp-msg" dir="auto">${esc(q.message || '').replace(/\n/g, '<br>')}</div></details>
-    <p class="rp-ai" id="rp-ai">The AI is writing the reply from the facts in Settings…</p>
+  const msgText = String(q.message || '').trim();
+  const isLong = msgText.length > 180 || msgText.split('\n').length > 3;
+
+  const m = modal(`<header><div><h2>Reply to ${esc(q.name || q.email)}</h2><p>From <b>${esc(s.replyFrom || 'competition email (set in Settings)')}</b>${s.replyCc ? ` · CC <b>${esc(s.replyCc)}</b>` : ''}</p></div><button class="ghost" type="button" data-x aria-label="Close">✕</button></header>
+    <div class="rp-orig-card">
+      <div class="rp-orig-hd"><b>Their message</b>${isLong ? '<button class="link rp-more-btn" type="button" id="rp-more">Read more ▾</button>' : ''}</div>
+      ${q.subject ? `<p class="rp-orig-sub">${esc(q.subject)}</p>` : ''}
+      <div class="rp-msg clamp" id="rp-orig-txt" dir="auto">${esc(msgText).replace(/\n/g, '<br>') || '<em>(empty message)</em>'}</div>
+    </div>
+    <p class="rp-ai" id="rp-ai">Preparing AI suggested reply…</p>
     <label>To<input id="rp-to" value="${esc(q.email || '')}" readonly></label>
     <label>Subject<input id="rp-s" value="${esc('Re: ' + (q.subject || 'Your message to ' + projectName))}"></label>
-    <label>Message<textarea id="rp-b" rows="12" dir="auto"></textarea></label>
-    <footer><button class="primary" type="button" id="rp-send">Send</button><button class="ghost" type="button" id="rp-done" title="Already answered somewhere else">Mark as replied</button><span id="rp-st" role="status"></span></footer>`);
-  const $ = id => m.el.querySelector('#' + id), st = $('rp-st');
+    <label>Message<textarea id="rp-b" rows="9" dir="auto" placeholder="AI suggestion will appear here — or type your reply…"></textarea></label>
+    <div id="rp-alert" role="alert"></div>
+    <footer><button class="primary" type="button" id="rp-send">Send</button><button class="ghost" type="button" id="rp-done" title="Already answered somewhere else">Mark as replied</button></footer>`);
+
+  const $ = id => m.el.querySelector('#' + id);
+  const moreBtn = $('rp-more'), origTxt = $('rp-orig-txt');
+  if (moreBtn && origTxt) {
+    moreBtn.onclick = () => {
+      const open = origTxt.classList.toggle('clamp');
+      moreBtn.textContent = open ? 'Read more ▾' : 'Show less ▴';
+    };
+  }
+
   draftReply(projectId, q).then(d => {
-    $('rp-s').value = d.subject || $('rp-s').value; $('rp-b').value = d.body || '';
-    $('rp-ai').innerHTML = d.sure ? '✓ The facts in Settings answer this message. Check it and press Send.' : `<b>Check this one:</b> ${esc(d.why || 'the facts in Settings do not fully answer it')}. Edit the reply before sending.`;
+    $('rp-s').value = d.subject || $('rp-s').value;
+    if (!$('rp-b').value.trim()) $('rp-b').value = d.body || '';
+    $('rp-ai').innerHTML = d.sure
+      ? '✓ <b>Suggested reply ready</b> (matches Settings facts). Review or edit below, then press <b>Send</b>.'
+      : `<b>Suggested draft ready:</b> ${esc(d.why || 'check details before sending')}. Edit if needed, then press <b>Send</b>.`;
     $('rp-ai').classList.toggle('warn', !d.sure);
-  }).catch(e => { $('rp-ai').textContent = 'The AI could not write a draft (' + e.message + '). Write the reply here.'; $('rp-ai').classList.add('warn'); });
+  }).catch(e => {
+    $('rp-ai').textContent = 'AI draft unavailable (' + e.message + '). Type your reply below.';
+    $('rp-ai').classList.add('warn');
+  });
+
   $('rp-send').onclick = async e => {
-    const b = e.currentTarget, body = $('rp-b').value.trim();
-    if (!body) { st.textContent = 'Write the reply first.'; return; }
-    b.disabled = true; st.textContent = 'Sending…';
-    try { await sendReply(projectId, q, $('rp-s').value.trim(), body); q.replied = true; q.how = 'by hand'; m.close(); onDone?.('Sent'); }
-    catch (x) { b.disabled = false; st.textContent = x.message; }
+    const b = e.currentTarget, body = $('rp-b').value.trim(), subj = $('rp-s').value.trim(), alertEl = $('rp-alert');
+    alertEl.className = ''; alertEl.textContent = '';
+    if (!body) { alertEl.className = 'rp-err'; alertEl.textContent = 'Write a reply first.'; return; }
+    b.disabled = true; b.textContent = 'Sending…';
+    try {
+      const res = await sendReply(projectId, q, subj, body);
+      q.replied = true; q.how = 'by hand'; q.repliedOn = new Date().toISOString().slice(0, 10);
+      m.el.querySelector('.rp-box').innerHTML = `<header><div><h2 class="ok">✓ Sent</h2><p>Your reply was delivered.</p></div><button class="ghost" type="button" data-x aria-label="Close">✕</button></header>
+        <div class="rp-sent-ok">
+          <div><b>From:</b> ${esc(res.from || s.replyFrom || '—')}</div>
+          <div><b>To:</b> ${esc(res.to || q.email || '—')}</div>
+          ${(res.cc || s.replyCc) ? `<div><b>CC:</b> ${esc(res.cc || s.replyCc)}</div>` : ''}
+          <div><b>Subject:</b> ${esc(subj)}</div>
+        </div>
+        <footer><button class="primary" type="button" data-x>Done</button></footer>`;
+      onDone?.('✓ Sent');
+    } catch (x) {
+      b.disabled = false; b.textContent = 'Send';
+      alertEl.className = 'rp-err';
+      alertEl.textContent = x.message || 'Could not send email.';
+    }
   };
+
   $('rp-done').onclick = async e => {
-    e.currentTarget.disabled = true;
-    try { await markReplied(projectId, q.id); q.replied = true; q.how = 'by hand'; m.close(); onDone?.('Marked as replied'); }
-    catch (x) { e.currentTarget.disabled = false; st.textContent = x.message; }
+    const b = e.currentTarget, alertEl = $('rp-alert');
+    b.disabled = true; alertEl.className = ''; alertEl.textContent = '';
+    try {
+      await markReplied(projectId, q.id);
+      q.replied = true; q.how = 'by hand'; q.repliedOn = new Date().toISOString().slice(0, 10);
+      m.close();
+      onDone?.('✓ Marked as replied');
+    } catch (x) {
+      b.disabled = false;
+      alertEl.className = 'rp-err';
+      alertEl.textContent = x.message || 'Failed to update status.';
+    }
   };
 }
