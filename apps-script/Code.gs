@@ -57,7 +57,9 @@ PRESETS['deeptech'] = { kind: 'ideas', stages: ['Registered', 'Approved'], appro
   targetRange: { GP: [250, 300], STEM: [200, 250] }, lastYear: 473 };
 PRESETS['iot-eg'] = { kind: 'ideas', stages: ['Registered', 'Approved'], approvedStage: 'Approved', dedupe: true, dedupeKeep: 'last', filterMode: 'egypt', levels: true,
   sheet: 'https://docs.google.com/spreadsheets/d/1nrKhhC-NO95w2NK32NK0nozjLRQJP3EXLXPiZTv-9iY',
+  teamsTab: /2026\s*[-–\/]\s*2027|٢٠٢٦\s*[-–\/]\s*٢٠٢٧/,
   gpSheet: 'https://docs.google.com/spreadsheets/d/1GPMIcgiKsWZ_Z2qU8fO6AdbAwWtFAJ-2PjMoiueMt9Q',
+  gpTab: /2026\s*[-–\/]\s*2027|٢٠٢٦\s*[-–\/]\s*٢٠٢٧/,
   targetRange: { GP: [250, 300], STEM: [200, 250] }, lastYear: 757 };
 PRESETS['iot-ae'] = { kind: 'ideas', dedupe: true, dedupeKeep: 'last', filterMode: 'uae', lastYear: 524, target: 576 };
 var OPEN_NOW = ['seaperch-na', 'deeptech', 'iot-eg'];
@@ -250,8 +252,17 @@ function cellStr_(v) {
 }
 function readTab_(url, tab) {
   var ss = openSheet_(url);
-  var sh = tab ? ss.getSheetByName(tab) : ss.getSheets()[0];
-  if (!sh) throw new Error('Tab not found: ' + tab);
+  var sh = null;
+  if (tab instanceof RegExp) {
+    sh = ss.getSheets().filter(function (s) { return tab.test(s.getName()); })[0] || null;
+    if (!sh) throw new Error('Tab matching ' + tab + ' not found.');
+  } else if (tab) {
+    var want = String(tab).trim().toLowerCase();
+    sh = ss.getSheetByName(tab) || ss.getSheets().filter(function (s) { return s.getName().trim().toLowerCase() === want; })[0] || null;
+    if (!sh) throw new Error('Tab not found: ' + tab);
+  } else {
+    sh = ss.getSheets()[0];
+  }
   var values = sh.getDataRange().getValues();
   if (!values.length) return [];
   var heads = values.shift().map(function (h) { return String(h).split('|')[0].trim(); }); // Forminator "Label|type-n"

@@ -88,7 +88,7 @@ Whenever `apps-script/Code.gs` is updated:
 ## 6. Current Testing Mode & Apps Script Reminder
 
 - **Active Testing Focus (Mac Only):** Build and test locally on Mac (`CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac --publish never`) until the user explicitly says **"طلع ويندز"** / publish Windows, Web, and Android — avoiding unnecessary CI/token runs during test iterations.
-- **Apps Script (`apps-script/Code.gs`):** Paste/deploy the updated `apps-script/Code.gs` to Google Apps Script (keeping `verify_()` and `CLIENT_ID` intact). Run `installWarmTrigger()` once in Apps Script if you want 5-minute background cache warming for 4–5 concurrent projects (1,000–20,000 rows).
+- **Apps Script (`apps-script/Code.gs`):** Version 9 deployed — `iot-eg` reads strictly from the `2026-2027` tab (`/2026\s*[-–\/]\s*2027/`) in both the STEM High Schools sheet and GP Graduation Projects sheet (ignoring older season tabs). Keep `verify_()` and `CLIENT_ID` intact.
 
 ---
 
