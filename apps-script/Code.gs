@@ -186,7 +186,7 @@ function config_(id) {
   c.filSheetGp = s.filSheetGp && sheetId_(s.filSheetGp) ? s.filSheetGp : (PRESETS[id] || {}).filSheetGp;
   ['filTeam', 'filEmail', 'member1Email', 'filMember1Email', 'filTab', 'filTabGp', 'level', 'teamsTab', 'gpTab'].forEach(function (k) { if (s[k]) c[k] = s[k]; });
   c.confirmed = (c.filSheet || c.filSheetGp) ? matches_(id) : {};
-  c.hideTests = !!app.hideTests;
+  c.hideTests = app.hideTests !== false;
   return c;
 }
 
@@ -532,14 +532,19 @@ function pdf_(name, html) {
 // Pure part (no Google services) — also run by tests/summarize.test.mjs
 // =====================================================================
 
-var TEST_WORD = /(^|[^a-z])(test|gie)([^a-z]|$)/i;   // a team / school named "test" or "GIE"
+var TEST_WORD = /(^|[^a-z])(test|gie)([^a-z]|$)|تجرب[ةه]|تست/i;   // a team / person / school named "test", "GIE", or "تجربة"
 
-// A row is a test when any email is a GIE address, or the team / school / organisation says "test" or "GIE".
-// Only applied when Settings → "Hide test registrations" is on (off by default, so IT tests count while we check the numbers).
+// A row is a test when any email is @gie.xyz / @gie.ae (or starts with test@), or team / supervisor / school / org says "test" or "GIE".
+// Enabled by default so test rows never pollute live numbers.
 function isTest_(row, c) {
-  var emails = (c.email || []).map(function (k) { return String(row[k] || ''); });
-  if (emails.some(function (e) { return /@gie\.(xyz|ae)\s*$/i.test(e); })) return true;
-  return (c.testFields || [c.team]).some(function (k) { return TEST_WORD.test(String(row[k] || '').trim()); });
+  var emailCols = (c.email || []).concat(c.member1Email ? [c.member1Email] : [])
+    .concat(Object.keys(row || {}).filter(function (k) { return /e-?mail|البريد/i.test(k); }));
+  for (var i = 0; i < emailCols.length; i++) {
+    var em = String(row[emailCols[i]] || '').trim();
+    if (/@gie\.(xyz|ae)\b/i.test(em) || /^test@/i.test(em)) return true;
+  }
+  var nameCols = (c.testFields || []).concat([c.team, c.supervisor, c.org].filter(Boolean));
+  return nameCols.some(function (k) { return TEST_WORD.test(String(row[k] || '').trim()); });
 }
 
 function esc_(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]; }); }

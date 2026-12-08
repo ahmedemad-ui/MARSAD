@@ -88,7 +88,7 @@ Whenever `apps-script/Code.gs` is updated:
 ## 6. Current Testing Mode & Apps Script Reminder
 
 - **Active Testing Focus (Mac Only):** Build and test locally on Mac (`CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac --publish never`) until the user explicitly says **"طلع ويندز"** / publish Windows, Web, and Android — avoiding unnecessary CI/token runs during test iterations.
-- **Apps Script (`apps-script/Code.gs`):** Version 9 deployed — `iot-eg` reads strictly from the `2026-2027` tab (`/2026\s*[-–\/]\s*2027/`) in both the STEM High Schools sheet and GP Graduation Projects sheet (ignoring older season tabs). Keep `verify_()` and `CLIENT_ID` intact.
+- **Apps Script (`apps-script/Code.gs`):** Version 11 deployed — `iot-eg` reads strictly from the `2026-2027` tab (`/2026\s*[-–\/]\s*2027/`) in both the STEM High Schools sheet and GP Graduation Projects sheet, and `hideTests` is enabled by default (excluding any `test` / `تجربة` name or `@gie.xyz` / `@gie.ae` email across team, supervisor, school/org, and email fields). Keep `verify_()` and `CLIENT_ID` intact.
 
 ---
 
