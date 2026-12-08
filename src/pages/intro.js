@@ -34,6 +34,7 @@ export function renderIntro(root) {
   try { from = JSON.parse(sessionStorage.getItem('marsad.dive')); sessionStorage.removeItem('marsad.dive'); } catch { /* none */ }
 
   // Start stars → MARSAD → Globe immediately at 0ms (never leave a blank screen while waiting for sheets).
+  document.body.classList.add('immersive');
   const initialCounts = peekSummary() || {};
   const scene = startIntro({ canvas: $('#sky'), pinsEl: $('#pins'), onText: setText, onPick: pick, counts: initialCounts, from, projects: PROJECTS, locked: p => !canOpen(me, p) });
 
@@ -57,7 +58,6 @@ export function renderIntro(root) {
   $('#co').onclick = () => { if (picked && canOpen(me, picked)) location.hash = '/p/' + picked.id; };
   const esc_ = e => { if (e.key === 'Escape') card.classList.remove('on'); };
   addEventListener('keydown', esc_);
-  document.body.classList.add('immersive');
 
   return () => { alive = false; scene?.destroy(); removeEventListener('keydown', esc_); document.body.classList.remove('immersive'); };
 }

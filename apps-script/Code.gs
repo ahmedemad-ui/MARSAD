@@ -54,6 +54,8 @@ PRESETS['fanni'] = { kind: 'ideas', stages: ['Registered', 'Approved', 'Semi-fin
 // A column in the sheet says school or university (Settings → "School / university column"; found by name otherwise).
 // Targets this year: GP 250–300 · STEM 200–250 (a range). No payment, no Order ID. Kits are free (Kits plan in More details).
 PRESETS['deeptech'] = { kind: 'ideas', stages: ['Registered', 'Approved'], approvedStage: 'Approved', dedupe: true, dedupeKeep: 'last', filterMode: 'egypt', levels: true,
+  teamsTab: /2026\s*[-–\/]\s*2027|٢٠٢٦\s*[-–\/]\s*٢٠٢٧/,
+  gpTab: /2026\s*[-–\/]\s*2027|٢٠٢٦\s*[-–\/]\s*٢٠٢٧/,
   targetRange: { GP: [250, 300], STEM: [200, 250] }, lastYear: 473 };
 PRESETS['iot-eg'] = { kind: 'ideas', stages: ['Registered', 'Approved'], approvedStage: 'Approved', dedupe: true, dedupeKeep: 'last', filterMode: 'egypt', levels: true,
   sheet: 'https://docs.google.com/spreadsheets/d/1nrKhhC-NO95w2NK32NK0nozjLRQJP3EXLXPiZTv-9iY',
@@ -93,7 +95,8 @@ function doPost(e) {
       case 'kitPlan': canSee_(user, req.id); out = kitPlanSave_(user, req.id, req.row || {}); break;
       case 'pipeline': canSee_(user, req.id); out = pipelineSave_(user, req.id, req.row || {}, !!req.remove); break;
       case 'interested': canSee_(user, req.id); out = interestedSave_(user, req.id, req.row || {}, !!req.remove); break;
-      case 'createFiltrationSheet': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = createFiltrationSheet_(user, req.id); break;
+      case 'createFiltrationSheet': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = createFiltrationSheet_(user, req.id, req); break;
+      case 'setGov': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = setGov_(user, req.id, req.key, req.governorate); break;
       default: out = { ok: false, error: 'Unknown action' };
     }
   } catch (err) {
@@ -254,7 +257,8 @@ function readTab_(url, tab) {
   var ss = openSheet_(url);
   var sh = null;
   if (tab instanceof RegExp) {
-    sh = ss.getSheets().filter(function (s) { return tab.test(s.getName()); })[0] || null;
+    var sheets = ss.getSheets();
+    sh = sheets.filter(function (s) { return tab.test(s.getName()); })[0] || (sheets.length === 1 ? sheets[0] : null);
     if (!sh) throw new Error('Tab matching ' + tab + ' not found.');
   } else if (tab) {
     var want = String(tab).trim().toLowerCase();
@@ -308,6 +312,7 @@ function project_(id) {
   var tabs = dataTabs_(id);
   applyShipping_(out, tabs.ship); // always fresh, single Data sheet open
   applyMessages_(id, out, tabs.msg);
+  applyGovOverrides_(out, tabs.govs);
   if (KIT_PLAN.indexOf(id) >= 0) out.kitPlan = tabs.kitPlan;
   if (ROBOTICS.indexOf(id) >= 0) {
     applyPipeline_(out, tabs.pipeline);
@@ -406,6 +411,7 @@ function markKit_(user, projectId, key, shipped, note) {
 var KIT_HEAD = ['Project', 'Team key', 'Team', 'Kit type', 'Needed', 'Missing', 'Contact needed', 'Done', 'Note', 'By', 'On'];
 var PIPE_HEAD = ['Project', 'Id', 'Contact name', 'Phone', 'Email', 'Team name', 'Center name', 'Teams', 'Added by', 'Added on'];
 var INT_HEAD = ['Project', 'Id', 'Contact name', 'Phone', 'Email', 'Team name', 'Center name', 'Teams', 'Added by', 'Added on'];
+var GOV_HEAD = ['Project', 'Team key', 'Governorate', 'By', 'On'];
 function dataBook_() {
   var id = PropertiesService.getScriptProperties().getProperty('DATA_SHEET') || setup();
   return SpreadsheetApp.openById(id);
@@ -428,9 +434,14 @@ function dataTabs_(projectId) {
   msg.sh = shMsg;
   var mv = shMsg.getDataRange().getValues();
   for (var i = 1; i < mv.length; i++) if (mv[i][0] === projectId) msg.m[String(mv[i][1])] = { row: i + 1, seen: mv[i][2], replied: mv[i][3] === true || mv[i][3] === 'TRUE', on: mv[i][4], by: mv[i][5], how: mv[i][6] };
+  var shGov = ss.getSheetByName('GovOverrides'), govs = {};
+  if (shGov) shGov.getDataRange().getValues().slice(1).forEach(function (r) {
+    if (r[0] === projectId && r[1] && r[2]) govs[String(r[1])] = String(r[2]);
+  });
   return {
     ship: ship,
     msg: msg,
+    govs: govs,
     kitPlan: KIT_PLAN.indexOf(projectId) >= 0 ? rowsFromSheet_(ss.getSheetByName('KitPlan'), KIT_HEAD, projectId) : [],
     pipeline: ROBOTICS.indexOf(projectId) >= 0 ? rowsFromSheet_(ss.getSheetByName('Pipeline'), PIPE_HEAD, projectId) : [],
     interested: ROBOTICS.indexOf(projectId) >= 0 ? rowsFromSheet_(ss.getSheetByName('Interested'), INT_HEAD, projectId) : []
@@ -652,16 +663,22 @@ function dedupeRows_(rows, c) {
   };
   var keepLast = c.dedupeKeep === 'last';
   var ordered = keepLast ? rows.slice().reverse() : rows;
-  var seen = {}, kept = [], dups = 0;
+  var seen = {}, kept = [], dupRows = [], dups = 0;
+  var keyLabel = function (k) { return k.indexOf('te:') === 0 ? 'Same team name + email' : k.indexOf('em:') === 0 ? 'Same supervisor + member1 email' : 'Same team name + phone'; };
   ordered.forEach(function (r) {
     var ks = keysOf(r);
     if (!ks.length) { kept.push(r); return; }
-    if (ks.some(function (k) { return seen[k]; })) { dups++; return; }
+    var hit = ks.filter(function (k) { return seen[k]; })[0];
+    if (hit) {
+      dups++;
+      dupRows.push({ row: r, reason: 'Duplicate (' + keyLabel(hit) + (keepLast ? ' — newer submission kept' : ' — earlier submission kept') + ')' });
+      return;
+    }
     ks.forEach(function (k) { seen[k] = true; });
     kept.push(r);
   });
   if (keepLast) kept.reverse();
-  return { rows: kept, duplicates: dups };
+  return { rows: kept, duplicates: dups, dupRows: dupRows };
 }
 
 // Automated filtration rules for Egypt (Deep Tech / AI & IoT) and UAE (UAE AI & IoT).
@@ -681,13 +698,14 @@ function gradYearOf_(r, c) {
 }
 function classifyRow_(r, c, aiVerdict) {
   var mode = c.filterMode;
-  if (!mode) return { ok: true, yellow: false, reasons: [], bucket: 'ready' };
+  if (!mode) return { ok: true, yellow: false, ideaFlag: false, reasons: [], bucket: 'ready' };
   var ideaTxt = ideaTextOf_(r, c);
   var ideaOk = aiVerdict != null ? !!aiVerdict : (ideaTxt.length >= 6 && AI_IDEA_RE.test(ideaTxt));
-  var reasons = [], yellow = false, bucket = 'ready';
+  var reasons = [], notes = [], yellow = false, ideaFlag = false, bucket = 'ready';
   if (!ideaOk) {
-    reasons.push(mode === 'uae' ? 'Idea needs AI/smart review' : 'Idea not clearly AI / Deep Tech');
-    yellow = true; bucket = 'unrelated';
+    ideaFlag = true;
+    yellow = true;
+    notes.push(mode === 'uae' ? 'Check AI/smart relevance' : 'Check AI / Deep Tech relevance');
   }
   if (mode === 'egypt') {
     var lv = levelOf_(r, c);
@@ -695,14 +713,11 @@ function classifyRow_(r, c, aiVerdict) {
       var org = String(r[c.org] || '').trim();
       if (STEM_RE.test(org)) { /* confirmed STEM */ }
       else if (NON_STEM_RE.test(org) || !org) {
-        reasons.push('Not a STEM school');
-        yellow = true; if (bucket === 'ready') bucket = 'non_stem';
-      } else if (EGYPT_STEM_CITIES.test(org) || org.length < 30) {
-        reasons.push('Need review to confirm school');
-        yellow = true; if (bucket === 'ready') bucket = 'school_review';
+        reasons.push('Not a STEM school (' + (org || 'empty') + ')');
+        yellow = true; bucket = 'non_stem';
       } else {
-        reasons.push('Need review to confirm school');
-        yellow = true; if (bucket === 'ready') bucket = 'school_review';
+        reasons.push('Need review to confirm school (' + org + ')');
+        yellow = true; bucket = 'school_review';
       }
     } else if (lv === 'GP') {
       var gy = gradYearOf_(r, c);
@@ -710,28 +725,28 @@ function classifyRow_(r, c, aiVerdict) {
         var has2027 = /2027|٢٠٢٧|fourth|4th|final|senior|رابع|بكالوريوس/i.test(gy);
         var hasOther = /202[0-689]|203\d|٢٠٢[٠-٦٨٩]|1st|2nd|3rd|first|second|third|freshman|sophomore|junior|اولى|أولى|تانية|ثانية|تالتة|ثالثة/i.test(gy);
         if (hasOther && !has2027) {
-          reasons.push('GP graduation year is not 2027');
-          yellow = true; if (bucket === 'ready') bucket = 'not_2027';
+          reasons.push('GP graduation year is not 2027 (' + gy + ')');
+          yellow = true; bucket = 'not_2027';
         }
       }
     }
   }
-  return { ok: reasons.length === 0, yellow: yellow, reasons: reasons, bucket: bucket };
+  return { ok: reasons.length === 0, yellow: yellow, ideaFlag: ideaFlag, reasons: reasons, notes: notes, bucket: bucket };
 }
 function autoFilter_(rows, c) {
   if (!c.filterMode) return null;
-  var counts = { total: rows.length, passed: 0, unrelated: 0, nonStem: 0, schoolReview: 0, notGrad2027: 0, flagged: 0 };
+  var counts = { total: rows.length, passed: 0, unrelated: 0, ideaCheck: 0, nonStem: 0, schoolReview: 0, notGrad2027: 0, flagged: 0 };
   var items = rows.map(function (r, idx) {
     var res = classifyRow_(r, c, null);
+    if (res.ideaFlag) counts.ideaCheck++;
     if (res.ok) counts.passed++;
     else {
       counts.flagged++;
-      if (res.bucket === 'unrelated') counts.unrelated++;
-      else if (res.bucket === 'non_stem') counts.nonStem++;
+      if (res.bucket === 'non_stem') counts.nonStem++;
       else if (res.bucket === 'school_review') counts.schoolReview++;
       else if (res.bucket === 'not_2027') counts.notGrad2027++;
     }
-    return { i: idx, ok: res.ok, yellow: res.yellow, bucket: res.bucket, reasons: res.reasons };
+    return { i: idx, ok: res.ok, yellow: res.yellow, ideaFlag: res.ideaFlag, bucket: res.bucket, reasons: res.reasons, notes: res.notes };
   });
   return { mode: c.filterMode, counts: counts, items: items };
 }
@@ -807,6 +822,7 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
       key: String(r[c.paidId] || r['Submission ID'] || r[c.team] || ''), paid: isP,
       team: r[c.team] || '', track: cleanTrack_(r[c.track]), date: iso_(parseDate_(r[c.date])),
       country: String(r[c.country] || '').trim(), governorate: c.place && egypt(r) ? governorate_(r[c.place], r[c.city]) : '',
+      rawGov: c.place ? String(r[c.place] || r[c.city] || '').trim() : '',
       stage: stageOf(r), kit: kitFor(r, isP), members: isP ? !!withMembers[String(r[c.team] || '').trim().toLowerCase()] : null,
       level: c.levels ? levelOf_(r, c) : '', people: (perTeam[String(r[c.team] || '').trim().toLowerCase()] || {}).people || null,
       girls: (perTeam[String(r[c.team] || '').trim().toLowerCase()] || {}).girls || 0,
@@ -1188,105 +1204,371 @@ function analysis_(id, fresh) {
   return a;
 }
 
-// ---------- Automated filtration Google Sheet export (on Drive, shared with requester) ----------
-function aiCheckIdeasBatch_(rows, c) {
-  var key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
-  if (!key || !rows.length) return {};
-  var verdicts = {};
-  var batchSize = 35;
-  for (var i = 0; i < rows.length && i < 210; i += batchSize) {
-    var slice = rows.slice(i, i + batchSize).map(function (r, idx) {
-      return { i: i + idx, team: String(r[c.team] || ''), idea: ideaTextOf_(r, c).slice(0, 350) };
-    });
-    var rule = c.filterMode === 'uae'
-      ? 'true if the idea uses AI, machine learning, smart tech, IoT, robotics, or intelligent automation; false if clearly unrelated or empty.'
-      : 'true if the idea is related to AI or Deep Tech (ML, IoT, robotics, biotech, nanotech, quantum, advanced hardware/software engineering); false if clearly unrelated or empty.';
-    var prompt = 'Classify each student competition idea. ' + rule + ' Return JSON array of {"i": number, "ok": boolean}.\n' + JSON.stringify(slice);
-    try {
-      var res = gemini_(prompt, true);
-      if (Array.isArray(res)) res.forEach(function (x) { if (x && typeof x.i === 'number') verdicts[x.i] = !!x.ok; });
-    } catch (e) { /* fall back to keyword classification for this batch */ }
-  }
-  return verdicts;
+// ---------- Automated filtration Google Sheet export (single unified sheet, fast batch formatting, transferred to requester) ----------
+function setGov_(user, projectId, key, gov) {
+  if (user.viewer) throw new Error('Not allowed.');
+  if (!key || !gov) throw new Error('Missing team key or governorate.');
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    upsert_('GovOverrides', GOV_HEAD, projectId, key, [projectId, String(key), String(gov).trim(), user.email || '', new Date()]);
+    return { ok: true, key: String(key), governorate: String(gov).trim() };
+  } finally { lock.releaseLock(); }
 }
 
-function writeFilteredTab_(ss, name, headers, rows, opts) {
+function applyGovOverrides_(p, govs) {
+  if (!p || !p.lists || !govs || !Object.keys(govs).length) return p;
+  var changed = false;
+  p.lists.teams.forEach(function (t) {
+    if (govs[t.key]) { t.governorate = govs[t.key]; changed = true; }
+  });
+  if (changed) {
+    var byGov = {};
+    p.lists.teams.forEach(function (t) {
+      if (t.paid && t.governorate) byGov[t.governorate] = (byGov[t.governorate] || 0) + 1;
+    });
+    p.byGovernorate = byGov;
+  }
+  return p;
+}
+
+function cleanFilHeaders_(headers) {
+  var skip = /^(date|time|user\s*ip|ip\s*address|submission\s*id)$/i;
+  var out = headers.filter(function (h) { return !skip.test(String(h || '').trim()); });
+  // Ensure School / University column appears first if present
+  var schIdx = -1;
+  for (var i = 0; i < out.length; i++) {
+    if (/school|university|المدرسة|الجامعة/i.test(out[i]) && !/or\s*university/i.test(out[i])) { schIdx = i; break; }
+  }
+  if (schIdx > 0) {
+    var col = out.splice(schIdx, 1)[0];
+    out.unshift(col);
+  }
+  return out;
+}
+
+function readExistingNotes_(ss, tabNames, c) {
+  var map = {};
+  tabNames.forEach(function (nm) {
+    var sh = ss.getSheetByName(nm);
+    if (!sh) return;
+    var vals = sh.getDataRange().getValues();
+    if (vals.length < 2) return;
+    var h = vals[0].map(function (x) { return String(x || '').trim(); });
+    var appI = h.indexOf('Approved?'), noteI = h.indexOf('Notes');
+    var teamI = c.team ? h.indexOf(c.team) : -1;
+    var emailI = (c.email && c.email[0]) ? h.indexOf(c.email[0]) : -1;
+    if (appI < 0 && noteI < 0) return;
+    for (var r = 1; r < vals.length; r++) {
+      var tk = teamI >= 0 ? normName_(vals[r][teamI]) : '';
+      var ek = emailI >= 0 ? normEmail_(vals[r][emailI]) : '';
+      var k = tk || ek;
+      if (!k) continue;
+      map[k] = {
+        approved: appI >= 0 ? vals[r][appI] === true || vals[r][appI] === 'TRUE' : true,
+        notes: noteI >= 0 ? String(vals[r][noteI] || '') : ''
+      };
+    }
+  });
+  return map;
+}
+
+function styleTableBatch_(sh, numRows, numCols, rowBgs, headers, opts) {
+  opts = opts || {};
+  sh.setFrozenRows(1);
+  // Header styling
+  var hdrRange = sh.getRange(1, 1, 1, numCols);
+  hdrRange.setFontWeight('bold').setBackground('#1E1B4B').setFontColor('#FFFFFF').setFontSize(10).setVerticalAlignment('middle');
+  sh.setRowHeight(1, 38);
+
+  // Column widths by header semantics (clean on both laptop and mobile)
+  for (var col = 1; col <= numCols; col++) {
+    var h = String(headers[col - 1] || '');
+    var w = 165;
+    if (/^approved\??$/i.test(h)) w = 90;
+    else if (/review flag|status/i.test(h)) w = 175;
+    else if (/reason/i.test(h)) w = 250;
+    else if (/notes/i.test(h)) w = 190;
+    else if (/school|university|المدرسة|الجامعة/i.test(h)) w = 220;
+    else if (/team\s*name|اسم الفريق/i.test(h)) w = 185;
+    else if (/idea|project|desc|abstract|فكرة|مشروع/i.test(h)) w = 300;
+    else if (/email|البريد/i.test(h)) w = 210;
+    else if (/phone|mobile|whatsapp|هاتف|موبايل/i.test(h)) w = 140;
+    else if (/gender|year|grad|gov|class|track|level/i.test(h)) w = 125;
+    sh.setColumnWidth(col, w);
+  }
+
+  if (numRows > 0) {
+    var dataRange = sh.getRange(2, 1, numRows, numCols);
+    dataRange.setBackgrounds(rowBgs)
+      .setFontColor('#0F172A')
+      .setFontSize(10)
+      .setVerticalAlignment('middle')
+      .setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP)
+      .setBorder(true, true, true, true, true, true, '#CBD5E1', SpreadsheetApp.BorderStyle.SOLID);
+    sh.setRowHeights(2, numRows, 34);
+    try { sh.getRange(1, 1, numRows + 1, numCols).createFilter(); } catch (e) {}
+  }
+}
+
+function writeCleanTab_(ss, name, headers, items, opts, c, savedNotes) {
+  opts = opts || {};
   var sh = ss.getSheetByName(name) || ss.insertSheet(name);
   sh.clear();
-  var outHeaders = opts.withCheck ? ['Approved?', 'Filtration Status', 'Notes'].concat(headers) : headers;
-  sh.appendRow(outHeaders);
-  sh.setFrozenRows(1);
-  sh.getRange(1, 1, 1, outHeaders.length).setFontWeight('bold').setBackground('#14161A').setFontColor('#FFFFFF');
-  if (!rows.length) return sh;
-  var data = rows.map(function (item) {
+  try { var fl = sh.getFilter(); if (fl) fl.remove(); } catch (e) {}
+
+  var prefix = opts.isReady ? ['Approved?', 'Review Flag', 'Notes']
+    : opts.withReason ? ['Removal Reason'] : [];
+  var outHeaders = prefix.concat(headers);
+  var numCols = outHeaders.length;
+
+  var allRows = [outHeaders];
+  var rowBgs = [];
+
+  items.forEach(function (item, idx) {
     var r = item.row || item;
     var base = headers.map(function (h) { return r[h] != null ? r[h] : ''; });
-    return opts.withCheck ? [!!item.ok, item.ok ? 'Approved' : 'Needs Review', (item.reasons || []).join(' · ')].concat(base) : base;
+    var row;
+    var bg = idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC';
+
+    if (opts.isReady) {
+      var tk = c.team ? normName_(r[c.team]) : '';
+      var ek = (c.email && c.email[0]) ? normEmail_(r[c.email[0]]) : '';
+      var prev = (savedNotes && (savedNotes[tk] || savedNotes[ek])) || null;
+      var flag = item.notes && item.notes.length ? item.notes.join(' · ') : 'Ready';
+      if (item.ideaFlag) bg = '#FEF3C7'; // Soft readable amber for soft-flagged ideas
+      row = [prev ? prev.approved : true, flag, prev ? prev.notes : ''].concat(base);
+    } else if (opts.withReason) {
+      if (opts.issueTint) bg = opts.issueTint;
+      row = [item.reason || (item.reasons || []).join(' · ') || 'Flagged'].concat(base);
+    } else {
+      row = base;
+    }
+    allRows.push(row);
+    var bgRow = [];
+    for (var col = 0; col < numCols; col++) bgRow.push(bg);
+    rowBgs.push(bgRow);
   });
-  sh.getRange(2, 1, data.length, outHeaders.length).setValues(data);
-  if (opts.withCheck) {
-    sh.getRange(2, 1, data.length, 1).insertCheckboxes();
-    rows.forEach(function (item, idx) {
-      if (item.yellow) sh.getRange(idx + 2, 1, 1, outHeaders.length).setBackground('#FFF3B0');
-    });
-  } else if (opts.highlightAllYellow) {
-    sh.getRange(2, 1, data.length, outHeaders.length).setBackground('#FFF3B0');
+
+  sh.getRange(1, 1, allRows.length, numCols).setValues(allRows);
+  if (opts.isReady && items.length) {
+    sh.getRange(2, 1, items.length, 1).insertCheckboxes();
   }
+  styleTableBatch_(sh, items.length, numCols, rowBgs, outHeaders, opts);
   return sh;
 }
 
-function buildOneFiltrationSheet_(user, id, label, sheetUrl, tabName, srcLevel, baseCfg) {
+function writeSummaryTab_(ss, title, stats, isDual, userEmail) {
+  var sh = ss.getSheetByName('Summary') || ss.insertSheet('Summary', 0);
+  sh.clear();
+  try { var fl = sh.getFilter(); if (fl) fl.remove(); } catch (e) {}
+
+  var rows = [
+    [title, '', '', ''],
+    ['Generated', Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd HH:mm') + ' (Cairo)', 'Requested by', userEmail || '']
+  ];
+  if (isDual) {
+    rows.push(['Metric', 'GP', 'STEM', 'Total']);
+    var add = function (label, g, s) { rows.push([label, g, s, (g || 0) + (s || 0)]); };
+    add('Registered (raw in 2026-2027)', stats.GP.raw, stats.STEM.raw);
+    add('Test rows excluded', stats.GP.tests, stats.STEM.tests);
+    add('Removed for duplicate (kept latest)', stats.GP.dups, stats.STEM.dups);
+    add('Unique teams before filtration', stats.GP.unique, stats.STEM.unique);
+    add('Removed: School review (STEM)', 0, stats.STEM.schoolReview);
+    add('Removed: Non-STEM school (STEM)', 0, stats.STEM.nonStem);
+    add('Removed: Not 2027 GP', stats.GP.not2027, 0);
+    add('After filtration (Ready)', stats.GP.ready, stats.STEM.ready);
+    add('Soft-flagged in Ready (Check idea relevance)', stats.GP.ideaCheck, stats.STEM.ideaCheck);
+  } else {
+    var st = stats.SINGLE;
+    rows.push(['Metric', 'Count', '', '']);
+    rows.push(['Registered (raw)', st.raw, '', '']);
+    rows.push(['Test rows excluded', st.tests, '', '']);
+    rows.push(['Removed for duplicate (kept latest)', st.dups, '', '']);
+    rows.push(['Unique teams before filtration', st.unique, '', '']);
+    if (st.schoolReview) rows.push(['Removed: School review', st.schoolReview, '', '']);
+    if (st.nonStem) rows.push(['Removed: Non-STEM school', st.nonStem, '', '']);
+    if (st.not2027) rows.push(['Removed: Not 2027 GP', st.not2027, '', '']);
+    rows.push(['After filtration (Ready)', st.ready, '', '']);
+    rows.push(['Soft-flagged in Ready (Check idea relevance)', st.ideaCheck, '', '']);
+  }
+
+  var nRows = rows.length, nCols = isDual ? 4 : 2;
+  var out = rows.map(function (r) { return r.slice(0, nCols); });
+  sh.getRange(1, 1, nRows, nCols).setValues(out);
+
+  // Format Summary cleanly for laptop & mobile
+  sh.getRange(1, 1, 1, nCols).merge().setFontWeight('bold').setFontSize(13).setBackground('#1E1B4B').setFontColor('#FFFFFF').setVerticalAlignment('middle');
+  sh.setRowHeight(1, 42);
+  sh.getRange(2, 1, 1, nCols).setBackground('#EEF2FF').setFontColor('#1E293B').setFontSize(10).setVerticalAlignment('middle');
+  sh.setRowHeight(2, 28);
+  sh.getRange(3, 1, 1, nCols).setFontWeight('bold').setBackground('#312E81').setFontColor('#FFFFFF').setFontSize(10).setVerticalAlignment('middle');
+  sh.setRowHeight(3, 34);
+
+  var bodyLen = nRows - 3;
+  var bgs = [], weights = [];
+  for (var i = 0; i < bodyLen; i++) {
+    var label = String(out[i + 3][0]);
+    var isReadyRow = label.indexOf('After filtration (Ready)') === 0;
+    var bg = isReadyRow ? '#DCFCE7' : (i % 2 === 0 ? '#FFFFFF' : '#F8FAFC');
+    var fw = isReadyRow ? 'bold' : 'normal';
+    var rBg = [], rFw = [];
+    for (var col = 0; col < nCols; col++) { rBg.push(bg); rFw.push(fw); }
+    bgs.push(rBg); weights.push(rFw);
+  }
+  sh.getRange(4, 1, bodyLen, nCols).setBackgrounds(bgs).setFontWeights(weights).setFontColor('#0F172A').setFontSize(10)
+    .setVerticalAlignment('middle').setBorder(true, true, true, true, true, true, '#CBD5E1', SpreadsheetApp.BorderStyle.SOLID);
+  sh.setRowHeights(4, bodyLen, 32);
+  sh.setColumnWidth(1, 310);
+  for (var c2 = 2; c2 <= nCols; c2++) sh.setColumnWidth(c2, 120);
+  sh.setFrozenRows(3);
+  return sh;
+}
+
+function processTrackForExport_(sheetUrl, tabName, srcLevel, baseCfg) {
   var raw = readTab_(sheetUrl, tabName);
   if (!raw.length) return null;
   var c = Object.assign({}, baseCfg);
   if (srcLevel) raw.forEach(function (r) { r._srcLevel = srcLevel; });
-  var heads = Object.keys(raw[0]).filter(function (k) { return k !== '_srcLevel'; });
-  autoCols_(heads, c);
-  var rows = raw.filter(function (r) { return !(c.hideTests && isTest_(r, c)); });
-  var dd = dedupeRows_(rows, c);
-  rows = dd.rows;
-  var aiVerdicts = aiCheckIdeasBatch_(rows, c);
-  var classified = rows.map(function (r, idx) {
-    var cl = classifyRow_(r, c, aiVerdicts[idx]);
-    return { row: r, ok: cl.ok, yellow: cl.yellow, bucket: cl.bucket, reasons: cl.reasons };
+  var rawHeads = Object.keys(raw[0]).filter(function (k) { return k !== '_srcLevel'; });
+  var heads = cleanFilHeaders_(rawHeads);
+  autoCols_(rawHeads, c);
+  var nonTests = raw.filter(function (r) { return !(c.hideTests && isTest_(r, c)); });
+  var testsCount = raw.length - nonTests.length;
+  var dd = dedupeRows_(nonTests, c);
+  var classified = dd.rows.map(function (r) {
+    var cl = classifyRow_(r, c, null);
+    return { row: r, ok: cl.ok, yellow: cl.yellow, ideaFlag: cl.ideaFlag, bucket: cl.bucket, reasons: cl.reasons, notes: cl.notes };
   });
-  var title = (NAMES[id] || id) + (label ? ' (' + label + ')' : '') + ' — Filtration ' + Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd HH:mm');
-  var ss = SpreadsheetApp.create(title);
-  var first = ss.getSheets()[0]; first.setName('All (Review)');
-  writeFilteredTab_(ss, 'All (Review)', heads, classified, { withCheck: true });
-
-  var ready = classified.filter(function (x) { return x.ok; }).map(function (x) { return x.row; });
-  var unrelated = classified.filter(function (x) { return x.bucket === 'unrelated'; }).map(function (x) { return x.row; });
-  writeFilteredTab_(ss, 'Unrelated ideas', heads, unrelated, { highlightAllYellow: true });
-
-  if (c.filterMode === 'egypt') {
-    if (!srcLevel || srcLevel === 'STEM') {
-      writeFilteredTab_(ss, 'Need review to confirm school', heads, classified.filter(function (x) { return x.bucket === 'school_review'; }).map(function (x) { return x.row; }), { highlightAllYellow: true });
-      writeFilteredTab_(ss, 'Non-STEM schools', heads, classified.filter(function (x) { return x.bucket === 'non_stem'; }).map(function (x) { return x.row; }), {});
-    }
-    if (!srcLevel || srcLevel === 'GP') {
-      writeFilteredTab_(ss, 'Not 2027 GP', heads, classified.filter(function (x) { return x.bucket === 'not_2027'; }).map(function (x) { return x.row; }), {});
-    }
-  }
-  writeFilteredTab_(ss, 'Ready after filtration', heads, ready, {});
-  if (user && user.email) { try { ss.addEditor(user.email); } catch (e) { /* non-blocking if same owner */ } }
   return {
-    id: ss.getId(), url: ss.getUrl(), title: title,
-    counts: { total: classified.length, duplicatesRemoved: dd.duplicates, ready: ready.length, unrelated: unrelated.length, flagged: classified.filter(function (x) { return !x.ok; }).length }
+    c: c, heads: heads,
+    stat: {
+      raw: raw.length, tests: testsCount, dups: dd.duplicates, unique: dd.rows.length,
+      schoolReview: classified.filter(function (x) { return x.bucket === 'school_review'; }).length,
+      nonStem: classified.filter(function (x) { return x.bucket === 'non_stem'; }).length,
+      not2027: classified.filter(function (x) { return x.bucket === 'not_2027'; }).length,
+      ready: classified.filter(function (x) { return x.ok; }).length,
+      ideaCheck: classified.filter(function (x) { return x.ok && x.ideaFlag; }).length
+    },
+    ready: classified.filter(function (x) { return x.ok; }),
+    dups: dd.dupRows,
+    schoolReview: classified.filter(function (x) { return x.bucket === 'school_review'; }),
+    nonStem: classified.filter(function (x) { return x.bucket === 'non_stem'; }),
+    not2027: classified.filter(function (x) { return x.bucket === 'not_2027'; })
   };
 }
 
-function createFiltrationSheet_(user, id) {
+function createFiltrationSheet_(user, id, req) {
   var c = config_(id);
   if (!c.sheet && !c.gpSheet) throw new Error('Add the registration sheet link in Settings first.');
   if (!c.filterMode) throw new Error('Automated filtration sheet export is configured for Egypt AI & IoT, Deep Tech, and UAE AI & IoT.');
+  req = req || {};
+
+  var isDual = !!(c.levels || c.gpSheet);
+  var gpRes = null, stemRes = null, singleRes = null;
+
   if (c.gpSheet) {
-    var stem = c.sheet ? buildOneFiltrationSheet_(user, id, 'STEM', c.sheet, c.teamsTab, 'STEM', c) : null;
-    var gp = buildOneFiltrationSheet_(user, id, 'GP', c.gpSheet, c.gpTab, 'GP', c);
-    if (!stem && !gp) throw new Error('No registrations found in the sheets.');
-    return { ok: true, dual: true, stem: stem, gp: gp };
+    if (c.sheet) stemRes = processTrackForExport_(c.sheet, c.teamsTab, 'STEM', c);
+    gpRes = processTrackForExport_(c.gpSheet, c.gpTab, 'GP', c);
+  } else if (c.levels) {
+    // Single sheet containing both GP and STEM
+    var allRes = processTrackForExport_(c.sheet, c.teamsTab, '', c);
+    if (allRes) {
+      var split = function (lv) {
+        var isLv = function (item) { return levelOf_(item.row || item, allRes.c) === lv; };
+        var ready = allRes.ready.filter(isLv), dups = allRes.dups.filter(isLv);
+        var sr = allRes.schoolReview.filter(isLv), ns = allRes.nonStem.filter(isLv), n27 = allRes.not2027.filter(isLv);
+        var uniq = ready.length + sr.length + ns.length + n27.length;
+        return {
+          c: allRes.c, heads: allRes.heads,
+          stat: { raw: uniq + dups.length, tests: 0, dups: dups.length, unique: uniq, schoolReview: sr.length, nonStem: ns.length, not2027: n27.length, ready: ready.length, ideaCheck: ready.filter(function (x) { return x.ideaFlag; }).length },
+          ready: ready, dups: dups, schoolReview: sr, nonStem: ns, not2027: n27
+        };
+      };
+      gpRes = split('GP');
+      stemRes = split('STEM');
+    }
+  } else {
+    singleRes = processTrackForExport_(c.sheet, c.teamsTab, '', c);
   }
-  var single = buildOneFiltrationSheet_(user, id, '', c.sheet, c.teamsTab, '', c);
-  if (!single) throw new Error('No registrations found in the sheet.');
-  return Object.assign({ ok: true }, single);
+
+  if (!gpRes && !stemRes && !singleRes) throw new Error('No registrations found in the sheet(s).');
+
+  var title = (NAMES[id] || id) + ' — Filtration';
+  var updateUrl = req.update && (req.url || c.filSheet);
+  var ss = null, isNew = true;
+  if (updateUrl) {
+    try { ss = openSheet_(updateUrl); isNew = false; } catch (e) { ss = null; }
+  }
+  if (!ss) {
+    ss = SpreadsheetApp.create(title + ' ' + Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd HH:mm'));
+  }
+
+  var existingNotes = !isNew ? readExistingNotes_(ss, ['After filtration - GP', 'After filtration - STEM', 'After filtration', 'Ready after filtration'], (gpRes || stemRes || singleRes).c) : {};
+  var emptyStat = { raw: 0, tests: 0, dups: 0, unique: 0, schoolReview: 0, nonStem: 0, not2027: 0, ready: 0, ideaCheck: 0 };
+
+  if (isDual) {
+    var gpS = gpRes ? gpRes.stat : emptyStat, stS = stemRes ? stemRes.stat : emptyStat;
+    var summarySh = writeSummaryTab_(ss, title + ' (GP + STEM)', { GP: gpS, STEM: stS }, true, user && user.email);
+    // Remove default Sheet1 if newly created
+    var sh1 = ss.getSheetByName('Sheet1');
+    if (sh1 && ss.getSheets().length > 1) ss.deleteSheet(sh1);
+
+    if (gpRes && gpRes.ready.length) writeCleanTab_(ss, 'After filtration - GP', gpRes.heads, gpRes.ready, { isReady: true }, gpRes.c, existingNotes);
+    if (stemRes && stemRes.ready.length) writeCleanTab_(ss, 'After filtration - STEM', stemRes.heads, stemRes.ready, { isReady: true }, stemRes.c, existingNotes);
+    if (gpRes && gpRes.dups.length) writeCleanTab_(ss, 'Duplicates - GP', gpRes.heads, gpRes.dups, { withReason: true, issueTint: '#FEE2E2' }, gpRes.c);
+    if (stemRes && stemRes.dups.length) writeCleanTab_(ss, 'Duplicates - STEM', stemRes.heads, stemRes.dups, { withReason: true, issueTint: '#FEE2E2' }, stemRes.c);
+    if (stemRes && stemRes.schoolReview.length) writeCleanTab_(ss, 'School Review - STEM', stemRes.heads, stemRes.schoolReview, { withReason: true, issueTint: '#FEF9C3' }, stemRes.c);
+    if (stemRes && stemRes.nonStem.length) writeCleanTab_(ss, 'Non-STEM - STEM', stemRes.heads, stemRes.nonStem, { withReason: true, issueTint: '#FFEDD5' }, stemRes.c);
+    if (gpRes && gpRes.not2027.length) writeCleanTab_(ss, 'Not 2027 GP', gpRes.heads, gpRes.not2027, { withReason: true, issueTint: '#FFEDD5' }, gpRes.c);
+    ss.setActiveSheet(summarySh);
+  } else {
+    var sg = singleRes;
+    var summarySh2 = writeSummaryTab_(ss, title, { SINGLE: sg.stat }, false, user && user.email);
+    var sh1b = ss.getSheetByName('Sheet1');
+    if (sh1b && ss.getSheets().length > 1) ss.deleteSheet(sh1b);
+
+    writeCleanTab_(ss, 'After filtration', sg.heads, sg.ready, { isReady: true }, sg.c, existingNotes);
+    if (sg.dups.length) writeCleanTab_(ss, 'Duplicates', sg.heads, sg.dups, { withReason: true, issueTint: '#FEE2E2' }, sg.c);
+    if (sg.schoolReview.length) writeCleanTab_(ss, 'School Review', sg.heads, sg.schoolReview, { withReason: true, issueTint: '#FEF9C3' }, sg.c);
+    if (sg.nonStem.length) writeCleanTab_(ss, 'Non-STEM', sg.heads, sg.nonStem, { withReason: true, issueTint: '#FFEDD5' }, sg.c);
+    if (sg.not2027.length) writeCleanTab_(ss, 'Not 2027 GP', sg.heads, sg.not2027, { withReason: true, issueTint: '#FFEDD5' }, sg.c);
+    ss.setActiveSheet(summarySh2);
+  }
+
+  // Transfer ownership to requester on GIE Workspace domain (fallback to Editor if cross-domain)
+  if (isNew && user && user.email) {
+    try { DriveApp.getFileById(ss.getId()).setOwner(user.email); }
+    catch (e) { try { ss.addEditor(user.email); } catch (e2) {} }
+  } else if (user && user.email) {
+    try { ss.addEditor(user.email); } catch (e3) {}
+  }
+
+  var url = ss.getUrl();
+  // Save as project's filSheet if none was linked yet (or if updated)
+  var pStore = PropertiesService.getScriptProperties(), rawCfg = {};
+  try { rawCfg = JSON.parse(pStore.getProperty('settings:' + id) || '{}'); } catch (e) {}
+  if (!rawCfg.filSheet || !isNew) {
+    rawCfg.filSheet = url;
+    rawCfg.filTab = isDual ? 'After filtration - GP' : 'After filtration';
+    if (isDual) { rawCfg.filSheetGp = url; rawCfg.filTabGp = 'After filtration - GP'; rawCfg.filTab = 'After filtration - STEM'; }
+    pStore.setProperty('settings:' + id, JSON.stringify(rawCfg));
+  }
+
+  var counts = isDual ? {
+    total: (gpRes ? gpRes.stat.unique : 0) + (stemRes ? stemRes.stat.unique : 0),
+    duplicatesRemoved: (gpRes ? gpRes.stat.dups : 0) + (stemRes ? stemRes.stat.dups : 0),
+    ready: (gpRes ? gpRes.stat.ready : 0) + (stemRes ? stemRes.stat.ready : 0),
+    gpReady: gpRes ? gpRes.stat.ready : 0,
+    stemReady: stemRes ? stemRes.stat.ready : 0,
+    gpDups: gpRes ? gpRes.stat.dups : 0,
+    stemDups: stemRes ? stemRes.stat.dups : 0,
+    flagged: (gpRes ? gpRes.stat.ideaCheck : 0) + (stemRes ? stemRes.stat.ideaCheck : 0)
+  } : {
+    total: singleRes.stat.unique,
+    duplicatesRemoved: singleRes.stat.dups,
+    ready: singleRes.stat.ready,
+    flagged: singleRes.stat.ideaCheck
+  };
+
+  return { ok: true, id: ss.getId(), url: url, title: ss.getName(), dual: isDual, updated: !isNew, counts: counts };
 }

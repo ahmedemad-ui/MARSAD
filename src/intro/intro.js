@@ -16,9 +16,13 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
   const x = canvas.getContext('2d');
   const reduce = reduceMotion();
   const B = sceneBudget();
-  let W, H, dpr = Math.min(2, devicePixelRatio || 1), mx = .5, my = .5, t0 = performance.now(), ph = -1, morphT = null, raf = 0, QZ = [];
+  let W = 0, H = 0, dpr = Math.min(2, devicePixelRatio || 1), mx = .5, my = .5, t0 = performance.now(), ph = -1, morphT = null, raf = 0, alive = true, QZ = [];
 
-  const size = () => { W = innerWidth; H = innerHeight; canvas.width = W * dpr; canvas.height = H * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0); morphT = null; };
+  const size = () => {
+    const nw = innerWidth, nh = innerHeight;
+    if (nw === W && nh === H && canvas.width === nw * dpr && canvas.height === nh * dpr) return;
+    W = nw; H = nh; canvas.width = W * dpr; canvas.height = H * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0); morphT = null;
+  };
   const ro = new ResizeObserver(size); ro.observe(document.body); size();
   const onMove = e => { mx = e.clientX / W; my = e.clientY / H; };
   addEventListener('pointermove', onMove);
@@ -57,16 +61,20 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
     x.fillStyle = g; x.fillRect(cx - r, cy - r, r * 2, r * 2);
   }
 
-  // ---- globe dots (fibonacci sphere) ----
+  // ---- globe dots (fibonacci sphere, built in small chunks during the word phase so startup never stalls) ----
   const inPoly = (lo, la, pg) => { let c = false; for (let i = 0, j = pg.length - 1; i < pg.length; j = i++) { const [xi, yi] = pg[i], [xj, yj] = pg[j]; if (((yi > la) != (yj > la)) && (lo < (xj - xi) * (la - yi) / (yj - yi) + xi)) c = !c; } return c; };
-  const D = [], N = B.dots, ga = Math.PI * (3 - Math.sqrt(5));
-  for (let i = 0; i < N; i++) {
-    const y = 1 - i / (N - 1) * 2, r = Math.sqrt(1 - y * y), th = ga * i;
-    const la = Math.asin(y) * 180 / Math.PI, lo = Math.atan2(Math.sin(th) * r, Math.cos(th) * r) * 180 / Math.PI;
-    const land = LAND.some(p => inPoly(lo, la, p));
-    D.push({ la, lo, land, mena: land && lo > -18 && lo < 62 && la > 12 && la < 38 });
+  const D = [], N = B.dots, ga = Math.PI * (3 - Math.sqrt(5)), LAND_IDX = [];
+  let dotIdx = 0;
+  function stepDots(budget = 600) {
+    const end = Math.min(N, dotIdx + budget);
+    for (; dotIdx < end; dotIdx++) {
+      const y = 1 - dotIdx / (N - 1) * 2, r = Math.sqrt(1 - y * y), th = ga * dotIdx;
+      const la = Math.asin(y) * 180 / Math.PI, lo = Math.atan2(Math.sin(th) * r, Math.cos(th) * r) * 180 / Math.PI;
+      const land = LAND.some(p => inPoly(lo, la, p));
+      if (land) LAND_IDX.push(dotIdx);
+      D.push({ la, lo, land, mena: land && lo > -18 && lo < 62 && la > 12 && la < 38 });
+    }
   }
-  const LAND_IDX = D.map((d, i) => d.land ? i : -1).filter(i => i >= 0);
   function proj(la, lo, g) {
     const p = la * Math.PI / 180, l = (lo - g.lo0) * Math.PI / 180, p0 = g.la0 * Math.PI / 180;
     return { x: g.cx + g.R * Math.cos(p) * Math.sin(l), y: g.cy - g.R * (Math.cos(p0) * Math.sin(p) - Math.sin(p0) * Math.cos(p) * Math.cos(l)), v: Math.sin(p0) * Math.sin(p) + Math.cos(p0) * Math.cos(p) * Math.cos(l) };
@@ -154,19 +162,27 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
   }
 
   function frame(t) {
-    x.fillStyle = '#05061A'; x.fillRect(0, 0, W, H);
-    const el = (t - t0) / 1000;
-    let nph = el < T_WORD ? 0 : el < T_GLOBE ? 1 : 2; if (reduce) nph = 2;
-    if (nph !== ph) {
-      ph = nph;
-      if (ph === 0) { morphT = null; onText?.('Every project is a star.', 'Watch them come together.'); }
-      if (ph === 2) onText?.('Where our projects live.', 'Each light is a project, placed where it runs. Tap one to open it.');
-    }
-    if (ph < 2) pinEls.forEach(e => e.style.display = 'none');
-    if (ph === 0) intro(t, el);
-    else if (ph === 1) morph(t, Math.min(1, (el - T_WORD) / T_MORPH));
-    else { QZ = []; globe(t); const a = reduce ? 1 : Math.min(1, (el - T_GLOBE) / .8); pinEls.forEach(e => { if (e.style.display !== 'none') e.style.opacity = a; }); }
+    if (!alive) return;
     raf = requestAnimationFrame(frame);
+    try {
+      x.fillStyle = '#05061A'; x.fillRect(0, 0, W, H);
+      const el = Math.max(0, (t - t0) / 1000);
+      let nph = el < T_WORD ? 0 : el < T_GLOBE ? 1 : 2; if (reduce) nph = 2;
+      if (nph !== ph) {
+        ph = nph;
+        if (ph === 0) { morphT = null; onText?.('Every project is a star.', 'Watch them come together.'); }
+        if (ph === 2) onText?.('Where our projects live.', 'Each light is a project, placed where it runs. Tap one to open it.');
+      }
+      if (ph < 2) pinEls.forEach(e => e.style.display = 'none');
+      if (ph === 0) { intro(t, el); if (dotIdx < N) stepDots(600); }
+      else {
+        if (dotIdx < N) stepDots(N);
+        if (ph === 1) morph(t, Math.min(1, (el - T_WORD) / T_MORPH));
+        else { QZ = []; globe(t); const a = reduce ? 1 : Math.min(1, (el - T_GLOBE) / .8); pinEls.forEach(e => { if (e.style.display !== 'none') e.style.opacity = a; }); }
+      }
+    } catch (err) {
+      console.error('intro frame error:', err);
+    }
   }
   raf = requestAnimationFrame(frame);
 
@@ -182,6 +198,6 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
         b.querySelector('.lab').textContent = [p.short, p.v ? p.v.toLocaleString('en') : '', p.st.label].filter(Boolean).join(' · ');
       });
     },
-    destroy() { cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('pointermove', onMove); pinsEl.innerHTML = ''; }
+    destroy() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('pointermove', onMove); pinsEl.innerHTML = ''; }
   };
 }

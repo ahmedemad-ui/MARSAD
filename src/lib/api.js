@@ -166,9 +166,14 @@ export async function saveInterested(id, row, remove = false) {
   return call('interested', { id, row, remove });
 }
 // Generate a divided, highlighted filtration Google Sheet on Drive.
-export async function createFiltrationSheet(id) {
+export async function createFiltrationSheet(id, opts = {}) {
   if (isDemo()) throw new Error('Connect the backend to generate a Google Sheet on Drive.');
-  return call('createFiltrationSheet', { id });
+  return call('createFiltrationSheet', { id, ...opts });
+}
+
+export async function setGov(id, key, governorate) {
+  if (isDemo()) return { ok: true, key, governorate };
+  return call('setGov', { id, key, governorate });
 }
 
 export async function markKit(id, key, shipped, note = '') {

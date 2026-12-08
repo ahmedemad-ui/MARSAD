@@ -9,7 +9,7 @@ import { statusOf, targetOf } from '../lib/status.js';
 import { getSettings, setSettings } from '../lib/store.js';
 import {
   getProject, peekProject, forget, getMe, peekMe, markKit, getReport, confirmMatch, makePdf,
-  visibleProjects, saveKitPlan, savePipeline, saveInterested, createFiltrationSheet,
+  visibleProjects, saveKitPlan, savePipeline, saveInterested, createFiltrationSheet, setGov,
   saveProjectSettings, getAnalysis, peekAnalysis, emitSync
 } from '../lib/api.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num } from './ui.js';
@@ -173,7 +173,60 @@ export function renderProject(root, id) {
     track: v => show(`${v} class`, `${UC} in this class.`, scopeTeams().filter(t => t.track === v)),
     level: v => show(`${LEVEL_NAMES[v] || v} teams`, `${UC} at this level.`, scopeTeams().filter(t => t.level === v)),
     approved: () => show('Passed filtration', 'Teams approved after filtration.', approvedOf(data)),
-    gov: v => show(v, `${UC} from this governorate.`, scopeTeams().filter(t => t.governorate === v)),
+    gov: v => {
+      const list = scopeTeams().filter(t => t.governorate === v);
+      if (v !== 'Needs review' || me.viewer) return show(v, `${UC} from this governorate.`, list);
+      const GOV_LIST = ['Cairo', 'Giza', 'Alexandria', 'Qalyubia', 'Sharqia', 'Dakahlia', 'Gharbia', 'Monufia', 'Beheira', 'Kafr El Sheikh', 'Damietta', 'Port Said', 'Ismailia', 'Suez', 'Fayoum', 'Beni Suef', 'Minya', 'Assiut', 'Sohag', 'Qena', 'Luxor', 'Aswan', 'Red Sea', 'New Valley', 'Matrouh', 'North Sinai', 'South Sinai'];
+      const suggestGov = r => {
+        const s = `${r.email || ''} ${r.org || ''} ${r.rawGov || ''}`.toLowerCase();
+        if (/mans\.edu|nmu\.edu|mansoura|dakahl/.test(s)) return 'Dakahlia';
+        if (/zu\.edu|zagazig|shark|sharq/.test(s)) return 'Sharqia';
+        if (/alexu\.edu|alex/.test(s)) return 'Alexandria';
+        if (/cu\.edu|asu\.edu|ain\s*shams|helwan|cairo|maadi|obour/.test(s)) return 'Cairo';
+        if (/giza|october|6th|zayed|fayoum/.test(s)) return /fayoum/.test(s) ? 'Fayoum' : 'Giza';
+        if (/aun\.edu|assiut|asyut/.test(s)) return 'Assiut';
+        if (/tanta|gharbia/.test(s)) return 'Gharbia';
+        if (/menofia|monufia|sadat/.test(s)) return 'Monufia';
+        if (/bu\.edu|benha|qalyub/.test(s)) return 'Qalyubia';
+        if (/suez|ismailia|port\s*said|damietta|sohag|qena|aswan|luxor|minya|beni\s*suef|beheira|kafr/.test(s)) {
+          return GOV_LIST.find(g => s.includes(g.toLowerCase().split(' ')[0])) || '';
+        }
+        return '';
+      };
+      const gcols = [
+        col.team,
+        ...(p.levels ? [{ key: 'level', label: 'Track', html: r => `<span class="okb">${esc(r.level || '—')}</span>`, text: r => r.level || '' }] : []),
+        col.org,
+        { key: 'rawGov', label: 'Sheet gov', html: r => r.rawGov ? esc(r.rawGov) : '<span class="dim">(empty)</span>', text: r => r.rawGov || '(empty)' },
+        col.email,
+        { key: 'assign', label: 'Set governorate', html: r => {
+          const sug = suggestGov(r);
+          return `<div class="gov-edit"><select data-gov-sel="${esc(r.key)}" aria-label="Governorate for ${esc(r.team)}"><option value="">${sug ? `Suggested: ${sug}` : 'Choose…'}</option>${GOV_LIST.map(g => `<option value="${esc(g)}"${g === sug ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select><button class="ghost sm" type="button" data-setgov="${esc(r.key)}">Save</button></div>`;
+        }, text: r => suggestGov(r) }
+      ];
+      return show('Needs review', 'Teams whose governorate was empty or unrecognized. Track and raw sheet value are shown; pick the right governorate and Save.', list, {
+        columns: gcols,
+        onClick: async (e, shown, redraw) => {
+          const b = e.target.closest('[data-setgov]'); if (!b) return;
+          const k = b.dataset.setgov;
+          const sel = e.currentTarget.querySelector(`[data-gov-sel="${CSS.escape(k)}"]`);
+          const val = sel?.value;
+          if (!val) return toast('Choose a governorate first.');
+          b.disabled = true;
+          try {
+            await setGov(id, k, val);
+            const t = teams().find(x => x.key === k);
+            if (t) t.governorate = val;
+            const byGov = {};
+            teams().filter(x => x.paid && x.governorate).forEach(x => { byGov[x.governorate] = (byGov[x.governorate] || 0) + 1; });
+            data.byGovernorate = byGov;
+            const idx = shown.findIndex(x => x.key === k);
+            if (idx >= 0) shown.splice(idx, 1);
+            forget(id); redraw(); draw(); toast(`✓ Saved ${val}`);
+          } catch (err) { b.disabled = false; toast(err.message); }
+        }
+      });
+    },
     country: v => show(v, `${UC} from this country.`, paid().filter(t => t.country === v)),
     kitplan: v => kitPlanDrawer(v),
     pipeline: () => leadDrawer('pipeline', 'Teams pipeline', 'Teams that told us they will register. Waiting rows count as promised.'),
@@ -308,7 +361,7 @@ export function renderProject(root, id) {
     cards.push(qcard({ q: 'How many girls joined?', desc: `Share of girls among the members of ${filtered ? 'approved teams' : U}.`,
       body: m.girlsPct != null ? `<span class="big">${m.girlsPct}%</span><span class="of">${num(m.girls)} girls of ${num(m.people)} members</span>` : '<p class="ph">Shows when members are registered.</p>',
       info: 'Girls ÷ members whose gender is filled in the form.', note: NOTES.girls(m) }));
-    if (p.governorates === 'management') cards.push(qcard({ q: 'Where do teams come from?', desc: 'Teams by governorate. Tap one to see its teams.', body: rows(srcData.byGovernorate, { drill: 'gov' }),
+    if (!filtered && p.governorates === 'management') cards.push(qcard({ q: 'Where do teams come from?', desc: 'Teams by governorate. Tap one to see its teams.', body: rows(srcData.byGovernorate, { drill: 'gov' }),
       info: 'Arabic and English spellings are matched to one governorate name.', note: NOTES.govs(m) }));
     if (p.emirates) cards.push(qcard({ q: 'Which emirates joined?', desc: 'Teams by emirate.', body: rows(srcData.byEmirate), info: 'From the emirate column of the form.' }));
     if (!filtered && p.kind === 'ideas') cards.push(qcard({ q: 'What are teams building?', desc: 'Ideas grouped by label (AI reads Arabic + English).', body: '<p class="ph">Ideas chart shows once labelling runs.</p>', info: 'Unclear ideas go to “Needs review”.' }));
@@ -344,11 +397,16 @@ export function renderProject(root, id) {
 
   // After filtration: 1) Full Overview cards read from filtered/approved teams, 2) What changed after filtration below, 3) Drive sheet export.
   function filtration() {
-    const m = metrics(p, data), af = data.autoFiltration;
-    const genCard = hasAutoFil && !me.viewer ? qcard({ q: 'Export Filtration Sheet to Google Drive', cls: 'wide',
-      desc: 'Generates a structured Google Sheet divided into review tabs (All with Checkboxes & yellow flags, Unrelated ideas, School review / Non-STEM / Non-2027 GP, and Ready after filtration).',
-      body: `<div class="fil-actions"><button class="primary" type="button" id="gen-fil">Generate Filtration Sheet on Drive</button><span id="fil-st" class="updated" role="status"></span></div><div id="fil-res"></div>`,
-      info: 'Removes duplicates keeping the latest submission, applies Egypt/UAE rules, highlights uncertain rows in yellow with checkboxes, and shares Editor access with you.' }) : '';
+    const m = metrics(p, data), af = data.autoFiltration, sFil = getSettings(p.id).filSheet || '';
+    const genCard = hasAutoFil && !me.viewer ? qcard({ q: 'Filtration Sheet on Google Drive', cls: 'wide',
+      desc: 'Single unified Google Sheet with Summary tab first, Ready tabs (GP & STEM), and separate issue tabs with Removal Reasons (starting from School Name).',
+      body: `<div class="fil-actions">
+          ${sFil ? `<a class="primary" href="${esc(sFil)}" target="_blank" rel="noopener">Open sheet after filtration</a>` : ''}
+          <button class="${sFil ? 'ghost' : 'primary'}" type="button" id="gen-fil">${sFil ? 'Update same sheet' : 'Generate Filtration Sheet on Drive'}</button>
+          ${sFil ? `<button class="ghost" type="button" id="gen-fil-new">Generate new sheet</button>` : ''}
+          <span id="fil-st" class="updated" role="status"></span>
+        </div><div id="fil-res"></div>`,
+      info: 'Creates a single clean sheet owned by your GIE account, removes duplicates keeping latest, and preserves reviewer notes when updated.' }) : '';
 
     if (m.approved == null && !af) {
       return `<div class="grid q-grid">${genCard}${qcard({ q: 'What changed after filtration?', desc: 'Before and after for every block: teams, girls, governorates, GP and STEM, duplicates removed.', cls: 'wide',
@@ -375,7 +433,7 @@ export function renderProject(root, id) {
         <li><span>Duplicates removed (kept latest)</span><b>${num(data.duplicates || 0)}</b></li>
         <li><span>Test registrations hidden</span><b>${num(data.hiddenTests || 0)}</b></li>
         ${af ? `<li><span>Auto-approved (ready)</span><b class="ok">${num(af.counts.passed)}</b></li>
-          <li><span>Unrelated / unclear ideas</span><b class="warnt">${num(af.counts.unrelated)}</b></li>
+          <li><span>Soft-flagged in Ready (check idea)</span><b class="warnt">${num(af.counts.ideaCheck ?? af.counts.unrelated ?? 0)}</b></li>
           ${af.mode === 'egypt' ? `<li><span>Need review to confirm school</span><b class="warnt">${num(af.counts.schoolReview)}</b></li>
             <li><span>Non-STEM schools</span><b>${num(af.counts.nonStem)}</b></li>
             <li><span>GP not graduating 2027</span><b>${num(af.counts.notGrad2027)}</b></li>` : ''}` : ''}
@@ -604,42 +662,29 @@ export function renderProject(root, id) {
       fillAnalysis(false);
       view.querySelector('#ai-redo').onclick = () => fillAnalysis(true);
     }
+    const runGen = async (update) => {
+      const btn = view.querySelector(update ? '#gen-fil' : '#gen-fil-new') || view.querySelector('#gen-fil');
+      const stEl = view.querySelector('#fil-st'), resEl = view.querySelector('#fil-res');
+      if (btn) btn.disabled = true;
+      stEl.textContent = update ? 'Updating filtration sheet…' : 'Generating unified filtration sheet…';
+      try {
+        const sFil = getSettings(id).filSheet || '';
+        const r = await createFiltrationSheet(id, { update: !!update, url: sFil });
+        setSettings(id, { filSheet: r.url });
+        stEl.textContent = r.updated ? '✓ Updated same sheet' : '✓ Created on your Drive';
+        const sumTxt = r.dual
+          ? `GP ${num(r.counts.gpReady)} ready (${num(r.counts.gpDups)} dup) · STEM ${num(r.counts.stemReady)} ready (${num(r.counts.stemDups)} dup)`
+          : `${num(r.counts.ready)} ready of ${num(r.counts.total)} (${num(r.counts.duplicatesRemoved)} duplicates removed)`;
+        resEl.innerHTML = `<div class="fil-box"><p><b>${esc(r.title)}</b> — ${sumTxt}.</p>
+          <p class="fil-btns"><a class="primary" href="${esc(r.url)}" target="_blank" rel="noopener">Open sheet after filtration</a></p></div>`;
+      } catch (err) {
+        stEl.textContent = '✕ ' + err.message;
+      } finally { if (btn) btn.disabled = false; }
+    };
     const genBtn = view.querySelector('#gen-fil');
-    if (genBtn) {
-      genBtn.onclick = async () => {
-        const stEl = view.querySelector('#fil-st'), resEl = view.querySelector('#fil-res');
-        genBtn.disabled = true; stEl.textContent = 'Generating sheet & running filtration…';
-        try {
-          const r = await createFiltrationSheet(id);
-          stEl.textContent = '✓ Created on Google Drive';
-          if (r.dual) {
-            const cardHtml = (label, item, key) => item ? `<div class="fil-box"><p><b>${esc(item.title)}</b> — ${num(item.counts.ready)} ready of ${num(item.counts.total)} unique (${num(item.counts.duplicatesRemoved)} duplicates removed, ${num(item.counts.flagged)} flagged in yellow).</p>
-              <p class="fil-btns"><a class="primary" href="${esc(item.url)}" target="_blank" rel="noopener">Open ${label} Sheet</a> <button class="ghost" type="button" data-linkfil="${key}" data-url="${esc(item.url)}">Link ${label} filtration</button></p></div>` : '';
-            resEl.innerHTML = cardHtml('STEM', r.stem, 'filSheet') + cardHtml('GP', r.gp, 'filSheetGp');
-            resEl.querySelectorAll('[data-linkfil]').forEach(lb => lb.onclick = async () => {
-              lb.disabled = true;
-              const k = lb.dataset.linkfil, url = lb.dataset.url;
-              const patch = k === 'filSheetGp' ? { filSheetGp: url, filTabGp: 'Ready after filtration' } : { filSheet: url, filTab: 'Ready after filtration' };
-              try { await saveProjectSettings(id, patch); setSettings(id, { [k]: url }); toast('✓ Linked! Refresh to read from Ready after filtration.'); }
-              catch (err) { toast(err.message); lb.disabled = false; }
-            });
-          } else {
-            resEl.innerHTML = `<div class="fil-box"><p><b>${esc(r.title)}</b> — ${num(r.counts.ready)} ready of ${num(r.counts.total)} unique (${num(r.counts.duplicatesRemoved)} duplicates removed, ${num(r.counts.flagged)} flagged in yellow).</p>
-              <p class="fil-btns"><a class="primary" href="${esc(r.url)}" target="_blank" rel="noopener">Open Filtration Sheet</a> <button class="ghost" type="button" id="link-fil">Link to this project</button></p></div>`;
-            resEl.querySelector('#link-fil').onclick = async lb => {
-              lb.currentTarget.disabled = true;
-              try {
-                await saveProjectSettings(id, { filSheet: r.url, filTab: 'Ready after filtration' });
-                setSettings(id, { filSheet: r.url });
-                toast('✓ Linked! Refresh to read from Ready after filtration.');
-              } catch (err) { toast(err.message); lb.currentTarget.disabled = false; }
-            };
-          }
-        } catch (err) {
-          stEl.textContent = '✕ ' + err.message;
-        } finally { genBtn.disabled = false; }
-      };
-    }
+    if (genBtn) genBtn.onclick = () => runGen(!!getSettings(id).filSheet);
+    const genNewBtn = view.querySelector('#gen-fil-new');
+    if (genNewBtn) genNewBtn.onclick = () => runGen(false);
   }
 
   function sendInfographic() {

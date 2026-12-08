@@ -6,8 +6,8 @@
 
 ## 1. Current Version & Sync Status
 
-- **Latest released version on `origin/main`:** `0.2.8`
-- **Previous version:** `0.2.7` (commit `174273d`)
+- **Latest released version on `origin/main`:** `0.2.9`
+- **Previous version:** `0.2.8` (commit `9a88538`)
 - **Repository:** `https://github.com/ahmedemad-ui/MARSAD` (`main` branch)
 - **Windows Releases Repo:** `https://github.com/ahmedemad-ui/MARSAD-downloads` (built automatically by `.github/workflows/release.yml` when `package.json` `"version"` changes on `main`).
 - **Android Status:** Configured via `capacitor.config.json` and `npm run android:sync` / `android:open` in `package.json`. No `android/` folder or automated Android APK workflow exists in `.github/workflows/release.yml` yet.
@@ -136,3 +136,33 @@ Whenever `apps-script/Code.gs` is updated:
      - **Requirement:** Replies MUST **always** be sent **from** the competition's `replyFrom` email (never silently falling back to personal Gmail), with `replyCc` in CC.
      - **Root cause to verify/fix:** In Google Apps Script (`MARSAD Backend`), `GmailApp.getAliases()` / `GmailApp.sendEmail()` requires `https://mail.google.com/` to be authorized interactively from the Apps Script editor (a Web App POST cannot trigger the OAuth consent prompt). If `GmailApp` wasn't authorized yet (or `replyFrom` isn't matched), `sendReply_()` fails before `GmailApp.sendEmail()` and `markMsg_()`. Meanwhile `reply.js` showed errors in an unstyled `#rp-st` span and closed without a green confirmation banner.
      - **Fix:** (1) During Apps Script deployment for `0.2.8`, verify `appsscript.json` includes `https://mail.google.com/` and run a quick authorization check function in the editor so `GmailApp` is 100% authorized. (2) Keep `from: c.from` strict as requested — check both `GmailApp.getAliases()` and `Session.getEffectiveUser().getEmail()`, and if `c.from` is genuinely not configured in Gmail, return a clear error telling the user to add it in Gmail → Send mail as. (3) Always pass `opt.cc` (`replyCc` from Settings, plus verify CC delivery for both manual & auto-replies) and display `From`, `To`, and `CC` in the green **✓ Sent** confirmation in `reply.js`, and a bold red error banner if sending fails, plus immediately sync `replied`/`waiting` counts in both the drawer and dashboard.
+
+
+---
+
+## 9. Released in `0.2.9`
+
+### Frontend (`src/intro/*`, `src/pages/*`, `src/lib/*`, `src/styles.css`)
+1. **Intro Freeze Fix (`src/intro/intro.js`, `src/pages/intro.js`) — visual look unchanged:**
+   - Incremental `stepDots(600)` calculation for the 16,000-dot Fibonacci sphere + `LAND` check during the `MARSAD` word phase (`T_WORD`).
+   - Protected `frame(t)` with `try/catch`, `alive` flag, `Math.max(0, ...)` time clamp, and `requestAnimationFrame` scheduled at the start of `frame`.
+   - Guarded `size()` against redundant `canvas.width/height` resets and applied `document.body.classList.add('immersive')` before `startIntro(...)`.
+2. **Governorates `Needs review` Drawer (`src/pages/project.js`, `src/lib/api.js`, `src/styles.css`):**
+   - Shows **Track (`GP` / `STEM`)** badge and **Sheet gov** (original raw value or `(empty)`).
+   - Added inline **Set governorate** selector (with smart domain/org/raw text suggestion) + **Save** button calling `setGov` (`MARSAD — Data → GovOverrides`) and updating counts immediately.
+3. **`After filtration` Direct Open, Update/New & Balanced Grids (`src/pages/project.js`, `src/styles.css`):**
+   - Added direct **`Open sheet after filtration`** button alongside **`Update same sheet`** and **`Generate new sheet`**.
+   - Removed duplicate `Where do teams come from?` from `After filtration` so **`Which governorates kept their teams?`** is the single governorate comparison card there; updated `.ba-grid` (`auto-fit`) for balanced card rows.
+
+### Backend (`apps-script/Code.gs`) — `verify_()` and `CLIENT_ID` untouched
+1. **Unified, Fast, Mobile+Laptop-Friendly Filtration Sheet (`createFiltrationSheet_`):**
+   - Generates **one unified Google Sheet** even for dual-sheet / `levels: true` projects (`iot-eg`, `deeptech`).
+   - **Tab 1 (`Summary`):** Executive numbers table (`Registered`, `Tests excluded`, `Duplicates removed`, `Unique`, `Removed per reason`, `After filtration (Ready)`, `Soft-flagged in Ready`) for `GP`, `STEM`, and `Total`.
+   - **Separate GP & STEM tabs:** `After filtration - GP`, `After filtration - STEM`, `Duplicates - GP`, `Duplicates - STEM`, `School Review - STEM`, `Non-STEM - STEM`, `Not 2027 GP` (with explicit `Removal Reason` column on all issue tabs).
+   - **Clean columns:** Strips `Date`, `Time`, `User IP` / `IP Address` / `Submission ID` so tables start cleanly from **`School Name`** / University.
+   - **Non-blocking AI Idea Check:** Unclear AI/Deep Tech ideas are **no longer excluded** from `After filtration` — they remain in `Ready` with a soft amber highlight (`#FEF3C7`) and `Review Flag = "Check idea relevance"`.
+   - **Fast Batch Formatting & Mobile Dark-Mode Safe:** Explicit light backgrounds + dark `#0F172A` text, `#1E1B4B` bold headers, frozen header row, auto-filters, borders, `WrapStrategy.CLIP`, uniform `34px` row heights, and semantic column widths.
+   - **Direct Ownership & Update Support:** Transfers ownership to requester (`DriveApp.getFileById(...).setOwner(user.email)` with `addEditor` fallback), and preserves reviewer `Approved?` / `Notes` when updating the same sheet.
+2. **`Deep Tech Geeks Egypt` (`deeptech`) Parity:** Matches `iot-eg` (`2026-2027` tab regex with single-tab fallback in `readTab_`, full dual/level filtration support).
+3. **Governorate Overrides (`setGov_`, `applyGovOverrides_`):** Persists manual governorate fixes in `MARSAD — Data → GovOverrides`.
+4. **Live Backend (`apps-script/Code.gs`):** Includes `iot-eg` `2026-2027` tab filter (`32cd0af`) and `hideTests` default (`2539003`). Remember to push `apps-script/Code.gs` to Apps Script and deploy a new Web App version (authorizing `DriveApp` scope if prompted).
