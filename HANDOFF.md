@@ -6,8 +6,9 @@
 
 ## 1. Current Version & Sync Status
 
-- **Latest released version on `origin/main`:** `0.2.10`
-- **Previous version:** `0.2.9` (commit `e12aa11`)
+- **Latest released version on `origin/main`:** `0.2.11`
+- **Previous version:** `0.2.10` (commit `8bfa81d`)
+- **Latest backend-only commits after `0.2.10`:** `7a51737`, `5245a22` (owner / Settings fix in `roles_()` — see §10 "Backend hotfixes").
 - **Repository:** `https://github.com/ahmedemad-ui/MARSAD` (`main` branch)
 - **Windows Releases Repo:** `https://github.com/ahmedemad-ui/MARSAD-downloads` (built automatically by `.github/workflows/release.yml` when `package.json` `"version"` changes on `main`).
 - **Android Status:** Configured via `capacitor.config.json` and `npm run android:sync` / `android:open` in `package.json`. No `android/` folder or automated Android APK workflow exists in `.github/workflows/release.yml` yet.
@@ -160,6 +161,46 @@ Whenever `apps-script/Code.gs` is updated:
    - Added **`send_email`** Voice tool so users can send a custom email to any email address or contact name directly by voice (with confirmation card).
 2. **Owner-Only Settings UI (`src/pages/ui.js`, `src/pages/settings.js`):**
    - `Settings` link (`#nav-set`) and `#/settings` route are hidden/blocked for everyone except the primary owner (`m.owner`).
+
+### Backend hotfixes after `0.2.10` (Dec 9, 2026 — `Code.gs` only, no app version bump)
+1. **`7a51737` (14:36) — owner fallback:** `roles_()` no longer relies only on `Session.getEffectiveUser().getEmail()` (it comes back empty inside Web App `doPost`), so the owner was not recognised and Settings stayed hidden. `user.owner` is now computed **after** the `viewAs` switch and requires `user.admin`.
+2. **`5245a22` (14:44) — final owner rule (current code):**
+   ```js
+   user.owner = user.admin && (primary ? em === primary
+                                       : (em === eff || em === firstAdmin || /^ahmed\.?emad@/i.test(em)));
+   ```
+   - `PRIMARY_ADMIN` Script Property set → only that email is owner.
+   - Not set → owner = effective user, OR first email in `ADMINS`, OR any `ahmed.emad@` / `ahmedemad@` address.
+   - Owner is never true while a super admin is viewing as Management / Team.
+3. **Deployment status:** Must be pasted into `MARSAD Backend` and deployed as a **new Web App version** (after Version 14). Record the live version number here once deployed. `verify_()` and `CLIENT_ID` untouched.
+4. **Bug fixed (Dec 9) — Settings disappeared for Ahmed (super admin):**
+   - **Cause:** `roles_()` computed `user.owner` correctly, but the `me` action never returned `owner`, so the app always saw `m.owner === undefined` and hid `Settings` (`ui.js`) / redirected away from `#/settings` (`settings.js`).
+   - **Fix:** `Code.gs` `case 'me'` now returns `owner: !!user.owner`. Frontend (`ui.js`, `settings.js`): `canSet = m.owner ?? (m.superAdmin && m.view === 'admin')`, so Settings shows only for the super admin in the Super admin view, even with an older backend. Hidden in Management / Team view and for everyone else.
+   - The backend line alone fixes the installed `0.2.10` app (no rebuild needed) once Apps Script is redeployed.
+5. **Filtration sheet — Update never brings back deleted data (Dec 9, not released yet):**
+   - **Rule (Ahmed):** coordinators filter by **deleting rows** in `After filtration - GP` / `After filtration - STEM` (or `After filtration`). MARSAD numbers are read directly from those tabs as edited. Unticking `Approved?` does **not** change numbers (by design) — the `Approved?` header has a note saying so, and the `Summary` tab shows three "How to filter" tips.
+   - **`Code.gs`:** hidden tab `_MARSAD memory` (`FIL_META`) remembers every team key (`filKey_` = track | team name | first email) and every tab the sheet has held. **Update** (`createFiltrationSheet_` with `update`) is append-only: rows or tabs the coordinator deleted never come back, edited cells are never rewritten, only teams never seen before are added under existing rows (`appendFilRows_`, matched by column name, keeps the coordinator's filter). `Summary` → `After filtration (Ready)` = live row count of the Ready tabs; other Summary rows are recomputed from the registration sheet. Response has `added` (new Ready teams).
+   - **Older sheets with no memory tab:** rows in the sheet now + every team registered before the day of the last Generate/Update (Summary "Generated" time, else file creation date) count as seen.
+   - **Generate while a sheet exists:** backend returns `{ exists: true, url }` unless `force: true`. App shows a warning: *Open sheet* / *Update same sheet* / *Generate anyway* (`src/pages/project.js`, `.fil-warn` in `styles.css`). The installed `0.2.10` app shows that message in place of the sheet title and cannot force a new sheet until the next release.
+   - **Dashboard "Duplicates removed" / "Test registrations hidden"** are computed live from the main registration sheet, so deleting rows in the Duplicates tabs does not change them.
+   - Checked with an offline simulation (generate → delete row + tab → generate again → update ×2 → generate anyway → old sheet without memory).
+6. **"Are we speeding up?" rebuilt so a manager reads it at a glance (Dec 9, not released yet) — `src/pages/project.js` (`speedOf`, `daily`), `src/lib/insight.js`, `src/styles.css`:**
+   - Headline answer first: *Yes, speeding up (+x%)* / *No, slowing down (−x%)* / *Same pace* / *Too early to tell*, then one line "Yesterday: 15 teams · the day before: 8" (or last N vs previous N full days, N ≤ 7). **Today is shown but never compared** (still counting). Best day + today so far underneath.
+   - Every bar has its number on top and a date under it; best day highlighted; today is a hatched bar with a legend. Old "Up +28 (0%) vs prior 7 days · Active Window" removed.
+   - After filtration version renamed **"Are approvals coming faster?"** with a correct description.
+   - `phase` no longer says "Active Window" when no dates are set ("Registration open"); coverage card asks for the closing date instead. Speed insight says "too soon for week-on-week" in the first 14 days.
+8. **Egypt AI & IoT (`iot-eg`) registration opened on 6 Dec 2026** — set as `dates.opens: '2026-12-06'` in `src/data/projects.js` (speed chart, per-day average and week comparisons start from it). Closing date not known yet.
+7. **Voice button is now a small turning dot globe (`src/pages/voiceGlobe.js`, `.v-globe` in `styles.css`):** same land mask as the intro (Africa / Middle East in front), purple at rest, green + faster turn + ring pulse while listening, "Talk to MARSAD" tooltip on hover, static with reduced motion / lite mode, pauses when the window is hidden. Pages get 120px bottom padding so the globe never covers the last card.
+9. **Girls AND boys everywhere (Dec 9, Ahmed's rule: never girls only):** backend counts `boys` / `boysPct` (male|boy|ذكر|ولد) next to girls, per team too (`lists.teams[].boys`); summary carries `boysPct`. Overview / After filtration card is now **"Girls and boys"** (two % + counts, split bar, members with no gender shown apart); "What changed after filtration?" has a **Boys** block beside Girls; Infographic KPI, gauge and donut, the PDF report and Voice (`boys_count`, `boys_percent`) all show both. Older backend data: boys = members − girls as a fallback. Test added (`boys counted too`).
+10. **Home:** a live project with no sheet shows "—  Registration sheet not connected yet" (not 0) and is listed as "sheet not connected" in *Which projects are behind?* (never "push registration" advice). **Decisions this week** is real now (`decisionsOf` in `home.js`): up to 3 actions, most urgent first — waiting website messages, unpaid robotics teams, pace too slow for the closing date, a weekly drop, a sheet not connected, girls/boys imbalance.
+11. **Layout fixes:** Live-now cards fill the row (`auto-fit`); "What changed" blocks use 3 or 4 columns with the last block stretched (`baCols`/`baFill`); list rows no longer let the number run into the label ("Cleaned & Flagged"); clickable rows in Data checks line up with the others; empty "What are teams building?" card hidden until idea labels exist; every target bar has a small key (yellow = low end, white = high end, grey = last year).
+12. **Voice:** robotics projects answer "no filtration stage" instead of "0 passed filtration". **Gemini:** reply drafts give up after ~12 s in total (template shows), and a 4xx (bad key/request) stops retrying.
+13. **Project logos can be uploaded in Settings (owner only) — and every upload is forced into the same look:** `src/lib/logos.js` `shapeLogo()` checks type (PNG/JPG/WebP/SVG ≤ 5 MB) → removes a white background (flood fill from the edges) → refuses a dark/coloured background, a photo/screenshot, a logo under 240 px, one thinner than 6:1 / 1:3, or a white/very light logo → trims the margin → fits it into a 400×400 transparent PNG with the same visual weight as the built-in logos. Settings shows the checks (✓/✕) and a preview in the real tiles (project page, globe chip, menus) before **Save this logo for everyone**; **Use the original logo** resets it. Backend `setLogo` / `logos` keep the PNG in **MARSAD — Data → Logos** (split over cells of 45,000 chars; no Drive permission needed), cached 6 h. The app keeps the logos on the device (`marsad.logos.v1`) and every `<img data-logo>` (intro chips, globe card, Home, project header, project switcher, Settings) updates without a reload.
+14. **Theme polish:** "Insights & Next Actions" is now a quiet line under each card (opens into the box as before); logo tiles are a softer off-white with a fine inner edge; Egypt AI & IoT accent moved from stock blue (#3D8BFF) to a blue-violet (#5B7BF5) that sits with the brand purple.
+
+### 0.2.11 deployment
+- Apps Script: paste `apps-script/Code.gs` into **MARSAD Backend** and deploy a **new version** of the same web app (Execute as: Me · Anyone). `verify_()` and `CLIENT_ID` untouched. The `Logos` tab is created on the first upload.
+- Windows builds through `.github/workflows/release.yml` on the version bump; Mac is built on Ahmed's Mac.
 
 ---
 

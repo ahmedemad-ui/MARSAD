@@ -114,7 +114,7 @@ export function projectsDoc(list, part = 'overview') {
     let h = `<h2>${esc(p.name)}</h2>`;
     if (part !== 'details') {
       h += k(Number(d.teams || 0).toLocaleString('en'), unit) + k(d.target ? `${Math.round((d.teams || 0) / d.target * 100)}%` : '—', 'of target' + (d.target ? ` (${d.target})` : ''))
-        + k(d.weekNew ?? 0, 'new this week') + k(d.girlsPct == null ? '—' : d.girlsPct + '%', 'girls');
+        + k(d.weekNew ?? 0, 'new this week') + k(d.girlsPct == null ? '—' : `${d.girlsPct}% · ${d.boysPct ?? 100 - d.girlsPct}%`, 'girls · boys');
       if (d.byLevel) h += '<p><b>STEM / GP</b></p>' + kv(d.byLevel);
       if (d.byTrack && !d.byLevel) h += '<p><b>By class</b></p>' + kv(d.byTrack);
       if (d.byGovernorate && Object.keys(d.byGovernorate).length) h += '<p><b>By governorate</b></p>' + kv(d.byGovernorate);

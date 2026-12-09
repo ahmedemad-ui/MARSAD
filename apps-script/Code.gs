@@ -78,7 +78,7 @@ function doPost(e) {
     var user = verify_(req.idToken);
     roles_(user, req.viewAs);
     switch (req.action) {
-      case 'me': out = { ok: true, email: user.email, admin: user.admin, viewer: user.viewer, view: user.view, superAdmin: user.superAdmin, open: openIds_() }; break;
+      case 'me': out = { ok: true, email: user.email, admin: user.admin, viewer: user.viewer, view: user.view, superAdmin: user.superAdmin, owner: !!user.owner, open: openIds_() }; break;
       case 'summary': if (req.fresh) cacheDel_('summary'); out = { ok: true, projects: onlyOpen_(summary_(), user), updated: new Date().toISOString() }; break;
       case 'project': canSee_(user, req.id); if (req.fresh) { cacheDel_('proj:' + req.id); cacheDel_('summary'); } out = { ok: true, project: forUser_(project_(req.id), user) }; break;
       case 'refresh': allIds_().forEach(function (i) { cacheDel_('proj:' + i); }); cacheDel_('summary'); out = { ok: true }; break;
@@ -92,6 +92,8 @@ function doPost(e) {
       case 'pdf': out = pdf_(req.name, req.html); break;
       case 'voiceSession': out = voiceSession_(user); break;
       case 'saveSettings': out = saveSettings_(user, req.id, req.settings); break;
+      case 'logos': out = { ok: true, logos: logos_() }; break;
+      case 'setLogo': out = setLogo_(user, req.id, req.png); break;
       case 'kitPlan': canSee_(user, req.id); out = kitPlanSave_(user, req.id, req.row || {}); break;
       case 'pipeline': canSee_(user, req.id); out = pipelineSave_(user, req.id, req.row || {}, !!req.remove); break;
       case 'interested': canSee_(user, req.id); out = interestedSave_(user, req.id, req.row || {}, !!req.remove); break;
@@ -176,6 +178,50 @@ function getSettings_(id) {
   var raw = PropertiesService.getScriptProperties().getProperty('settings:' + id);
   return raw ? JSON.parse(raw) : {};
 }
+// ---------- project logos (uploaded in Settings) ----------
+// The app already shapes every logo the same way (trimmed, white background removed, fitted into a
+// 400×400 transparent PNG) before it is sent. Here we only check it is that PNG and keep it in the
+// "Logos" tab of MARSAD — Data (one row per project, the picture split over cells of 45,000
+// characters, because a cell holds 50,000). No extra Google permission is needed.
+var LOGO_CELL = 45000;
+function logoTab_() {
+  var ss = dataBook_(), sh = ss.getSheetByName('Logos');
+  if (!sh) { sh = ss.insertSheet('Logos'); sh.appendRow(['Project', 'Saved', 'By', 'Parts', 'PNG (split)']); sh.setFrozenRows(1); }
+  return sh;
+}
+function setLogo_(user, id, png) {
+  if (!user.owner && !user.admin) throw new Error('Only admins can change Settings.');
+  if (user.superAdmin && !user.owner) throw new Error('Only the primary owner can change Settings.');
+  if (!/^[a-z0-9_-]+$/.test(id || '')) throw new Error('Bad project id.');
+  var b64 = '';
+  if (png) {
+    var m = /^data:image\/png;base64,([A-Za-z0-9+\/=]+)$/.exec(String(png));
+    if (!m) throw new Error('The logo must come from the upload in Settings (PNG).');
+    if (m[1].length > 600000) throw new Error('The logo file is too big.');
+    b64 = m[1];
+  }
+  var sh = logoTab_(), v = sh.getDataRange().getValues();
+  for (var r = v.length - 1; r >= 1; r--) if (v[r][0] === id) sh.deleteRow(r + 1);
+  if (b64) {
+    var parts = [];
+    for (var k = 0; k < b64.length; k += LOGO_CELL) parts.push(b64.slice(k, k + LOGO_CELL));
+    sh.appendRow([id, new Date(), user.email, parts.length].concat(parts));
+  }
+  cacheDel_('logos');
+  return { ok: true, logos: logos_() };
+}
+function logos_() {
+  var hit = cacheGet_('logos');
+  if (hit) return hit;
+  var out = {}, sh = dataBook_().getSheetByName('Logos');
+  if (sh) sh.getDataRange().getValues().slice(1).forEach(function (r) {
+    var n = parseInt(r[3], 10) || 0;
+    if (r[0] && n) out[r[0]] = 'data:image/png;base64,' + r.slice(4, 4 + n).join('');
+  });
+  cachePut_('logos', out, 21600);
+  return out;
+}
+
 function saveSettings_(user, id, settings) {
   if (!user.owner && !user.admin) throw new Error('Only admins can change Settings.');
   if (user.superAdmin && !user.owner) throw new Error('Only the primary owner can change Settings.');
@@ -340,7 +386,7 @@ function summary_() {
   allIds_().forEach(function (id) {
     var c = config_(id);
     if (!c.sheet) return;
-    try { var p = project_(id); if (p) out[id] = { teams: p.teams, people: p.people, girlsPct: p.girlsPct, byTrack: p.byTrack, byLevel: p.byLevel, weekNew: p.weekNew, prevWeekNew: p.prevWeekNew, pending: p.pending, promised: p.promised, questions: p.questions || null, updated: p.updated }; }
+    try { var p = project_(id); if (p) out[id] = { teams: p.teams, people: p.people, girlsPct: p.girlsPct, boysPct: p.boysPct, byTrack: p.byTrack, byLevel: p.byLevel, weekNew: p.weekNew, prevWeekNew: p.prevWeekNew, pending: p.pending, promised: p.promised, questions: p.questions || null, updated: p.updated }; }
     catch (e) { out[id] = { error: 'Could not read the sheet.' }; }
   });
   cachePut_('summary', out, 300);
@@ -773,13 +819,13 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
 
   // members joined by team name (paid teams only)
   var paidNames = {}; paid.forEach(function (r) { paidNames[String(r[c.team] || '').trim().toLowerCase()] = true; });
-  var people = 0, girls = 0, gendered = 0, withMembers = {}, perTeam = {};
+  var people = 0, girls = 0, boys = 0, gendered = 0, withMembers = {}, perTeam = {};
   var countRow = function (m, nm) {
     var keys = Object.keys(m).filter(function (k) { return c.memberGender && c.memberGender.test(k); });
-    var t = perTeam[nm] || (perTeam[nm] = { people: 0, girls: 0 });
+    var t = perTeam[nm] || (perTeam[nm] = { people: 0, girls: 0, boys: 0 });
     var n = parseInt(m[c.membersCount], 10) || keys.filter(function (k) { return m[k]; }).length;
     people += n; t.people += n;
-    keys.forEach(function (k) { var g = String(m[k] || '').toLowerCase(); if (!g) return; gendered++; if (/female|girl|أنثى|انثى|بنت/.test(g)) { girls++; t.girls++; } });
+    keys.forEach(function (k) { var g = String(m[k] || '').toLowerCase(); if (!g) return; gendered++; if (/female|girl|أنثى|انثى|بنت|^f$/.test(g)) { girls++; t.girls++; } else if (/male|boy|ذكر|ولد|^m$/.test(g)) { boys++; t.boys++; } });
   };
   (memberRows || []).forEach(function (m) {
     var nm = String(m[c.membersTeam] || '').trim().toLowerCase();
@@ -844,6 +890,7 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
       stage: stageOf(r), kit: kitFor(r, isP), members: isP ? !!withMembers[String(r[c.team] || '').trim().toLowerCase()] : null,
       level: c.levels ? levelOf_(r, c) : '', people: (perTeam[String(r[c.team] || '').trim().toLowerCase()] || {}).people || null,
       girls: (perTeam[String(r[c.team] || '').trim().toLowerCase()] || {}).girls || 0,
+      boys: (perTeam[String(r[c.team] || '').trim().toLowerCase()] || {}).boys || 0,
       supervisor: r[c.supervisor] || '', phone: r[c.phone] || '', email: (c.email || []).map(function (k) { return r[k]; }).filter(String)[0] || '',
       org: r[c.org] || '', amount: c.amount ? (parseFloat(String(r[c.amount]).replace(/[^\d.]/g, '')) || 0) : null
     };
@@ -865,7 +912,9 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
     targetRange: c.targetRange || null,
     people: people || null,
     girls: gendered ? girls : null,
+    boys: gendered ? boys : null,
     girlsPct: gendered ? Math.round(girls / gendered * 100) : null,
+    boysPct: gendered ? Math.round(boys / gendered * 100) : null,
     byTrack: count_(paid, function (r) { return cleanTrack_(r[c.track]); }),
     byCountry: c.country ? count_(paid, function (r) { return String(r[c.country] || 'Not set').trim(); }) : {},
     byGovernorate: c.place ? count_(paid.filter(egypt), function (r) { return governorate_(r[c.place], r[c.city]); }) : {},
@@ -984,7 +1033,7 @@ function forUser_(p, user) {
   var safe = JSON.parse(JSON.stringify(p));
   ['income', 'currency', 'usdRate', 'kits', 'kitShipping', 'questions', 'hiddenTests', 'byCountry', 'kitPlan', 'pipeline', 'interested'].forEach(function (k) { delete safe[k]; });
   delete safe.matching;
-  safe.lists = { teams: safe.lists.teams.map(function (t) { return { key: t.key, paid: t.paid, team: t.team, track: t.track, date: t.date, governorate: t.governorate, level: t.level, stage: t.stage, people: t.people, girls: t.girls }; }), questions: [] };
+  safe.lists = { teams: safe.lists.teams.map(function (t) { return { key: t.key, paid: t.paid, team: t.team, track: t.track, date: t.date, governorate: t.governorate, level: t.level, stage: t.stage, people: t.people, girls: t.girls, boys: t.boys }; }), questions: [] };
   safe.limited = true;
   return safe;
 }
@@ -1062,8 +1111,12 @@ function gemini_(prompt, json, fast) {
   var preferred = PropertiesService.getScriptProperties().getProperty('GEMINI_TEXT_MODEL');
   var models = (preferred ? [preferred] : []).concat(['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'])
     .filter(function (v, i, a) { return v && a.indexOf(v) === i; });
-  var lastCode = 0, lastErr = '', tries = fast ? 1 : 2;
+  var lastCode = 0, lastErr = '', tries = fast ? 1 : 2, t0 = Date.now();
   for (var m = 0; m < models.length; m++) {
+    // Fast mode (reply drafts): give up after ~12 s in total so the ready template shows quickly.
+    if (fast && m > 0 && Date.now() - t0 > 12000) break;
+    // A wrong key or a bad request will not get better with another model.
+    if (lastCode === 400 || lastCode === 401 || lastCode === 403) break;
     for (var attempt = 0; attempt < tries; attempt++) {
       var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[m] + ':generateContent', {
         method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
@@ -1076,6 +1129,7 @@ function gemini_(prompt, json, fast) {
       }
       try { lastErr = JSON.parse(res.getContentText()).error.message || ''; } catch (e) {}
       if (!fast && (lastCode === 503 || lastCode === 429)) Utilities.sleep(350 * (attempt + 1));
+      if (lastCode >= 400 && lastCode < 500 && lastCode !== 429) break; // retrying the same model will not help
     }
   }
   throw new Error('AI unavailable (' + lastCode + (lastErr ? ': ' + lastErr.slice(0, 80) : '') + ').');
@@ -1203,7 +1257,7 @@ function analysis_(id, fresh) {
   var p = project_(id) || {}, c = config_(id);
   var facts = { project: NAMES[id] || id, kind: c.kind || 'robotics', teams: p.teams, notPaidYet: p.pending, promised: p.promised || 0, target: s_target_(c), targetRange: c.targetRange || null, lastYear: c.lastYear || null,
     newThisWeek: p.weekNew, weekBefore: p.prevWeekNew, byTrack: p.byTrack, byLevel: p.byLevel, byGovernorate: p.byGovernorate, byCountry: p.byCountry,
-    girlsPct: p.girlsPct, members: p.people, kits: p.kits, funnel: p.funnel, autoFiltration: p.autoFiltration || null, websiteMessages: p.questions };
+    girlsPct: p.girlsPct, boysPct: p.boysPct, girls: p.girls, boys: p.boys, members: p.people, kits: p.kits, funnel: p.funnel, autoFiltration: p.autoFiltration || null, websiteMessages: p.questions };
   var prompt = 'You are a PMP-certified project management & data analyst for GIE (Egypt), which runs student competitions. Using ONLY these numbers, write an executive, scientific analysis for senior management.\n' + JSON.stringify(facts) + '\n'
     + 'Context: Student competitions follow a late-wave S-curve where most registrations arrive near the deadline; evaluate momentum, conversion gaps, geographic/track balance, and risk fairly.\n'
     + 'No outside sources, no other countries\' projects, no invented numbers. Plain English, concise bullet points. '
@@ -1377,6 +1431,7 @@ function writeCleanTab_(ss, name, headers, items, opts, c, savedNotes) {
   if (opts.isReady && items.length) {
     sh.getRange(2, 1, items.length, 1).insertCheckboxes();
   }
+  if (opts.isReady) sh.getRange(1, 1).setNote(APPROVED_NOTE);
   styleTableBatch_(sh, items.length, numCols, rowBgs, outHeaders, opts);
   return sh;
 }
@@ -1384,6 +1439,7 @@ function writeCleanTab_(ss, name, headers, items, opts, c, savedNotes) {
 function writeSummaryTab_(ss, title, stats, isDual, userEmail) {
   var sh = ss.getSheetByName('Summary') || ss.insertSheet('Summary', 0);
   sh.clear();
+  try { sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).breakApart(); } catch (e) {}
   try { var fl = sh.getFilter(); if (fl) fl.remove(); } catch (e) {}
 
   var rows = [
@@ -1445,6 +1501,15 @@ function writeSummaryTab_(ss, title, stats, isDual, userEmail) {
   sh.setColumnWidth(1, 310);
   for (var c2 = 2; c2 <= nCols; c2++) sh.setColumnWidth(c2, 120);
   sh.setFrozenRows(3);
+  var tips = [
+    'How to filter: delete the team\'s whole row in the After filtration tab. MARSAD reads its numbers from there.',
+    'Unticking "Approved?" does NOT change MARSAD numbers.',
+    'Update in MARSAD adds new registrations only. Rows and tabs you deleted never come back.'
+  ];
+  tips.forEach(function (t, i) {
+    sh.getRange(nRows + 2 + i, 1, 1, nCols).merge().setValue(t).setFontColor('#475569').setFontSize(10).setFontStyle('italic')
+      .setWrapStrategy(SpreadsheetApp.WrapStrategy.WRAP).setVerticalAlignment('middle');
+  });
   return sh;
 }
 
@@ -1479,6 +1544,113 @@ function processTrackForExport_(sheetUrl, tabName, srcLevel, baseCfg) {
     nonStem: classified.filter(function (x) { return x.bucket === 'non_stem'; }),
     not2027: classified.filter(function (x) { return x.bucket === 'not_2027'; })
   };
+}
+
+// ---------- filtration sheet memory ----------
+// A hidden tab keeps every team the sheet has ever held, and every tab it has made, so that
+// Update adds new registrations only and never brings back what the coordinator deleted.
+var FIL_META = '_MARSAD memory';
+var APPROVED_NOTE = 'Unticking this box does NOT change MARSAD numbers. To remove a team, delete its whole row.';
+
+function filKey_(r, c, track) {
+  var t = c.team ? normName_(r[c.team]) : '';
+  var e = (c.email && c.email[0]) ? normEmail_(r[c.email[0]]) : '';
+  if (!t && !e) t = Object.keys(r).filter(function (k) { return k.charAt(0) !== '_'; }).slice(0, 6).map(function (k) { return normName_(r[k]); }).join('~');
+  return (track || '') + '|' + t + '|' + e;
+}
+
+function readFilMeta_(ss, plan) {
+  var out = { keys: {}, tabs: {} };
+  var sh = ss.getSheetByName(FIL_META);
+  if (sh) {
+    var v = sh.getDataRange().getValues();
+    for (var i = 1; i < v.length; i++) {
+      var k = String(v[i][0] || ''); if (!k) continue;
+      if (k === '#tab') out.tabs[String(v[i][1] || '')] = true; else out.keys[k] = true;
+    }
+    return out;
+  }
+  // Sheets made before this memory existed: what is in the sheet now, and every team registered
+  // before the day of the last Generate / Update, counts as already seen.
+  var last = null, sum = ss.getSheetByName('Summary');
+  if (sum) {
+    out.tabs['Summary'] = true;
+    var g = String(sum.getRange(2, 2).getDisplayValue() || '').match(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
+    if (g) { try { last = Utilities.parseDate(g[0], 'Africa/Cairo', 'yyyy-MM-dd HH:mm'); } catch (e) {} }
+  }
+  if (!last) { try { last = DriveApp.getFileById(ss.getId()).getDateCreated(); } catch (e) {} }
+  var dayStart = last ? new Date(last.getFullYear(), last.getMonth(), last.getDate()).getTime() : 0;
+  plan.forEach(function (t) {
+    var c = t.res.c, s2 = ss.getSheetByName(t.name);
+    if (s2) {
+      out.tabs[t.name] = true;
+      var v2 = s2.getDataRange().getValues(), h = v2[0].map(function (x) { return String(x || '').trim(); });
+      for (var r = 1; r < v2.length; r++) { var o = {}; h.forEach(function (k, j) { o[k] = v2[r][j]; }); out.keys[filKey_(o, c, t.track)] = true; }
+    }
+    if (dayStart && c.date) t.items.forEach(function (it) {
+      var row = it.row || it, d = row[c.date] instanceof Date ? row[c.date] : parseDate_(row[c.date]);
+      if (d && d.getTime() < dayStart) out.keys[filKey_(row, c, t.track)] = true;
+    });
+  });
+  return out;
+}
+
+function writeFilMeta_(ss, plan, old) {
+  var keys = {}, tabs = { 'Summary': true };
+  if (old) { Object.keys(old.keys).forEach(function (k) { keys[k] = true; }); Object.keys(old.tabs).forEach(function (k) { tabs[k] = true; }); }
+  plan.forEach(function (t) {
+    t.items.forEach(function (it) { keys[filKey_(it.row || it, t.res.c, t.track)] = true; }); // seen now, even if its tab was deleted
+    if (ss.getSheetByName(t.name)) tabs[t.name] = true;
+  });
+  var rows = [['Key', 'Tab']];
+  Object.keys(tabs).forEach(function (n) { rows.push(['#tab', n]); });
+  Object.keys(keys).forEach(function (k) { rows.push([k, '']); });
+  var sh = ss.getSheetByName(FIL_META) || ss.insertSheet(FIL_META, ss.getSheets().length);
+  sh.clear();
+  sh.getRange(1, 1, rows.length, 2).setValues(rows);
+  sh.getRange(1, 1).setNote('MARSAD uses this hidden tab to remember what the sheet already holds. Please do not edit or delete it.');
+  try { sh.hideSheet(); } catch (e) {}
+}
+
+// Adds rows under what the coordinator already has, matching the sheet's own columns by name.
+function appendFilRows_(sh, items, opts) {
+  var lastCol = sh.getLastColumn(); if (!lastCol) return;
+  var h = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (x) { return String(x || '').trim(); });
+  var rows = items.map(function (item) {
+    var r = item.row || item;
+    return h.map(function (k) {
+      if (opts.isReady && k === 'Approved?') return true;
+      if (opts.isReady && k === 'Review Flag') return item.notes && item.notes.length ? item.notes.join(' · ') : 'Ready';
+      if (opts.isReady && k === 'Notes') return '';
+      if (opts.withReason && k === 'Removal Reason') return item.reason || (item.reasons || []).join(' · ') || 'Flagged';
+      return flatCell_(r[k]);
+    });
+  });
+  var start = sh.getLastRow() + 1, n = rows.length;
+  // Keep the coordinator's filter and its settings; widen it to cover the new rows.
+  var f = sh.getFilter(), crit = [], fCols = 0;
+  if (f) {
+    fCols = f.getRange().getNumColumns();
+    for (var i = 1; i <= fCols; i++) { try { crit.push(f.getColumnFilterCriteria(i)); } catch (e) { crit.push(null); } }
+    f.remove();
+  }
+  var rng = sh.getRange(start, 1, n, lastCol);
+  rng.setValues(rows);
+  var bgs = items.map(function (it, i) {
+    var bg = opts.isReady && it.ideaFlag ? '#FEF3C7' : (opts.issueTint || ((start + i) % 2 === 0 ? '#FFFFFF' : '#F8FAFC'));
+    return h.map(function () { return bg; });
+  });
+  rng.setBackgrounds(bgs).setFontColor('#0F172A').setFontSize(10).setVerticalAlignment('middle')
+    .setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP)
+    .setBorder(true, true, true, true, true, true, '#CBD5E1', SpreadsheetApp.BorderStyle.SOLID);
+  var ai = h.indexOf('Approved?');
+  if (opts.isReady && ai >= 0) { sh.getRange(start, ai + 1, n, 1).insertCheckboxes().check(); sh.getRange(1, ai + 1).setNote(APPROVED_NOTE); }
+  SpreadsheetApp.flush();
+  sh.setRowHeights(start, n, 36);
+  if (f) {
+    var nf = sh.getRange(1, 1, sh.getLastRow(), Math.max(fCols, 1)).createFilter();
+    crit.forEach(function (cr, i) { if (cr) { try { nf.setColumnFilterCriteria(i + 1, cr); } catch (e) {} } });
+  }
 }
 
 function createFiltrationSheet_(user, id, req) {
@@ -1518,46 +1690,74 @@ function createFiltrationSheet_(user, id, req) {
   if (!gpRes && !stemRes && !singleRes) throw new Error('No registrations found in the sheet(s).');
 
   var title = (NAMES[id] || id) + ' — Filtration';
-  var updateUrl = req.update && (req.url || c.filSheet);
+
+  // Generate (not Update) while a sheet already exists: warn first, unless the user chose "Generate anyway".
+  var existingUrl = c.filSheet || c.filSheetGp || '';
+  if (!req.update && !req.force && existingUrl) {
+    var exName = '';
+    try { exName = openSheet_(existingUrl).getName(); } catch (e) {}
+    return { ok: true, exists: true, url: existingUrl, updated: false, dual: false,
+      title: 'A filtration sheet was already generated' + (exName ? ' (' + exName + ')' : '') + ' — press Update same sheet; nothing new was created',
+      counts: { total: 0, duplicatesRemoved: 0, ready: 0, gpReady: 0, stemReady: 0, gpDups: 0, stemDups: 0, flagged: 0 } };
+  }
+
+  // Every tab the sheet can hold, in order.
+  var plan = [];
+  var tab = function (name, res, list, opts, track) { if (res) plan.push({ name: name, res: res, items: res[list] || [], opts: opts, track: track }); };
+  var DUP = { withReason: true, issueTint: '#FEE2E2' }, REV = { withReason: true, issueTint: '#FEF9C3' }, OUT = { withReason: true, issueTint: '#FFEDD5' };
+  if (isDual) {
+    tab('After filtration - GP', gpRes, 'ready', { isReady: true }, 'GP');
+    tab('After filtration - STEM', stemRes, 'ready', { isReady: true }, 'STEM');
+    tab('Duplicates - GP', gpRes, 'dups', DUP, 'GP');
+    tab('Duplicates - STEM', stemRes, 'dups', DUP, 'STEM');
+    tab('School Review - STEM', stemRes, 'schoolReview', REV, 'STEM');
+    tab('Non-STEM - STEM', stemRes, 'nonStem', OUT, 'STEM');
+    tab('Not 2027 GP', gpRes, 'not2027', OUT, 'GP');
+  } else {
+    tab('After filtration', singleRes, 'ready', { isReady: true, always: true }, '');
+    tab('Duplicates', singleRes, 'dups', DUP, '');
+    tab('School Review', singleRes, 'schoolReview', REV, '');
+    tab('Non-STEM', singleRes, 'nonStem', OUT, '');
+    tab('Not 2027 GP', singleRes, 'not2027', OUT, '');
+  }
+
+  var updateUrl = req.update && (req.url || existingUrl);
   var ss = null, isNew = true;
   if (updateUrl) {
     try { ss = openSheet_(updateUrl); isNew = false; } catch (e) { ss = null; }
   }
+  var emptyStat = { raw: 0, tests: 0, dups: 0, unique: 0, schoolReview: 0, nonStem: 0, not2027: 0, ready: 0, ideaCheck: 0 };
+  var gpS = gpRes ? gpRes.stat : emptyStat, stS = stemRes ? stemRes.stat : emptyStat;
+  var sumTitle = isDual ? title + ' (GP + STEM)' : title;
+  var sumStats = isDual ? { GP: gpS, STEM: stS } : { SINGLE: singleRes.stat };
+  var added = 0, meta = null;
+
   if (!ss) {
     ss = SpreadsheetApp.create(title + ' ' + Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd HH:mm'));
-  }
-
-  var existingNotes = !isNew ? readExistingNotes_(ss, ['After filtration - GP', 'After filtration - STEM', 'After filtration', 'Ready after filtration'], (gpRes || stemRes || singleRes).c) : {};
-  var emptyStat = { raw: 0, tests: 0, dups: 0, unique: 0, schoolReview: 0, nonStem: 0, not2027: 0, ready: 0, ideaCheck: 0 };
-
-  if (isDual) {
-    var gpS = gpRes ? gpRes.stat : emptyStat, stS = stemRes ? stemRes.stat : emptyStat;
-    var summarySh = writeSummaryTab_(ss, title + ' (GP + STEM)', { GP: gpS, STEM: stS }, true, user && user.email);
-    // Remove default Sheet1 if newly created
+    var summarySh = writeSummaryTab_(ss, sumTitle, sumStats, isDual, user && user.email);
     var sh1 = ss.getSheetByName('Sheet1');
     if (sh1 && ss.getSheets().length > 1) ss.deleteSheet(sh1);
-
-    if (gpRes && gpRes.ready.length) writeCleanTab_(ss, 'After filtration - GP', gpRes.heads, gpRes.ready, { isReady: true }, gpRes.c, existingNotes);
-    if (stemRes && stemRes.ready.length) writeCleanTab_(ss, 'After filtration - STEM', stemRes.heads, stemRes.ready, { isReady: true }, stemRes.c, existingNotes);
-    if (gpRes && gpRes.dups.length) writeCleanTab_(ss, 'Duplicates - GP', gpRes.heads, gpRes.dups, { withReason: true, issueTint: '#FEE2E2' }, gpRes.c);
-    if (stemRes && stemRes.dups.length) writeCleanTab_(ss, 'Duplicates - STEM', stemRes.heads, stemRes.dups, { withReason: true, issueTint: '#FEE2E2' }, stemRes.c);
-    if (stemRes && stemRes.schoolReview.length) writeCleanTab_(ss, 'School Review - STEM', stemRes.heads, stemRes.schoolReview, { withReason: true, issueTint: '#FEF9C3' }, stemRes.c);
-    if (stemRes && stemRes.nonStem.length) writeCleanTab_(ss, 'Non-STEM - STEM', stemRes.heads, stemRes.nonStem, { withReason: true, issueTint: '#FFEDD5' }, stemRes.c);
-    if (gpRes && gpRes.not2027.length) writeCleanTab_(ss, 'Not 2027 GP', gpRes.heads, gpRes.not2027, { withReason: true, issueTint: '#FFEDD5' }, gpRes.c);
+    plan.forEach(function (t) { if (t.items.length || t.opts.always) writeCleanTab_(ss, t.name, t.res.heads, t.items, t.opts, t.res.c, null); });
     ss.setActiveSheet(summarySh);
   } else {
-    var sg = singleRes;
-    var summarySh2 = writeSummaryTab_(ss, title, { SINGLE: sg.stat }, false, user && user.email);
-    var sh1b = ss.getSheetByName('Sheet1');
-    if (sh1b && ss.getSheets().length > 1) ss.deleteSheet(sh1b);
-
-    writeCleanTab_(ss, 'After filtration', sg.heads, sg.ready, { isReady: true }, sg.c, existingNotes);
-    if (sg.dups.length) writeCleanTab_(ss, 'Duplicates', sg.heads, sg.dups, { withReason: true, issueTint: '#FEE2E2' }, sg.c);
-    if (sg.schoolReview.length) writeCleanTab_(ss, 'School Review', sg.heads, sg.schoolReview, { withReason: true, issueTint: '#FEF9C3' }, sg.c);
-    if (sg.nonStem.length) writeCleanTab_(ss, 'Non-STEM', sg.heads, sg.nonStem, { withReason: true, issueTint: '#FFEDD5' }, sg.c);
-    if (sg.not2027.length) writeCleanTab_(ss, 'Not 2027 GP', sg.heads, sg.not2027, { withReason: true, issueTint: '#FFEDD5' }, sg.c);
-    ss.setActiveSheet(summarySh2);
+    // Update = add NEW registrations only. The coordinator's work is kept as it is:
+    // rows or tabs deleted from the sheet never come back, and edited cells are never rewritten.
+    meta = readFilMeta_(ss, plan);
+    plan.forEach(function (t) {
+      var fresh = t.items.filter(function (it) { return !meta.keys[filKey_(it.row || it, t.res.c, t.track)]; });
+      if (!fresh.length) return;
+      var sh = ss.getSheetByName(t.name);
+      if (sh) { appendFilRows_(sh, fresh, t.opts); if (t.opts.isReady) added += fresh.length; }
+      else if (!meta.tabs[t.name]) { writeCleanTab_(ss, t.name, t.res.heads, fresh, t.opts, t.res.c, null); if (t.opts.isReady) added += fresh.length; }
+      // else: the coordinator deleted this tab on purpose — leave it deleted.
+    });
+    // Summary: "After filtration (Ready)" is read from the tabs as the coordinator left them.
+    var live = function (name) { var sh = ss.getSheetByName(name); return sh ? Math.max(0, sh.getLastRow() - 1) : 0; };
+    if (isDual) { gpS = Object.assign({}, gpS, { ready: live('After filtration - GP') }); stS = Object.assign({}, stS, { ready: live('After filtration - STEM') }); sumStats = { GP: gpS, STEM: stS }; }
+    else { sumStats = { SINGLE: Object.assign({}, singleRes.stat, { ready: live('After filtration') }) }; }
+    if (ss.getSheetByName('Summary') || !meta.tabs['Summary']) writeSummaryTab_(ss, sumTitle, sumStats, isDual, user && user.email);
   }
+  writeFilMeta_(ss, plan, meta);
 
   // Transfer ownership to requester on GIE Workspace domain (fallback to Editor if cross-domain)
   if (isNew && user && user.email) {
@@ -1579,20 +1779,20 @@ function createFiltrationSheet_(user, id, req) {
   }
 
   var counts = isDual ? {
-    total: (gpRes ? gpRes.stat.unique : 0) + (stemRes ? stemRes.stat.unique : 0),
-    duplicatesRemoved: (gpRes ? gpRes.stat.dups : 0) + (stemRes ? stemRes.stat.dups : 0),
-    ready: (gpRes ? gpRes.stat.ready : 0) + (stemRes ? stemRes.stat.ready : 0),
-    gpReady: gpRes ? gpRes.stat.ready : 0,
-    stemReady: stemRes ? stemRes.stat.ready : 0,
-    gpDups: gpRes ? gpRes.stat.dups : 0,
-    stemDups: stemRes ? stemRes.stat.dups : 0,
-    flagged: (gpRes ? gpRes.stat.ideaCheck : 0) + (stemRes ? stemRes.stat.ideaCheck : 0)
+    total: gpS.unique + stS.unique,
+    duplicatesRemoved: gpS.dups + stS.dups,
+    ready: gpS.ready + stS.ready,
+    gpReady: gpS.ready,
+    stemReady: stS.ready,
+    gpDups: gpS.dups,
+    stemDups: stS.dups,
+    flagged: gpS.ideaCheck + stS.ideaCheck
   } : {
-    total: singleRes.stat.unique,
-    duplicatesRemoved: singleRes.stat.dups,
-    ready: singleRes.stat.ready,
-    flagged: singleRes.stat.ideaCheck
+    total: sumStats.SINGLE.unique,
+    duplicatesRemoved: sumStats.SINGLE.dups,
+    ready: sumStats.SINGLE.ready,
+    flagged: sumStats.SINGLE.ideaCheck
   };
 
-  return { ok: true, id: ss.getId(), url: url, title: ss.getName(), dual: isDual, updated: !isNew, counts: counts };
+  return { ok: true, id: ss.getId(), url: url, title: ss.getName(), dual: isDual, updated: !isNew, added: isNew ? null : added, counts: counts };
 }

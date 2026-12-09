@@ -6,6 +6,7 @@ import { PROJECTS, FINTECH_ARCS } from '../data/projects.js';
 import { statusOf } from '../lib/status.js';
 import { sceneBudget, reduceMotion } from '../lib/device.js';
 import { LAND } from './land.js';
+import { logoImg } from '../lib/logos.js';
 
 const T_MORPH = 2.2;
 
@@ -32,7 +33,7 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
   const pinEls = P.map(p => {
     const b = document.createElement('button');
     b.className = 'pin' + (locked(p) ? ' locked' : ''); b.type = 'button'; b.setAttribute('aria-label', p.name + (locked(p) ? ' (closed)' : ''));
-    b.innerHTML = `<span class="chip"><i><img src="logos/${p.logo}" alt=""></i></span><span class="lab"></span>`;
+    b.innerHTML = `<span class="chip"><i>${logoImg(p)}</i></span><span class="lab"></span>`;
     b.querySelector('.lab').textContent = [p.short, p.v ? p.v.toLocaleString('en') : '', p.st.label].filter(Boolean).join(' · ');
     b.onclick = () => onPick?.(p);
     pinsEl.appendChild(b);

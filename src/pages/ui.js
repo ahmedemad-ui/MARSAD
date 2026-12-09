@@ -3,6 +3,7 @@
 import { isDemo } from '../lib/api.js';
 import { session, signOut } from '../lib/auth.js';
 import { getMe, resetMe, setViewAs, VIEW_NAMES, refreshAll } from '../lib/api.js';
+import { syncLogos } from '../lib/logos.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const num = n => (n ?? 0).toLocaleString('en');
@@ -48,8 +49,10 @@ export function wireTopbar(root) {
   };
   addEventListener('marsad:sync', onSync);
   root.querySelector('#signout')?.addEventListener('click', () => { signOut(); resetMe(); location.hash = '/login'; });
+  syncLogos();
   getMe().then(m => {
-    const canSet = isDemo() ? !!m.admin : !!m.owner;
+    // Settings: Super admin only (Ahmed), in the Super admin view. Older backends do not send `owner`.
+    const canSet = isDemo() ? !!m.admin : !!(m.owner ?? (m.superAdmin && m.view === 'admin'));
     const a = root.querySelector('#nav-set'); if (a) a.hidden = !canSet;
     // Super admin only: switch the whole app to the Management or Team view to try it.
     const box = root.querySelector('#viewas'); if (!box || !m.superAdmin) return;

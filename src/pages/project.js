@@ -21,6 +21,7 @@ import { reportDoc, reportMessage, today } from '../lib/report.js';
 import { session } from '../lib/auth.js';
 import { showMessage, openReply } from './reply.js';
 import { themeArt } from './themeArt.js';
+import { logoImg } from '../lib/logos.js';
 
 const DAY = 864e5;
 const pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
@@ -33,17 +34,66 @@ function rows(map, { last = {}, limit = 12, drill = '', sort = true } = {}) {
   return `<ul class="hbars">${list.map(([k, v]) => `<li${drill ? ` class="drill" tabindex="0" role="button" data-drill="${drill}" data-v="${esc(k)}" aria-label="Show ${esc(k)}"` : ''}><span class="k">${esc(k)}</span><span class="t"><i style="width:${v / top * 100}%"></i>${last[k] != null ? `<em style="left:${last[k] / top * 100}%" title="Last year ${num(last[k])}"></em>` : ''}</span><b>${num(v)}</b></li>`).join('')}</ul>`;
 }
 
-function daily(p, srcData) {
+// "Are we speeding up?" — one plain answer, then the days with their numbers.
+// Today is still being counted, so it is shown but never used in the comparison.
+function speedOf(days) {
+  const full = days.slice(0, -1), w = Math.min(7, Math.floor(full.length / 2));
+  if (w < 1) return { key: 'early', label: 'Too early to tell', line: `Registration opened ${days.length === 1 ? 'today' : 'yesterday'}. We need two full days to compare.` };
+  const sum = a => a.reduce((t, d) => t + d[1], 0);
+  const recent = sum(full.slice(-w)), before = sum(full.slice(-2 * w, -w));
+  const span = w === 1 ? ['Yesterday', 'the day before'] : [`Last ${w} days`, `the ${w} days before`];
+  const vs = `${span[0]}: ${num(recent)} ${recent === 1 ? 'team' : 'teams'} · ${span[1]}: ${num(before)}.`;
+  if (recent === before) return { key: 'flat', label: 'Same pace', line: vs };
+  const pctTxt = before ? ` (${recent > before ? '+' : '−'}${Math.round(Math.abs(recent - before) / before * 100)}%)` : '';
+  return recent > before ? { key: 'up', label: 'Yes, speeding up' + pctTxt, line: vs } : { key: 'down', label: 'No, slowing down' + pctTxt, line: vs };
+}
+
+function daily(p, srcData, unit = 'teams') {
   const days = daysSinceOpen(p, srcData);
   const m = Math.max(1, ...days.map(d => d[1]));
-  return `<div class="cols" style="grid-template-columns:repeat(${days.length},minmax(0,1fr))" role="group" aria-label="Teams per day since opening">${days.map(([k, v]) => `<button type="button" class="drill" data-drill="day" data-v="${k}" title="${fmtDay(k)}: ${v}" aria-label="${fmtDay(k)}: ${v} teams"><i style="height:${v / m * 100}%"></i></button>`).join('')}</div>
-    <p class="axis"><span>${fmtDay(days[0][0])}</span><span>Today (${days.length}d)</span></p>`;
+  const peak = days.slice(0, -1).reduce((b, d) => (d[1] > b[1] ? d : b), ['', 0]);
+  const every = days.length <= 10 ? 1 : Math.ceil(days.length / 8);
+  const sp = speedOf(days), today = days[days.length - 1][1];
+  const head = `<div class="spd ${sp.key}"><b>${esc(sp.label)}</b><span>${esc(sp.line)}</span>
+      <span class="spd-sub">${peak[1] ? `Best day: ${fmtDay(peak[0])} (${num(peak[1])}) · ` : ''}Today so far: ${num(today)}</span></div>`;
+  const bars = days.map(([k, v], i) => {
+    const last = i === days.length - 1, d = new Date(k + 'T00:00');
+    const newMonth = i === 0 || d.getDate() <= every; // first label of a month carries the month name
+    const lbl = last ? 'Today' : (i % every === 0 ? (every === 1 || newMonth ? fmtDay(k) : String(d.getDate())) : '');
+    return `<button type="button" class="drill${last ? ' today' : ''}${k === peak[0] && v ? ' peak' : ''}" data-drill="day" data-v="${k}" title="${fmtDay(k)}: ${v}" aria-label="${fmtDay(k)}: ${v} ${unit}${last ? ' so far' : ''}">
+      <em>${v ? num(v) : ''}</em><i style="height:${Math.max(v ? 3 : 0, v / m * 78)}%"></i><small>${lbl}</small></button>`;
+  }).join('');
+  return `${head}<div class="cols lab" style="grid-template-columns:repeat(${days.length},minmax(0,1fr))" role="group" aria-label="${unit} per day since opening">${bars}</div>
+    <p class="axis spd-key"><span>Number on each bar = ${unit} that day</span><span><i class="sw today"></i>Today (still counting)</span></p>`;
+}
+
+// "What changed after filtration?" blocks: pick 3 or 4 columns so rows come out full,
+// and let the last block stretch over any space left in its row.
+const baColsN = n => (n % 4 === 0 ? 4 : n % 3 === 0 ? 3 : n > 4 ? 4 : n);
+const baCols = n => `grid-template-columns:repeat(${baColsN(n)},minmax(0,1fr))`;
+function baFill(blocks) {
+  const c = baColsN(blocks.length), left = blocks.length % c;
+  if (!left) return blocks;
+  const out = blocks.slice(), i = out.length - 1;
+  out[i] = out[i].replace('<section class="qcard ba"', `<section class="qcard ba" style="grid-column:span ${c - left + 1}"`);
+  return out;
+}
+
+// Girls and boys side by side: one split bar, both numbers, and the members with no gender (if any).
+function genderBody(m) {
+  if (m.girlsPct == null) return '<p class="ph">Shows when members are registered.</p>';
+  const gp = m.girlsPct, bp = m.boysPct ?? 100 - gp;
+  return `<div class="gnd"><div class="gnd-n"><div class="g"><span class="big">${gp}%</span><span class="of">Girls · ${num(m.girls)}</span></div>
+      <div class="b"><span class="big">${bp}%</span><span class="of">Boys · ${m.boys != null ? num(m.boys) : '—'}</span></div></div>
+    <div class="gnd-bar" role="img" aria-label="Girls ${gp}%, boys ${bp}%"><i class="g" style="width:${gp}%"></i><i class="b" style="width:${bp}%"></i></div>
+    <p class="of">${num(m.gendered ?? m.people)} members with gender filled${m.genderMissing ? ` · ${num(m.genderMissing)} not filled` : ''}</p></div>`;
 }
 
 const big = (v, drill, cls = '', val = '') => `<button type="button" class="big drill ${cls}" data-drill="${drill}"${val ? ` data-v="${esc(val)}"` : ''} aria-label="Show who">${v}</button>`;
 function rbar(v, lo, hi, last) {
   const max = Math.max(v, hi, last || 0, 1), at = x => Math.min(100, x / max * 100);
-  return `<div class="bar rng" role="img" aria-label="${num(v)} of ${num(lo)} to ${num(hi)}"><i style="width:${at(v)}%"></i><em class="lo" style="left:${at(lo)}%" title="Low end ${num(lo)}"></em><em class="hi" style="left:${at(hi)}%" title="High end ${num(hi)}"></em>${last ? `<em class="ly" style="left:${at(last)}%" title="Last year ${num(last)}"></em>` : ''}</div>`;
+  return `<div class="bar rng" role="img" aria-label="${num(v)} of ${num(lo)} to ${num(hi)}"><i style="width:${at(v)}%"></i><em class="lo" style="left:${at(lo)}%" title="Low end ${num(lo)}"></em><em class="hi" style="left:${at(hi)}%" title="High end ${num(hi)}"></em>${last ? `<em class="ly" style="left:${at(last)}%" title="Last year ${num(last)}"></em>` : ''}</div>
+    <p class="rkey"><span><i class="lo"></i>Target low end ${num(lo)}</span><span><i class="hi"></i>High end ${num(hi)}</span>${last ? `<span><i class="ly"></i>Last year ${num(last)}</span>` : ''}</p>`;
 }
 
 export function renderProject(root, id) {
@@ -60,7 +110,7 @@ export function renderProject(root, id) {
   root.innerHTML = topbar() + `<main class="page project th-${p.theme}">
     <header class="phead">
       <div class="art" aria-hidden="true">${themeArt(p.theme)}</div>
-      <span class="logo"><img src="logos/${p.logo}" alt=""></span>
+      <span class="logo">${logoImg(p)}</span>
       <div class="ph-t">
         <div class="ph-name">
           <h1>${esc(p.name)}</h1>
@@ -102,7 +152,7 @@ export function renderProject(root, id) {
     const open = !swMenu.hidden;
     if (open) return closeMenu();
     const list = visibleProjects(me);
-    swMenu.innerHTML = list.map(x => `<a role="menuitem" href="#/p/${x.id}" class="${x.id === id ? 'cur' : ''}"><img src="logos/${x.logo}" alt=""><span>${esc(x.name)}</span></a>`).join('');
+    swMenu.innerHTML = list.map(x => `<a role="menuitem" href="#/p/${x.id}" class="${x.id === id ? 'cur' : ''}">${logoImg(x).slice(0, -1)}><span>${esc(x.name)}</span></a>`).join('');
     swMenu.hidden = false;
     swBtn.setAttribute('aria-expanded', 'true');
   };
@@ -129,7 +179,9 @@ export function renderProject(root, id) {
     const ok = approvedOf(data);
     const countMap = fn => ok.reduce((m, t) => { const k = fn(t); if (k) m[k] = (m[k] || 0) + 1; return m; }, {});
     const sum = k => ok.reduce((s, t) => s + (t[k] || 0), 0);
-    const ppl = sum('people'), g = sum('girls');
+    // Teams from an older backend have no "boys": then fall back to members − girls.
+    const hasBoys = ok.some(t => t.boys != null);
+    const ppl = sum('people'), g = sum('girls'), b = hasBoys ? sum('boys') : Math.max(0, ppl - g);
     const wkAgo = Date.now() - 7 * DAY, twoWks = Date.now() - 14 * DAY;
     const tms = t => new Date((t.date || '') + 'T00:00').getTime();
     return {
@@ -143,8 +195,10 @@ export function renderProject(root, id) {
       weekNew: ok.filter(t => tms(t) >= wkAgo).length,
       prevWeekNew: ok.filter(t => tms(t) >= twoWks && tms(t) < wkAgo).length,
       people: ppl || null,
-      girls: ppl ? g : null,
-      girlsPct: ppl ? Math.round(g / ppl * 100) : null,
+      girls: g + b ? g : null,
+      boys: g + b ? b : null,
+      girlsPct: g + b ? Math.round(g / (g + b) * 100) : null,
+      boysPct: g + b ? 100 - Math.round(g / (g + b) * 100) : null,
       lists: { ...data.lists, teams: ok }
     };
   }
@@ -337,13 +391,13 @@ export function renderProject(root, id) {
         note: NOTES.perDay(m) }));
     }
 
-    cards.push(qcard({ q: filtered ? 'Approved teams by day' : 'Are we speeding up?', desc: 'Daily registrations from opening date to today. Tap any bar to see its teams.',
-      body: daily(p, srcData),
-      take: m.change == null ? `Campaign phase: ${m.phase}.` : m.change > 0 ? `Up +${m.change} (${m.changePct ?? 0}%) vs prior 7 days · ${m.phase}.` : m.change < 0 ? `${-m.change} fewer than prior 7 days · ${m.phase}.` : `Steady pace · ${m.phase}.`,
-      info: 'Starts from the project opening date in Settings (or earliest registration date in the sheet) up to today.',
+    cards.push(qcard({ q: filtered ? 'Are approvals coming faster?' : 'Are we speeding up?',
+      desc: filtered ? 'Approved teams, by the day they registered. Tap a bar to see the teams.' : 'Teams that registered each day since opening. Tap a bar to see the teams.',
+      body: daily(p, srcData, filtered ? 'approved teams' : U),
+      info: 'Compares the last full days with the same number of days just before them (up to 7 + 7). Today is left out of the comparison because it is still being counted. Days start from the opening date in Settings, or the first registration in the sheet.',
       note: NOTES.speed(m) }));
 
-    cards.push(qcard({ q: 'Target coverage & outlook', desc: `${m.phase}${m.weeksLeft != null ? ` · ${num(m.weeksLeft)} week${m.weeksLeft === 1 ? '' : 's'} remaining` : ''}.`,
+    cards.push(qcard({ q: 'Target coverage & outlook', desc: `${m.elapsedPct == null ? 'Add the closing date in Settings to see the time left' : m.phase}${m.weeksLeft != null ? ` · ${num(m.weeksLeft)} week${m.weeksLeft === 1 ? '' : 's'} remaining` : ''}.`,
       body: m.target ? `<div class="duo"><div><span class="big">${m.coveragePct}%</span><span class="of">target covered${!filtered && m.promised ? ' (actual + pipeline)' : ''}</span></div><div><span class="big dim">${num(m.gap)}</span><span class="of">${m.gap ? 'remaining to target' : 'target reached'}</span></div></div>`
         : '<p class="ph">Add target & dates in Settings for coverage tracking.</p>',
       info: 'Variance = Target − Actual. Coverage = (Actual + Promised Pipeline) ÷ Target, accounting for S-curve late registration surges.',
@@ -358,13 +412,13 @@ export function renderProject(root, id) {
       body: `${big(num(data.pending), 'pending', data.pending ? 'warn' : '')}<span class="of">teams waiting</span>`,
       take: data.pending ? 'Follow up with these supervisors this week — each one is a warm conversion.' : 'No one is stuck at payment.',
       info: 'Only numeric Order IDs count as paid. Text values like "Ordered" stay in pending.' }));
-    cards.push(qcard({ q: 'How many girls joined?', desc: `Share of girls among the members of ${filtered ? 'approved teams' : U}.`,
-      body: m.girlsPct != null ? `<span class="big">${m.girlsPct}%</span><span class="of">${num(m.girls)} girls of ${num(m.people)} members</span>` : '<p class="ph">Shows when members are registered.</p>',
-      info: 'Girls ÷ members whose gender is filled in the form.', note: NOTES.girls(m) }));
+    cards.push(qcard({ q: 'Girls and boys', desc: `Members of ${filtered ? 'approved teams' : U} by gender.`,
+      body: genderBody(m),
+      info: 'Share = girls (or boys) ÷ members whose gender is filled in the form. Members with no gender are counted apart.', note: NOTES.girls(m) }));
     if (!filtered && p.governorates === 'management') cards.push(qcard({ q: 'Where do teams come from?', desc: 'Teams by governorate. Tap one to see its teams.', body: rows(srcData.byGovernorate, { drill: 'gov' }),
       info: 'Arabic and English spellings are matched to one governorate name.', note: NOTES.govs(m) }));
     if (p.emirates) cards.push(qcard({ q: 'Which emirates joined?', desc: 'Teams by emirate.', body: rows(srcData.byEmirate), info: 'From the emirate column of the form.' }));
-    if (!filtered && p.kind === 'ideas') cards.push(qcard({ q: 'What are teams building?', desc: 'Ideas grouped by label (AI reads Arabic + English).', body: '<p class="ph">Ideas chart shows once labelling runs.</p>', info: 'Unclear ideas go to “Needs review”.' }));
+    if (!filtered && p.kind === 'ideas' && Object.keys(srcData.byLabel || {}).length) cards.push(qcard({ q: 'What are teams building?', desc: 'Ideas grouped by label (AI reads Arabic + English).', body: rows(srcData.byLabel), info: 'Unclear ideas go to “Needs review”.' }));
     return cards;
   }
 
@@ -406,10 +460,10 @@ export function renderProject(root, id) {
           ${sFil ? `<button class="ghost" type="button" id="gen-fil-new">Generate new sheet</button>` : ''}
           <span id="fil-st" class="updated" role="status"></span>
         </div><div id="fil-res"></div>`,
-      info: 'Creates a single clean sheet owned by your GIE account, removes duplicates keeping latest, and preserves reviewer notes when updated.' }) : '';
+      info: 'Creates a single clean sheet owned by your GIE account and removes duplicates keeping the latest. Update adds new registrations only: rows and tabs the coordinator deleted never come back.' }) : '';
 
     if (m.approved == null && !af) {
-      return `<div class="grid q-grid">${genCard}${qcard({ q: 'What changed after filtration?', desc: 'Before and after for every block: teams, girls, governorates, GP and STEM, duplicates removed.', cls: 'wide',
+      return `<div class="grid q-grid">${genCard}${qcard({ q: 'What changed after filtration?', desc: 'Before and after for every block: teams, girls and boys, governorates, GP and STEM, duplicates removed.', cls: 'wide',
         body: '<p class="ph">Add the after-filtration sheet link in Settings, or generate the filtration sheet above.</p>', note: NOTES.filtration(m) })}</div>`;
     }
 
@@ -419,14 +473,15 @@ export function renderProject(root, id) {
     const blk = (q, x, y, drillB, drillA, extra = '') => `<section class="qcard ba"><header><h3>${esc(q)}</h3></header>
       <div class="ba-n"><div>${drillB ? big(num(x), drillB, 'dim') : `<span class="big dim">${x == null ? '—' : num(x)}</span>`}<span class="of">before</span></div><span class="ba-arrow" aria-hidden="true">→</span>
       <div>${drillA ? big(num(y), drillA) : `<span class="big">${y == null ? '—' : num(y)}</span>`}<span class="of">after${x ? ` · ${pct(y || 0, x)}% kept` : ''}</span></div></div>${extra}</section>`;
-    const girlsPct = o => (o.people ? Math.round((o.girls || 0) / o.people * 100) : null);
+    const share = (o, k) => { const t = (o.girls || 0) + (o.boys || 0); return t ? Math.round((o[k] || 0) / t * 100) : null; };
     const govRate = Object.entries(data.byGovernorate || {}).filter(([g, n]) => g !== 'Needs review' && n >= 3).map(([g, n]) => [g, Math.round(paid().filter(t => t.governorate === g && t.stage && t.stage !== 'Registered').length / n * 100), n]).sort((x, y) => y[1] - x[1]);
     const lvRate = k => (b[k] ? pct(a[k], b[k]) : null);
 
     const blocks = [
       blk('Teams', b.teams, a.teams, 'teams', 'approved'),
       blk('Members', b.people, a.people),
-      blk('Girls', b.girls, a.girls, '', '', girlsPct(b) != null ? `<p class="of">${girlsPct(b)}% of members before · ${girlsPct(a) ?? '—'}% after</p>` : ''),
+      blk('Girls', b.girls, a.girls, '', '', share(b, 'girls') != null ? `<p class="of">${share(b, 'girls')}% of members before · ${share(a, 'girls') ?? '—'}% after</p>` : ''),
+      blk('Boys', b.boys, a.boys, '', '', share(b, 'boys') != null ? `<p class="of">${share(b, 'boys')}% of members before · ${share(a, 'boys') ?? '—'}% after</p>` : ''),
       blk('Governorates', b.govs, a.govs),
       ...(b.GP || b.STEM ? [blk('GP (university)', b.GP, a.GP), blk('STEM (school)', b.STEM, a.STEM)] : []),
       `<section class="qcard ba"><header><h3>Cleaned &amp; Flagged</h3></header><ul class="list">
@@ -457,7 +512,7 @@ export function renderProject(root, id) {
     return `<h2 class="sec" style="margin-top:6px">After-filtration numbers (same Overview metrics)</h2>
       <div class="grid details-grid">${balanceGrid(filteredOverview)}</div>
       <h2 class="sec">What changed after filtration?</h2>
-      <div class="grid ba-grid">${blocks.join('')}</div>
+      <div class="grid ba-grid" style="${baCols(blocks.length)}">${baFill(blocks).join('')}</div>
       <div class="grid q-grid">${summary}${govCard}${genCard}</div>`;
   }
 
@@ -662,16 +717,31 @@ export function renderProject(root, id) {
       fillAnalysis(false);
       view.querySelector('#ai-redo').onclick = () => fillAnalysis(true);
     }
-    const runGen = async (update) => {
+    // Generate again while a sheet already exists: warn and point to Update instead.
+    const showExists = (url) => {
+      const resEl = view.querySelector('#fil-res'), stEl = view.querySelector('#fil-st');
+      if (stEl) stEl.textContent = '';
+      resEl.innerHTML = `<div class="fil-box fil-warn" role="alert">
+          <p><b>A filtration sheet was already generated for this project.</b></p>
+          <p>To add the new registrations, press <b>Update same sheet</b>: it keeps every row and tab the coordinator deleted out, and adds new teams only.
+          <b>Generate anyway</b> makes a brand-new sheet from the registration sheet, without the coordinator's edits.</p>
+          <p class="fil-btns">${url ? `<a class="primary" href="${esc(url)}" target="_blank" rel="noopener">Open sheet</a>` : ''}
+            <button class="ghost" type="button" data-fil="update">Update same sheet</button>
+            <button class="ghost" type="button" data-fil="force">Generate anyway</button></p></div>`;
+      resEl.querySelector('[data-fil="update"]').onclick = () => runGen(true);
+      resEl.querySelector('[data-fil="force"]').onclick = () => runGen(false, true);
+    };
+    const runGen = async (update, force = false) => {
       const btn = view.querySelector(update ? '#gen-fil' : '#gen-fil-new') || view.querySelector('#gen-fil');
       const stEl = view.querySelector('#fil-st'), resEl = view.querySelector('#fil-res');
       if (btn) btn.disabled = true;
       stEl.textContent = update ? 'Updating filtration sheet…' : 'Generating unified filtration sheet…';
       try {
         const sFil = getSettings(id).filSheet || '';
-        const r = await createFiltrationSheet(id, { update: !!update, url: sFil });
+        const r = await createFiltrationSheet(id, { update: !!update, url: sFil, force: !!force });
         setSettings(id, { filSheet: r.url });
-        stEl.textContent = r.updated ? '✓ Updated same sheet' : '✓ Created on your Drive';
+        if (r.exists) { showExists(r.url); return; }
+        stEl.textContent = r.updated ? `✓ Updated same sheet · ${num(r.added || 0)} new ${r.added === 1 ? 'team' : 'teams'} added` : '✓ Created on your Drive';
         const sumTxt = r.dual
           ? `GP ${num(r.counts.gpReady)} ready (${num(r.counts.gpDups)} dup) · STEM ${num(r.counts.stemReady)} ready (${num(r.counts.stemDups)} dup)`
           : `${num(r.counts.ready)} ready of ${num(r.counts.total)} (${num(r.counts.duplicatesRemoved)} duplicates removed)`;
@@ -684,7 +754,7 @@ export function renderProject(root, id) {
     const genBtn = view.querySelector('#gen-fil');
     if (genBtn) genBtn.onclick = () => runGen(!!getSettings(id).filSheet);
     const genNewBtn = view.querySelector('#gen-fil-new');
-    if (genNewBtn) genNewBtn.onclick = () => runGen(false);
+    if (genNewBtn) genNewBtn.onclick = () => showExists(getSettings(id).filSheet || '');
   }
 
   function sendInfographic() {

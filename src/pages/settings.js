@@ -1,12 +1,13 @@
 // Settings, per project: structured into clear sections (Sheets, Targets & Dates, Kits, Automated Replies).
 import { PROJECTS } from '../data/projects.js';
 import { getSettings, setSettings, getApp, setApp } from '../lib/store.js';
-import { saveProjectSettings, getMe } from '../lib/api.js';
+import { saveProjectSettings, getMe, isDemo } from '../lib/api.js';
 import { topbar, wireTopbar, esc } from './ui.js';
 import { statusOf } from '../lib/status.js';
+import { logoImg, logoSrc, shapeLogo, uploadLogo, resetLogo, hasCustomLogo } from '../lib/logos.js';
 
 export function renderSettings(root) {
-  getMe().then(m => { if (!m.owner && !m.admin) location.hash = '/home'; else if (!m.owner && m.owner !== undefined) location.hash = '/home'; else if (m.open?.length) root.querySelectorAll('#open input').forEach(c => { c.checked = m.open.includes(c.value); }); }).catch(() => {});
+  getMe().then(m => { const canSet = isDemo() ? !!m.admin : !!(m.owner ?? (m.superAdmin && m.view === 'admin')); if (!canSet) location.hash = '/home'; else if (m.open?.length) root.querySelectorAll('#open input').forEach(c => { c.checked = m.open.includes(c.value); }); }).catch(() => {});
   const a = getApp();
   root.innerHTML = topbar('settings') + `<main class="page settings">
     <h1>Settings</h1>
@@ -22,8 +23,19 @@ export function renderSettings(root) {
     </section>
     ${PROJECTS.map(p => {
       const s = getSettings(p.id), d = { ...(p.dates || {}), ...(s.dates || {}) };
-      return `<details class="panel" data-id="${p.id}"><summary><img src="logos/${p.logo}" alt=""> ${esc(p.name)}</summary>
+      return `<details class="panel" data-id="${p.id}"><summary>${logoImg(p)} ${esc(p.name)}</summary>
         <div class="set-sections">
+          <fieldset class="set-sec lg-sec"><legend>Logo</legend>
+            <div class="lg-row">
+              <div class="lg-now"><span class="lg-tile">${logoImg(p)}</span><span class="fine">${hasCustomLogo(p.id) ? 'Uploaded logo' : 'Original logo'}</span></div>
+              <div class="lg-act">
+                <p class="fine">MARSAD shapes every logo the same way: it trims the empty margin, removes a white background and sizes it like the other logos. A logo that would look bad is refused, with the reason.</p>
+                <label class="ghost lg-pick">Upload new logo<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden></label>
+                ${hasCustomLogo(p.id) ? '<button class="ghost lg-reset" type="button">Use the original logo</button>' : ''}
+              </div>
+            </div>
+            <div class="lg-check" hidden></div>
+          </fieldset>
           <fieldset class="set-sec"><legend>Sheets &amp; Columns</legend>
             <div class="set-grid">
               <label>${p.levels ? 'STEM / High Schools sheet link' : 'Registration sheet link'}<input type="url" name="regSheet" value="${esc(s.regSheet || '')}" placeholder="https://docs.google.com/spreadsheets/…"></label>
@@ -86,6 +98,35 @@ export function renderSettings(root) {
     try { await saveProjectSettings('_app', { open }); } catch { /* saved on this device */ }
   };
   root.querySelector('#qh').onchange = e => setApp({ ...getApp(), quoteSecondsHome: +e.target.value || 15 });
+
+  // Logo upload: shape it here, show it in the real tiles, save only when every check passed.
+  root.querySelectorAll('.lg-sec').forEach(sec => {
+    const panel = sec.closest('.panel'), id = panel.dataset.id, p = PROJECTS.find(x => x.id === id), box = sec.querySelector('.lg-check');
+    const tiles = src => `<div class="lg-prev"><figure><span class="lg-tile">${src}</span><figcaption>Home &amp; project page</figcaption></figure>
+      <figure><span class="lg-chip">${src}</span><figcaption>Globe</figcaption></figure>
+      <figure><span class="lg-mini">${src}</span><figcaption>Menus</figcaption></figure></div>`;
+    sec.querySelector('input[type=file]').onchange = async e => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      box.hidden = false; box.innerHTML = '<p class="fine">Checking the logo…</p>';
+      const r = await shapeLogo(f).catch(err => ({ ok: false, checks: [{ ok: false, msg: err.message }] }));
+      const list = `<ul class="lg-list">${r.checks.map(c => `<li class="${c.ok ? 'ok' : 'bad'}">${c.ok ? '✓' : '✕'} ${esc(c.msg)}</li>`).join('')}</ul>`;
+      if (!r.ok) { box.innerHTML = list; return; }
+      box.innerHTML = `${list}${tiles(`<img src="${r.png}" alt="">`)}
+        <p class="lg-btns"><button class="primary lg-save" type="button">Save this logo for everyone</button><button class="ghost lg-cancel" type="button">Cancel</button><span class="saved" role="status"></span></p>`;
+      box.querySelector('.lg-cancel').onclick = () => { box.hidden = true; box.innerHTML = ''; };
+      box.querySelector('.lg-save').onclick = async ev => {
+        const st = box.querySelector('.saved'); ev.target.disabled = true; st.textContent = 'Saving…';
+        try { await uploadLogo(id, r.png); st.textContent = '✓ Saved — every screen uses it now'; sec.querySelector('.lg-now .fine').textContent = 'Uploaded logo'; }
+        catch (err) { st.textContent = '✕ ' + err.message; ev.target.disabled = false; }
+      };
+    };
+    const rs = sec.querySelector('.lg-reset');
+    if (rs) rs.onclick = async () => {
+      rs.disabled = true;
+      try { await resetLogo(id); rs.remove(); sec.querySelector('.lg-now .fine').textContent = 'Original logo'; box.hidden = true; }
+      catch (err) { rs.disabled = false; box.hidden = false; box.innerHTML = `<p class="fine bad">✕ ${esc(err.message)}</p>`; }
+    };
+  });
 
   root.querySelectorAll('.save').forEach(btn => btn.onclick = async () => {
     const box = btn.closest('[data-id]'), id = box.dataset.id, f = n => box.querySelector(`[name=${n}]`)?.value || '';

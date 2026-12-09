@@ -177,7 +177,7 @@ export function infographic(p, data, who = '') {
     <div class="kpi"><div><b>${num(m.v)}</b><span>${esc(m.unit)}</span></div></div>
     <div class="kpi"><div><b>${m.target ? pct(m.v, m.target) + '%' : '—'}</b><span>Target progress${m.promised ? ` · ${m.coveragePct}% w/ pipeline` : ''}</span></div></div>
     <div class="kpi"><div><b>${num(m.todayNew)}</b><span>Registered today (${m.perDay}/day avg)</span></div></div>
-    <div class="kpi"><div><b>${m.girlsPct != null ? m.girlsPct + '%' : (m.people ? num(m.people) : '—')}</b><span>${m.girlsPct != null ? `Girls (${num(m.people)} members)` : 'Members'}</span></div></div>
+    <div class="kpi"><div><b>${m.girlsPct != null ? `${m.girlsPct}% · ${m.boysPct ?? '—'}%` : (m.people ? num(m.people) : '—')}</b><span>${m.girlsPct != null ? `Girls · Boys (${num(m.gendered ?? m.people)} members)` : 'Members'}</span></div></div>
   </div>`);
 
   const gauges = [];
@@ -190,7 +190,7 @@ export function infographic(p, data, who = '') {
     gauges.push(radialGauge(m.v, m.target, 'Actual Target %', `${num(m.v)} of ${num(m.target)}`, C.v));
     if (m.promised) gauges.push(radialGauge(m.v + m.promised, m.target, 'With Promised Pipeline', `${num(m.v + m.promised)} of ${num(m.target)}`, C.ok));
   }
-  if (m.girlsPct != null) gauges.push(radialGauge(m.girls || 0, m.people || 1, 'Female Share', `${num(m.girls)} of ${num(m.people)}`, C.girl));
+  if (m.girlsPct != null) gauges.push(radialGauge(m.girls || 0, m.gendered || m.people || 1, 'Girls · Boys', `${num(m.girls)} girls · ${m.boys != null ? num(m.boys) : '—'} boys`, C.girl));
 
   const targetBars = m.range
     ? hbar('Total', m.v, Math.max(m.range.high, m.v, m.last || 0) * 1.05, { lo: m.range.low, hi: m.range.high, ly: m.last, right: `${num(m.v)} / ${num(m.range.low)}–${num(m.range.high)}` })
@@ -217,8 +217,8 @@ export function infographic(p, data, who = '') {
       donutChart(tr.map(([l, v], i) => ({ l, v, c: palette[i % palette.length] }))), null));
   }
   if (m.girlsPct != null) {
-    halves.push(chart('Gender Participation', `${num(m.girls)} girls out of ${num(m.people)} members.`,
-      donutChart([{ l: 'Girls', v: m.girls || 0, c: C.girl }, { l: 'Boys', v: Math.max(0, (m.people || 0) - (m.girls || 0)), c: C.boy }]), NOTES.girls(m)));
+    halves.push(chart('Girls and boys', `${num(m.girls)} girls (${m.girlsPct}%) · ${m.boys != null ? num(m.boys) : '—'} boys (${m.boysPct ?? '—'}%).`,
+      donutChart([{ l: 'Girls', v: m.girls || 0, c: C.girl }, { l: 'Boys', v: m.boys || 0, c: C.boy }]), NOTES.girls(m)));
   } else if (p.kind === 'robotics' && data.pending != null) {
     halves.push(chart('Conversion Funnel (Paid vs Pending)', 'Teams with numeric Order ID vs awaiting payment.',
       donutChart([{ l: 'Paid teams', v: m.v, c: C.ok }, { l: 'Pending payment', v: data.pending, c: C.warn }]), null));

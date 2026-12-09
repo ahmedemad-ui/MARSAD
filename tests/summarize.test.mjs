@@ -29,6 +29,7 @@ ok(b.teams === 2 && b.hiddenTests === 3, 'hide tests: school "Test", "3omda - te
 ok(a.byTrack.Open === 3 && a.byTrack.Middle === 1, 'classes cleaned: ' + JSON.stringify(a.byTrack));
 ok(a.byGovernorate.Alexandria === 2 && a.byGovernorate.Giza === 1, 'governorates from Arabic/English: ' + JSON.stringify(a.byGovernorate));
 ok(a.girlsPct === 50 && a.people === 2, 'girls 50% of 2 people');
+ok(a.boys === 1 && a.boysPct === 50, 'boys counted too: ' + a.boys + ' (' + a.boysPct + '%)');
 ok(a.weekNew === 2 && a.prevWeekNew === 1, 'this week 2, week before 1');
 ok(a.kits['Kit without battery'] === 1 && a.kits['Full kit'] === 1 && a.kits['Drive pack'] === 1 && a.kits['No kit'] === 1, 'kit type + No kit counted: ' + JSON.stringify(a.kits));
 ok(a.questions.total === 3 && a.questions.today === 1 && a.lists.questions[0].name === 'Mona', 'questions + contact list');

@@ -2,6 +2,7 @@ import { startIntro } from '../intro/intro.js';
 import { getSummary, getMe, peekSummary, peekMe, canOpen, warm, visibleProjects, emitSync } from '../lib/api.js';
 import { PROJECTS } from '../data/projects.js';
 import { esc, num } from './ui.js';
+import { logoSrc, syncLogos } from '../lib/logos.js';
 
 export function renderIntro(root) {
   root.innerHTML = `<canvas id="sky" aria-hidden="true"></canvas>
@@ -23,7 +24,7 @@ export function renderIntro(root) {
     setTimeout(() => { a.textContent = h; b.textContent = p; a.style.opacity = 1; b.style.opacity = 1; }, 350);
   };
   const pick = p => {
-    picked = p; $('#cimg').src = 'logos/' + p.logo; $('#cn').textContent = p.name;
+    picked = p; $('#cimg').src = logoSrc(p); $('#cn').textContent = p.name;
     const ok = canOpen(me, p);
     $('#cs').innerHTML = esc([p.v ? num(p.v) + ' registered' : '', p.st.label, ok ? '' : 'Not open now'].filter(Boolean).join(' · '));
     $('#co').disabled = !ok; $('#co').textContent = ok ? 'Open dashboard' : 'Closed for now';
@@ -36,6 +37,7 @@ export function renderIntro(root) {
   // Start stars → MARSAD → Globe immediately at 0ms (never leave a blank screen while waiting for sheets).
   document.body.classList.add('immersive');
   const initialCounts = peekSummary() || {};
+  syncLogos();
   const scene = startIntro({ canvas: $('#sky'), pinsEl: $('#pins'), onText: setText, onPick: pick, counts: initialCounts, from, projects: PROJECTS, locked: p => !canOpen(me, p) });
 
   syncEl.hidden = false; syncEl.className = 'sync-pill syncing'; syncEl.textContent = '↻ Syncing live sheets…';

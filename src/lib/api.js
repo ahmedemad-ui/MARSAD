@@ -241,11 +241,11 @@ function demoIdeas(n, seed) {
   let r = seed; const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
   const teams = Array.from({ length: n }, (_, i) => { const lv = rnd() < .58 ? 'GP' : 'STEM', ppl = 2 + Math.floor(rnd() * 3), g = Math.floor(rnd() * (ppl + 1));
     return { key: 'T' + i, paid: true, team: 'Sample team ' + (i + 1), level: lv, track: lv === 'GP' ? 'Graduation Projects' : 'STEM', date: d(Math.floor(Math.pow(rnd(), 1.6) * 20)), governorate: govs[Math.floor(Math.pow(rnd(), 1.4) * govs.length)],
-      stage: rnd() < .42 ? 'Approved' : 'Registered', people: ppl, girls: g, supervisor: 'Sample supervisor', email: `team${i}@example.com`, phone: '+20 100 000 ' + String(1000 + i), org: lv === 'GP' ? 'Sample University' : 'Sample STEM School' }; });
+      stage: rnd() < .42 ? 'Approved' : 'Registered', people: ppl, girls: g, boys: ppl - g, supervisor: 'Sample supervisor', email: `team${i}@example.com`, phone: '+20 100 000 ' + String(1000 + i), org: lv === 'GP' ? 'Sample University' : 'Sample STEM School' }; });
   const count = (list, f) => list.reduce((m, t) => { const k = f(t); if (k) m[k] = (m[k] || 0) + 1; return m; }, {});
-  const people = teams.reduce((s, t) => s + t.people, 0), girls = teams.reduce((s, t) => s + t.girls, 0);
+  const people = teams.reduce((s, t) => s + t.people, 0), girls = teams.reduce((s, t) => s + t.girls, 0), boys = people - girls;
   const wk = Date.now() - 7 * 864e5, wk2 = Date.now() - 14 * 864e5, day = t => new Date(t.date + 'T00:00').getTime();
-  return { teams: n, people, girls, girlsPct: Math.round(girls / people * 100), byLevel: count(teams, t => t.level), byTrack: count(teams, t => t.track), byGovernorate: count(teams, t => t.governorate), byDay: count(teams, t => t.date),
+  return { teams: n, people, girls, boys, girlsPct: Math.round(girls / people * 100), boysPct: 100 - Math.round(girls / people * 100), byLevel: count(teams, t => t.level), byTrack: count(teams, t => t.track), byGovernorate: count(teams, t => t.governorate), byDay: count(teams, t => t.date),
     weekNew: teams.filter(t => day(t) >= wk).length, prevWeekNew: teams.filter(t => day(t) >= wk2 && day(t) < wk).length, duplicates: Math.round(n * .04), hiddenTests: 0,
     funnel: [{ stage: 'Registered', n }, { stage: 'Approved', n: teams.filter(t => t.stage === 'Approved').length }],
     lists: { teams, questions: [] }, updated: new Date().toISOString() };
@@ -253,7 +253,7 @@ function demoIdeas(n, seed) {
 function limit(p) {
   const s = JSON.parse(JSON.stringify(p));
   ['income', 'currency', 'kits', 'kitShipping', 'questions', 'byCountry', 'kitPlan', 'pipeline'].forEach(k => delete s[k]);
-  s.lists = { teams: s.lists.teams.map(({ key, paid, team, track, date, governorate, level, stage, people, girls }) => ({ key, paid, team, track, date, governorate, level, stage, people, girls })), questions: [] };
+  s.lists = { teams: s.lists.teams.map(({ key, paid, team, track, date, governorate, level, stage, people, girls, boys }) => ({ key, paid, team, track, date, governorate, level, stage, people, girls, boys })), questions: [] };
   s.limited = true;
   return s;
 }
@@ -303,3 +303,13 @@ function demoSummary() {
 }
 // A tiny one-page PDF ("MARSAD preview") so the email flow can be tried without the backend.
 const DEMO_PDF = btoa('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj 4 0 obj<</Length 58>>stream\nBT /F1 24 Tf 72 760 Td (MARSAD report preview) Tj ET\nendstream endobj 5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF');
+
+// Project logos uploaded in Settings: { [projectId]: 'data:image/png;base64,…' }.
+export async function getLogos() {
+  if (isDemo()) return null;
+  return (await call('logos')).logos || {};
+}
+export async function saveLogo(id, png) {
+  if (isDemo()) throw new Error('Connect the backend to save a logo for everyone.');
+  return (await call('setLogo', { id, png: png || null })).logos || {};
+}

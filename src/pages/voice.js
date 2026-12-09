@@ -7,6 +7,7 @@ import { getSummary, getProject, getMe, getReport, makePdf, voiceSession, visibl
 import { session } from '../lib/auth.js';
 import { PROJECTS, byId } from '../data/projects.js';
 import { statusOf, targetOf } from '../lib/status.js';
+import { mountGlobe } from './voiceGlobe.js';
 import { findPeople, sendEmail, canGoogle } from './mail.js';
 import { reportDoc, reportMessage, today } from '../lib/report.js';
 import { esc } from './ui.js';
@@ -62,7 +63,7 @@ function vDecls() {
   const projEnum = { type: 'STRING', enum: PROJ_().map(p => p.id), description: 'Project id' };
   return [
     { name: 'projects_overview', description: 'All projects: open or closed, paid teams, target, new this week.', parameters: { type: 'OBJECT', properties: {} } },
-    { name: 'project_numbers', description: 'Complete numbers of one project across ALL tabs: Overview (teams, target, GP vs STEM, pace, new this week, class, ALL governorates, Needs review, girls count & %, funnel), After-filtration (passed count, GP/STEM passed, duplicates removed, why teams were filtered: non-STEM, school review, not 2027 GP, idea-check flags)' + (viewer ? '.' : ', and More details (income, kits by type & shipping, pipeline/promised, interested, website questions today/week/waiting/replied, not paid, hidden tests).'),
+    { name: 'project_numbers', description: 'Complete numbers of one project across ALL tabs: Overview (teams, target, GP vs STEM, pace, new this week, class, ALL governorates, Needs review, girls and boys count & %, funnel), After-filtration (passed count, GP/STEM passed, duplicates removed, why teams were filtered: non-STEM, school review, not 2027 GP, idea-check flags)' + (viewer ? '.' : ', and More details (income, kits by type & shipping, pipeline/promised, interested, website questions today/week/waiting/replied, not paid, hidden tests).'),
       parameters: { type: 'OBJECT', properties: { project: projEnum }, required: ['project'] } },
     { name: 'project_list', description: 'Who is in a list of one project, with the count and the first names. Optional filter by class or governorate.',
       parameters: { type: 'OBJECT', properties: { project: projEnum, list: { type: 'STRING', enum: lists }, track: { type: 'STRING', description: 'Class / track name, optional' }, governorate: { type: 'STRING', description: 'Governorate, optional' }, kit: { type: 'STRING', description: 'Kit type, optional' } }, required: ['project', 'list'] } },
@@ -149,12 +150,15 @@ const TOOLS = {
       girls_count: d.girls ?? null,
       total_members: d.people ?? null,
       girls_percent: d.girlsPct,
+      boys_count: d.boys ?? null,
+      boys_percent: d.boysPct ?? (d.girlsPct != null ? 100 - d.girlsPct : null),
       by_class: d.byTrack,
       by_governorate: d.byGovernorate || {},
       governorate_needs_review: d.byGovernorate?.['Needs review'] || 0,
       by_country: d.byCountry || {},
       funnel: d.funnel,
-      after_filtration: {
+      // Robotics projects have no filtration stage: say so instead of a misleading 0.
+      after_filtration: !(p.hasFiltration || ['iot-eg', 'deeptech', 'iot-ae'].includes(p.id)) ? { note: 'This project has no filtration stage. Teams count once they pay (order ID).', duplicates_removed: d.duplicates || 0, hidden_tests: d.hiddenTests || 0 } : {
         passed_total: approved.length,
         passed_by_level: d.byLevel ? { GP: approved.filter(t => t.level === 'GP').length, STEM: approved.filter(t => t.level === 'STEM').length } : null,
         duplicates_removed: d.duplicates || 0,
@@ -539,10 +543,10 @@ addEventListener('marsad:view', () => { VO.me = null; VO.data = {}; VO.at = {}; 
 
 export function mountVoice() {
   if ($('#vBtn')) return () => {};
-  document.body.insertAdjacentHTML('beforeend', `<button id="vBtn" class="v-btn" type="button" aria-label="Talk to MARSAD" title="Talk to MARSAD"><span class="v-dot"></span><span>Voice</span></button>
+  document.body.insertAdjacentHTML('beforeend', `<button id="vBtn" class="v-btn v-globe" type="button" aria-label="Talk to MARSAD"><canvas aria-hidden="true"></canvas><span class="v-tip">Talk to MARSAD</span></button>
     <aside id="vDock" class="v-dock" hidden aria-label="MARSAD Voice" dir="rtl"><header><div><b>MARSAD Voice</b><span class="v-state" aria-live="polite"></span></div><div><button class="ghost sm" id="vMute" type="button" hidden>Mute</button><button class="ghost sm" id="vX" type="button">Close</button></div></header>
     <p class="v-note" hidden></p><div class="v-log" aria-live="polite"></div></aside>`);
-  const btn = $('#vBtn'), dock = $('#vDock');
+  const btn = $('#vBtn'), dock = $('#vDock'), stopGlobe = mountGlobe(btn);
   // the token is asked for as soon as the pointer comes near (saves ~1 s when you click)
   btn.addEventListener('pointerenter', () => { if (VO.pre || VO.ready) return; const p = voiceSession(); VO.pre = { p, at: Date.now() }; p.catch(() => { if (VO.pre?.p === p) VO.pre = null; }); });
   btn.onclick = () => (VO.open ? (['ended', 'error', 'idle'].includes(VO.state) ? start() : closePanel()) : openPanel());
@@ -553,5 +557,5 @@ export function mountVoice() {
     if (e.target.closest('[data-vno]') && VO.pending) { VO.pending.card.state = 'cancelled'; VO.pending = null; render(); sendText('[The user pressed Cancel on the card. Acknowledge in a few words.]'); return; }
     if (['ended', 'error'].includes(VO.state) && e.target.closest('.v-state')) start();
   });
-  return () => { closePanel(); btn.remove(); dock.remove(); };
+  return () => { closePanel(); stopGlobe(); btn.remove(); dock.remove(); };
 }

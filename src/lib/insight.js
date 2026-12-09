@@ -33,6 +33,18 @@ export function daysSinceOpen(p, data = {}, maxDays = 90) {
   return out;
 }
 
+/** Girls and boys among members whose gender is filled. Older backends sent girls only: boys are then
+ *  worked out from the girls' share (girls ÷ gendered), never from all members. */
+export function genderOf(d = {}) {
+  const g = d.girls ?? null;
+  let b = d.boys ?? null;
+  if (b == null && g != null && d.girlsPct) b = Math.max(0, Math.round(g * 100 / d.girlsPct) - g);
+  if (b == null && g != null && d.girlsPct === 0 && d.people) b = d.people;
+  const known = g != null && b != null ? g + b : null;
+  return { boys: b, gendered: known, boysPct: known ? 100 - Math.round(g / known * 100) : null,
+    genderMissing: known != null && d.people ? Math.max(0, d.people - known) : 0 };
+}
+
 export function metrics(p, data = {}) {
   const st = statusOf(p), target = targetOf(p), range = rangeOf(p), v = data.teams || 0;
   const s = getSettings(p.id), opens = s.dates?.opens || p.dates?.opens, closes = st.closes || p.dates?.closes;
@@ -43,7 +55,7 @@ export function metrics(p, data = {}) {
   const weeksLeft = closes ? Math.max(0, Math.ceil((new Date(closes) - Date.now()) / (7 * DAY))) : null;
   const totalSpan = opens && closes ? Math.max(1, new Date(closes) - new Date(opens)) : null;
   const elapsedPct = totalSpan ? Math.min(100, Math.max(0, Math.round((Date.now() - new Date(opens)) / totalSpan * 100))) : null;
-  const phase = elapsedPct == null ? 'Active Window' : elapsedPct < 30 ? 'Early Outreach (Awareness)' : elapsedPct < 70 ? 'Mid-Campaign Growth' : 'Peak Surge Window (Late Wave)';
+  const phase = elapsedPct == null ? 'Registration open' : elapsedPct < 30 ? 'Early Outreach (Awareness)' : elapsedPct < 70 ? 'Mid-Campaign Growth' : 'Peak Surge Window (Late Wave)';
   const gap = target ? Math.max(0, target - v) : null;
   const promised = data.promised || 0;
   const coveragePct = target ? pct(v + promised, target) : null;
@@ -56,7 +68,7 @@ export function metrics(p, data = {}) {
   return { st, target, range, v, last: p.lastYear?.total || null, lastByLevel: p.lastYear?.byLevel || null, opens, closes,
     todayNew, activeDays, daysOpen, weekNew, prev, perDay, change, changePct, elapsedPct, phase,
     weeksLeft, gap, promised, coveragePct, byLevel, govs, unit: unitOf(p),
-    people: data.people || null, girls: data.girls ?? null, girlsPct: data.girlsPct ?? null, approved,
+    people: data.people || null, girls: data.girls ?? null, girlsPct: data.girlsPct ?? null, ...genderOf(data), approved,
     passRate: approved != null && v ? pct(approved, v) : null };
 }
 
@@ -86,8 +98,9 @@ export const NOTES = {
       todo: 'Share today’s registration link with pending supervisors and active school partners.' };
   },
   speed(m) {
+    if (m.daysOpen < 14) return { miss: `Registration opened ${n(m.daysOpen)} day${m.daysOpen === 1 ? '' : 's'} ago — too soon for a week-on-week view.`, means: 'The day-by-day bars above are the fair comparison for now; student competitions usually surge near the deadline.', todo: 'Keep outreach steady and check again once two full weeks have passed.' };
     if (m.change == null) return { miss: 'Baseline week still building.', means: `Currently in ${m.phase} — student competitions typically surge late in the cycle.`, todo: 'Focus on pipeline outreach and follow-up; avoid judging early linear run-rate alone.' };
-    return m.change > 0 ? { miss: 'Nothing — momentum is accelerating.', means: `Up ${n(m.change)}${m.changePct != null ? ` (+${m.changePct}%)` : ''} vs prior 7 days (${m.phase}).`, todo: 'Double down on the channels driving this week’s surge.' }
+    return m.change > 0 ? { miss: 'Nothing — momentum is accelerating.', means: `Up ${n(m.change)}${m.changePct ? ` (+${m.changePct}%)` : ''} vs the 7 days before.`, todo: 'Double down on the channels driving this week’s surge.' }
       : m.change < 0 ? { miss: `${n(-m.change)} fewer than prior 7 days.`, means: `Normal S-curve dip during ${m.phase} before the closing wave.`, todo: 'Trigger targeted reminders to interested centers and unpaid teams.' }
         : { miss: 'Flat week-over-week pace.', means: `Steady acquisition in ${m.phase}.`, todo: 'Convert warm pipeline leads to build pre-deadline momentum.' };
   },
@@ -111,8 +124,12 @@ export const NOTES = {
   },
   girls(m) {
     if (m.girlsPct == null) return { miss: 'Genders are not filled yet.', means: '—', todo: 'Check the gender columns in the form.' };
-    return { miss: m.girlsPct < 50 ? `${50 - m.girlsPct} points to an even split.` : 'Nothing — at least half are girls.', means: `${m.girlsPct}% of ${n(m.people)} members are girls.`, todo: m.girlsPct < 40 ? 'Invite girls’ schools and women-in-tech clubs.' : 'Keep it up.' };
+    const gap = Math.abs((m.girlsPct ?? 0) - (m.boysPct ?? 0));
+    return { miss: m.genderMissing ? `${n(m.genderMissing)} members have no gender in the form.` : (gap <= 10 ? 'Nothing — girls and boys are close to even.' : `${gap} points between girls and boys.`),
+      means: `Girls ${m.girlsPct}% (${n(m.girls)}) · Boys ${m.boysPct ?? '—'}% (${m.boys != null ? n(m.boys) : '—'}).`,
+      todo: m.girlsPct < 40 ? 'Reach girls’ schools and women-in-tech groups.' : m.boysPct != null && m.boysPct < 40 ? 'Reach boys’ schools and tech clubs.' : 'Keep the balance in the next outreach.' };
   },
+
   filtration(m) {
     if (m.approved == null) return { miss: 'The after-filtration sheet is not linked.', means: 'We cannot compare before and after.', todo: 'Add its link in Settings.' };
     return { miss: `${n(m.v - m.approved)} teams did not pass.`, means: `${m.passRate}% of registered teams passed filtration.`, todo: 'Tell the teams that did not pass, and keep them for next year.' };
@@ -132,6 +149,7 @@ export function beforeAfter(data) {
   const sum = (l, k) => l.reduce((s, t) => s + (t[k] || 0), 0);
   const govs = l => new Set(l.map(t => t.governorate).filter(g => g && g !== 'Needs review')).size;
   const lv = (l, k) => l.filter(t => t.level === k).length;
-  const block = l => ({ teams: l.length, people: sum(l, 'people') || null, girls: sum(l, 'girls') || null, govs: govs(l), GP: lv(l, 'GP'), STEM: lv(l, 'STEM') });
+  const boysOf = l => (l.some(t => t.boys != null) ? sum(l, 'boys') : Math.max(0, sum(l, 'people') - sum(l, 'girls')));
+  const block = l => ({ teams: l.length, people: sum(l, 'people') || null, girls: sum(l, 'girls') || null, boys: boysOf(l) || null, govs: govs(l), GP: lv(l, 'GP'), STEM: lv(l, 'STEM') });
   return { before: block(all), after: block(ok), all, ok };
 }

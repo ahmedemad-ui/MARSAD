@@ -13,6 +13,7 @@ export const PROJECTS = [
     tracks: ['Graduation Projects', 'STEM'], levels: true, kitPlan: true,
     // This year: GP (university) 250–300 · STEM (school) 200–250. (550 was last year — not the target.)
     target: { range: { GP: [250, 300], STEM: [200, 250] } },
+    dates: { opens: '2026-12-06' }, // registration opened 6 Dec 2026 (closing date not set yet)
     lastYear: { total: 757, byLevel: { GP: 357, STEM: 400 } },
     labels: ['HealthTech', 'AgriTech', 'Smart Cities & Transport', 'Energy & Environment', 'EdTech', 'Industrial & Safety', 'FinTech', 'Networks & Communications']
   },
