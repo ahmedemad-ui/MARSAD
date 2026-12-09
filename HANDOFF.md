@@ -152,7 +152,7 @@ Whenever `apps-script/Code.gs` is updated:
    - `gemini_` now uses the fallback chain (`gemini-2.5-flash` → `gemini-2.0-flash` → `gemini-flash-latest`) even in `fast` mode, and `draftReply_` never caches fallback errors in `CacheService`.
    - `sendReply_` returns the exact backend Gmail address (`Session.getEffectiveUser().getEmail()`) and exact Gmail "Send mail as" setup steps if a custom project `replyFrom` (e.g. `seaperch-asia`) is not yet added as an alias.
 4. **Owner-Only Settings (`roles_`, `saveSettings_`):**
-   - Added `user.owner` (matches `PRIMARY_ADMIN` or `Session.getEffectiveUser().getEmail()`); only the primary owner can save Settings.
+   - Added `user.owner` (matches `PRIMARY_ADMIN` or `Session.getEffectiveUser().getEmail()`, falling back to `ahmed.emad@gie.xyz` / first `ADMINS` entry when `doPost` returns empty effective user); only the primary owner in `admin` view can see/save Settings. (Deployed as **Apps Script Version 14**).
 
 ### Frontend (`src/pages/voice.js`, `src/pages/ui.js`, `src/pages/settings.js`)
 1. **Full-Data Voice Assistant + Custom Email Sending (`src/pages/voice.js`):**

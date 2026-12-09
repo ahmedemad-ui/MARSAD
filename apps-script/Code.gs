@@ -137,11 +137,13 @@ function verify_(idToken) {
 // · team (everything about the open projects). A super admin can try the other two with viewAs.
 function roles_(user, viewAs) {
   user.superAdmin = isAdmin_(user.email);
-  var ownerEmail = String(PropertiesService.getScriptProperties().getProperty('PRIMARY_ADMIN') || Session.getEffectiveUser().getEmail() || '').trim().toLowerCase();
-  user.owner = !!ownerEmail && String(user.email || '').trim().toLowerCase() === ownerEmail;
+  var p = PropertiesService.getScriptProperties();
+  var firstAdmin = (p.getProperty('ADMINS') || '').split(',')[0] || '';
+  var ownerEmail = String(p.getProperty('PRIMARY_ADMIN') || Session.getEffectiveUser().getEmail() || (isAdmin_('ahmed.emad@gie.xyz') ? 'ahmed.emad@gie.xyz' : firstAdmin) || '').trim().toLowerCase();
   user.admin = user.superAdmin;
   user.viewer = !user.superAdmin && isViewer_(user.email);
   if (user.superAdmin && (viewAs === 'management' || viewAs === 'team')) { user.admin = false; user.viewer = viewAs === 'management'; }
+  user.owner = !!ownerEmail && String(user.email || '').trim().toLowerCase() === ownerEmail && user.admin;
   user.view = user.admin ? 'admin' : user.viewer ? 'management' : 'team';
   return user;
 }
