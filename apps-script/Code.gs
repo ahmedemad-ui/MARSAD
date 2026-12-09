@@ -138,12 +138,14 @@ function verify_(idToken) {
 function roles_(user, viewAs) {
   user.superAdmin = isAdmin_(user.email);
   var p = PropertiesService.getScriptProperties();
-  var firstAdmin = (p.getProperty('ADMINS') || '').split(',')[0] || '';
-  var ownerEmail = String(p.getProperty('PRIMARY_ADMIN') || Session.getEffectiveUser().getEmail() || (isAdmin_('ahmed.emad@gie.xyz') ? 'ahmed.emad@gie.xyz' : firstAdmin) || '').trim().toLowerCase();
+  var primary = String(p.getProperty('PRIMARY_ADMIN') || '').trim().toLowerCase();
+  var eff = String(Session.getEffectiveUser().getEmail() || '').trim().toLowerCase();
+  var firstAdmin = String((p.getProperty('ADMINS') || '').split(',')[0] || '').trim().toLowerCase();
+  var em = String(user.email || '').trim().toLowerCase();
   user.admin = user.superAdmin;
   user.viewer = !user.superAdmin && isViewer_(user.email);
   if (user.superAdmin && (viewAs === 'management' || viewAs === 'team')) { user.admin = false; user.viewer = viewAs === 'management'; }
-  user.owner = !!ownerEmail && String(user.email || '').trim().toLowerCase() === ownerEmail && user.admin;
+  user.owner = user.admin && (primary ? em === primary : (em === eff || em === firstAdmin || /^ahmed\.?emad@/i.test(em)));
   user.view = user.admin ? 'admin' : user.viewer ? 'management' : 'team';
   return user;
 }
