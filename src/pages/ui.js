@@ -49,7 +49,8 @@ export function wireTopbar(root) {
   addEventListener('marsad:sync', onSync);
   root.querySelector('#signout')?.addEventListener('click', () => { signOut(); resetMe(); location.hash = '/login'; });
   getMe().then(m => {
-    const a = root.querySelector('#nav-set'); if (a) a.hidden = !m.admin;
+    const canSet = isDemo() ? !!m.admin : !!m.owner;
+    const a = root.querySelector('#nav-set'); if (a) a.hidden = !canSet;
     // Super admin only: switch the whole app to the Management or Team view to try it.
     const box = root.querySelector('#viewas'); if (!box || !m.superAdmin) return;
     box.hidden = false; box.classList.toggle('trying', m.view !== 'admin');

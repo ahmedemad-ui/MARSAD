@@ -6,8 +6,8 @@
 
 ## 1. Current Version & Sync Status
 
-- **Latest released version on `origin/main`:** `0.2.9`
-- **Previous version:** `0.2.8` (commit `9a88538`)
+- **Latest released version on `origin/main`:** `0.2.10`
+- **Previous version:** `0.2.9` (commit `e12aa11`)
 - **Repository:** `https://github.com/ahmedemad-ui/MARSAD` (`main` branch)
 - **Windows Releases Repo:** `https://github.com/ahmedemad-ui/MARSAD-downloads` (built automatically by `.github/workflows/release.yml` when `package.json` `"version"` changes on `main`).
 - **Android Status:** Configured via `capacitor.config.json` and `npm run android:sync` / `android:open` in `package.json`. No `android/` folder or automated Android APK workflow exists in `.github/workflows/release.yml` yet.
@@ -137,6 +137,29 @@ Whenever `apps-script/Code.gs` is updated:
      - **Root cause to verify/fix:** In Google Apps Script (`MARSAD Backend`), `GmailApp.getAliases()` / `GmailApp.sendEmail()` requires `https://mail.google.com/` to be authorized interactively from the Apps Script editor (a Web App POST cannot trigger the OAuth consent prompt). If `GmailApp` wasn't authorized yet (or `replyFrom` isn't matched), `sendReply_()` fails before `GmailApp.sendEmail()` and `markMsg_()`. Meanwhile `reply.js` showed errors in an unstyled `#rp-st` span and closed without a green confirmation banner.
      - **Fix:** (1) During Apps Script deployment for `0.2.8`, verify `appsscript.json` includes `https://mail.google.com/` and run a quick authorization check function in the editor so `GmailApp` is 100% authorized. (2) Keep `from: c.from` strict as requested — check both `GmailApp.getAliases()` and `Session.getEffectiveUser().getEmail()`, and if `c.from` is genuinely not configured in Gmail, return a clear error telling the user to add it in Gmail → Send mail as. (3) Always pass `opt.cc` (`replyCc` from Settings, plus verify CC delivery for both manual & auto-replies) and display `From`, `To`, and `CC` in the green **✓ Sent** confirmation in `reply.js`, and a bold red error banner if sending fails, plus immediately sync `replied`/`waiting` counts in both the drawer and dashboard.
 
+
+---
+
+## 10. Released in `0.2.10`
+
+### Backend (`apps-script/Code.gs`) — `verify_()` and `CLIENT_ID` untouched
+1. **Universal Uniform Row Heights on All Filtration Tabs (`styleTableBatch_`, `flatCell_`):**
+   - Flattens `\r?\n+` in table cells (`flatCell_`) + `WrapStrategy.CLIP` + `SpreadsheetApp.flush()` before `sh.setRowHeights(2, numRows, 36)` so long multi-line descriptions never stretch row heights on any tab or project (laptop or mobile).
+2. **`Who should we call?` (`Registered, but team names not added yet`) Rule:**
+   - Keeps the 4 robotics projects (`seaperch-na`, `seaperch-asia`, `minesweepers`, `metal-monsters`) on their strict `Members` tab check.
+   - All other projects (where member names/info are inside the registration form itself) automatically mark `withMembers = true` when member fields are present on the row.
+3. **AI Reply Drafts (`gemini_`, `draftReply_`) & Strict `From` / `CC` Error Clarity (`sendReply_`):**
+   - `gemini_` now uses the fallback chain (`gemini-2.5-flash` → `gemini-2.0-flash` → `gemini-flash-latest`) even in `fast` mode, and `draftReply_` never caches fallback errors in `CacheService`.
+   - `sendReply_` returns the exact backend Gmail address (`Session.getEffectiveUser().getEmail()`) and exact Gmail "Send mail as" setup steps if a custom project `replyFrom` (e.g. `seaperch-asia`) is not yet added as an alias.
+4. **Owner-Only Settings (`roles_`, `saveSettings_`):**
+   - Added `user.owner` (matches `PRIMARY_ADMIN` or `Session.getEffectiveUser().getEmail()`); only the primary owner can save Settings.
+
+### Frontend (`src/pages/voice.js`, `src/pages/ui.js`, `src/pages/settings.js`)
+1. **Full-Data Voice Assistant + Custom Email Sending (`src/pages/voice.js`):**
+   - `project_numbers` now returns complete data across **all tabs**: `GP` vs `STEM`, `girls_count` / `girls_percent`, **all** governorates + `Needs review`, `after_filtration` & `filtration_reasons` (duplicates, non-STEM, school review, not 2027 GP, idea-check flags), `kits_by_type`, `kits_shipping`, `pipeline`, `interested`, `questions` (today/week/waiting/replied/auto), `income`, `pending`, and `hidden_tests`.
+   - Added **`send_email`** Voice tool so users can send a custom email to any email address or contact name directly by voice (with confirmation card).
+2. **Owner-Only Settings UI (`src/pages/ui.js`, `src/pages/settings.js`):**
+   - `Settings` link (`#nav-set`) and `#/settings` route are hidden/blocked for everyone except the primary owner (`m.owner`).
 
 ---
 

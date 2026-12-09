@@ -43,7 +43,7 @@ function vSystem() {
     'TRUTH: every number must come from a tool. Never invent or estimate. If you are not sure what you heard, which project, which list or who to send to, ask ONE short question instead of guessing. Never act on half-heard words.',
     'BEFORE A TOOL: say a short polite line like "لحظة واحدة أراجع الأرقام" so there is no silence.',
     'NAVIGATION: when the user wants to see something, call open_view so the screen goes there, then answer briefly. Lists are opened one level deeper each time: project → list → (filter by class or governorate).',
-    'SENDING: send_report builds a PDF and emails it from the user\'s own Gmail. It first returns a confirmation card. Read the summary in one sentence (what, to whom) and ask "أبعت؟". Call again with confirmed=true only after a clear yes (تمام، أيوه، ابعت). If they change anything, call again without confirmed.',
+    'SENDING: send_report builds a PDF and emails it from the user\'s own Gmail. send_email sends a custom email (without PDF) to any email address or name the user gives. Both first return a confirmation card. Read the summary in one sentence (what, to whom) and ask "أبعت؟". Call again with confirmed=true only after a clear yes (تمام، أيوه، ابعت). If they change anything, call again without confirmed.',
     'The email has a formal text and the user\'s name; never add your own sign-off.',
     'Robotics projects: a team has paid when it has an order ID. Idea projects: approved means the team is in the after-filtration sheet.',
     viewer ? 'THIS USER SEES THE OVERVIEW ONLY: never give names of supervisors, mobiles, emails, money, kits or questions, and never mention that more details exist. Only overview numbers and overview reports.' : 'This user may see everything, including More details (names, mobiles, money, kits, questions).',
@@ -62,7 +62,7 @@ function vDecls() {
   const projEnum = { type: 'STRING', enum: PROJ_().map(p => p.id), description: 'Project id' };
   return [
     { name: 'projects_overview', description: 'All projects: open or closed, paid teams, target, new this week.', parameters: { type: 'OBJECT', properties: {} } },
-    { name: 'project_numbers', description: 'Overview numbers of one project: teams vs target, pace, new this week, by class, by governorate, girls, funnel' + (viewer ? '.' : ', and More details (income, kits, questions, not paid).'),
+    { name: 'project_numbers', description: 'Complete numbers of one project across ALL tabs: Overview (teams, target, GP vs STEM, pace, new this week, class, ALL governorates, Needs review, girls count & %, funnel), After-filtration (passed count, GP/STEM passed, duplicates removed, why teams were filtered: non-STEM, school review, not 2027 GP, idea-check flags)' + (viewer ? '.' : ', and More details (income, kits by type & shipping, pipeline/promised, interested, website questions today/week/waiting/replied, not paid, hidden tests).'),
       parameters: { type: 'OBJECT', properties: { project: projEnum }, required: ['project'] } },
     { name: 'project_list', description: 'Who is in a list of one project, with the count and the first names. Optional filter by class or governorate.',
       parameters: { type: 'OBJECT', properties: { project: projEnum, list: { type: 'STRING', enum: lists }, track: { type: 'STRING', description: 'Class / track name, optional' }, governorate: { type: 'STRING', description: 'Governorate, optional' }, kit: { type: 'STRING', description: 'Kit type, optional' } }, required: ['project', 'list'] } },
@@ -75,7 +75,14 @@ function vDecls() {
         to: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Names or emails as the user said them' },
         cc: { type: 'ARRAY', items: { type: 'STRING' } },
         note: { type: 'STRING', description: 'Optional extra sentence for the email, in English' },
-        confirmed: { type: 'BOOLEAN' } }, required: ['report', 'to'] } }
+        confirmed: { type: 'BOOLEAN' } }, required: ['report', 'to'] } },
+    { name: 'send_email', description: 'Send a custom email from the user\'s own Gmail to any email address or contact name the user specifies. Needs confirmation.',
+      parameters: { type: 'OBJECT', properties: {
+        to: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Recipient email addresses or names' },
+        cc: { type: 'ARRAY', items: { type: 'STRING' } },
+        subject: { type: 'STRING', description: 'Email subject' },
+        body: { type: 'STRING', description: 'Email body text' },
+        confirmed: { type: 'BOOLEAN' } }, required: ['to', 'subject', 'body'] } }
   ];
 }
 
@@ -125,10 +132,50 @@ const TOOLS = {
   async project_numbers(a) {
     const p = vById(a.project); if (!p) return { ask: 'Which project?' };
     const d = await proj(a.project); if (!d) return { error: 'This project has no sheet connected yet.' };
-    const target = targetOf(p), out = { project: p.name, paid_teams: d.teams, target: target || null, percent_of_target: target ? Math.round(d.teams / target * 100) : null,
-      last_year: d.lastYear || null, new_this_week: d.weekNew, new_last_week: d.prevWeekNew, registered_not_paid: d.pending, girls_percent: d.girlsPct,
-      by_class: d.byTrack, top_governorates: topOf(d.byGovernorate), funnel: d.funnel };
-    if (!VO.me?.viewer) Object.assign(out, { income: d.income != null ? Math.round(d.income) : null, currency: d.currency, kits_by_type: d.kits, kits_left_to_ship: d.kitShipping?.left ?? null, questions_today: d.questions?.today ?? null, questions_this_week: d.questions?.week ?? null });
+    const teams = d.lists?.teams || [], paid = teams.filter(t => t.paid);
+    const approved = paid.filter(t => t.stage && t.stage !== 'Registered');
+    const target = targetOf(p);
+    const out = {
+      project: p.name,
+      paid_teams: d.teams,
+      target: target || null,
+      target_range: d.targetRange || p.targetRange || null,
+      percent_of_target: target ? Math.round(d.teams / target * 100) : null,
+      last_year: d.lastYear || null,
+      new_this_week: d.weekNew,
+      new_last_week: d.prevWeekNew,
+      registered_not_paid: d.pending,
+      by_level: d.byLevel || null,
+      girls_count: d.girls ?? null,
+      total_members: d.people ?? null,
+      girls_percent: d.girlsPct,
+      by_class: d.byTrack,
+      by_governorate: d.byGovernorate || {},
+      governorate_needs_review: d.byGovernorate?.['Needs review'] || 0,
+      by_country: d.byCountry || {},
+      funnel: d.funnel,
+      after_filtration: {
+        passed_total: approved.length,
+        passed_by_level: d.byLevel ? { GP: approved.filter(t => t.level === 'GP').length, STEM: approved.filter(t => t.level === 'STEM').length } : null,
+        duplicates_removed: d.duplicates || 0,
+        hidden_tests: d.hiddenTests || 0,
+        filtration_reasons: d.autoFiltration?.counts || null,
+        manual_matching: d.matching || null
+      }
+    };
+    if (!VO.me?.viewer) {
+      Object.assign(out, {
+        income: d.income != null ? Math.round(d.income) : null,
+        currency: d.currency,
+        kits_by_type: d.kits,
+        kits_shipping: d.kitShipping || null,
+        pipeline_promised: d.promised ?? 0,
+        pipeline_total: (d.pipeline || []).length,
+        interested_waiting: (d.interested || []).filter(x => !x.registered).length,
+        no_members_count: paid.filter(t => !t.members).length,
+        questions: d.questions || null
+      });
+    }
     return out;
   },
   async project_list(a) {
@@ -189,7 +236,37 @@ async function planSend(a) {
     card: { title: 'Send by email', rows: [['Report', what + ' · PDF'], ['To', people(to.out)], ...(cc.out.length ? [['Cc', people(cc.out)]] : []), ['From', 'Your Gmail']] }
   };
 }
+async function planCustomEmail(a) {
+  if (!canGoogle()) return { error: 'Sending needs the Google sign-in (not available in preview).' };
+  const resolve = async (arr = []) => {
+    const out = [], unsure = [];
+    for (const raw of arr) {
+      const q = String(raw || '').trim(); if (!q) continue;
+      if (/\S+@\S+\.\S+/.test(q)) { out.push({ name: '', email: q }); continue; }
+      const hits = await findPeople(q).catch(() => []);
+      if (hits.length === 1 || (hits.length > 1 && norm(hits[0].name) === norm(q))) out.push(hits[0]);
+      else if (hits.length > 1) unsure.push({ said: q, options: hits.slice(0, 3).map(h => h.name || h.email) });
+      else unsure.push({ said: q, options: [] });
+    }
+    return { out, unsure };
+  };
+  const [to, cc] = await Promise.all([resolve(a.to), resolve(a.cc)]);
+  const unsure = [...to.unsure, ...cc.unsure];
+  if (unsure.length) return { ask: 'Not sure who these are. Ask the user to spell the email address.', unsure };
+  if (!to.out.length) return { ask: 'Who should receive the email?' };
+  const people = x => x.map(r => r.name ? `${r.name} <${r.email}>` : r.email).join(', ');
+  return {
+    key: JSON.stringify(['email', to.out.map(x => x.email), cc.out.map(x => x.email), a.subject, a.body]),
+    run: { custom: true, to: to.out, cc: cc.out, subject: a.subject, body: a.body },
+    facts: { to: to.out.map(r => r.name || r.email), cc: cc.out.map(r => r.name || r.email), subject: a.subject },
+    card: { title: 'Send email', rows: [['To', people(to.out)], ...(cc.out.length ? [['Cc', people(cc.out)]] : []), ['Subject', a.subject], ['From', 'Your Gmail']] }
+  };
+}
 async function execSend(r) {
+  if (r.custom) {
+    await sendEmail({ to: r.to.map(x => x.email), cc: r.cc.map(x => x.email), subject: r.subject, text: r.body });
+    return { sent: true, to: r.to.map(x => x.name || x.email) };
+  }
   const { a, title, rows, count, to, cc, p } = r, name = session()?.name || '';
   let file;
   if (a.report === 'all_projects') { const s = await summary(); file = await getReport(VIS().filter(x => statusOf(x).key === 'live' || s[x.id]?.teams).map(x => x.id), 'overview'); }
@@ -204,8 +281,8 @@ async function execSend(r) {
 
 async function vRun(name, args) {
   if (TOOLS[name]) return TOOLS[name](args || {});
-  if (name !== 'send_report') return { error: 'unknown_tool' };
-  const plan = await planSend(args || {});
+  if (name !== 'send_report' && name !== 'send_email') return { error: 'unknown_tool' };
+  const plan = name === 'send_email' ? await planCustomEmail(args || {}) : await planSend(args || {});
   if (plan.error || plan.ask) return plan;
   const p = VO.pending;
   if (args.confirmed === true && p && p.key === plan.key && p.card.state === 'pending' && Date.now() - p.at < 10 * 60000) return execPending();

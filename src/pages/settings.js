@@ -6,7 +6,7 @@ import { topbar, wireTopbar, esc } from './ui.js';
 import { statusOf } from '../lib/status.js';
 
 export function renderSettings(root) {
-  getMe().then(m => { if (!m.admin) location.hash = '/home'; else if (m.open?.length) root.querySelectorAll('#open input').forEach(c => { c.checked = m.open.includes(c.value); }); }).catch(() => {});
+  getMe().then(m => { if (!m.owner && !m.admin) location.hash = '/home'; else if (!m.owner && m.owner !== undefined) location.hash = '/home'; else if (m.open?.length) root.querySelectorAll('#open input').forEach(c => { c.checked = m.open.includes(c.value); }); }).catch(() => {});
   const a = getApp();
   root.innerHTML = topbar('settings') + `<main class="page settings">
     <h1>Settings</h1>

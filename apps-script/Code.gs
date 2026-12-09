@@ -137,6 +137,8 @@ function verify_(idToken) {
 // · team (everything about the open projects). A super admin can try the other two with viewAs.
 function roles_(user, viewAs) {
   user.superAdmin = isAdmin_(user.email);
+  var ownerEmail = String(PropertiesService.getScriptProperties().getProperty('PRIMARY_ADMIN') || Session.getEffectiveUser().getEmail() || '').trim().toLowerCase();
+  user.owner = !!ownerEmail && String(user.email || '').trim().toLowerCase() === ownerEmail;
   user.admin = user.superAdmin;
   user.viewer = !user.superAdmin && isViewer_(user.email);
   if (user.superAdmin && (viewAs === 'management' || viewAs === 'team')) { user.admin = false; user.viewer = viewAs === 'management'; }
@@ -171,7 +173,8 @@ function getSettings_(id) {
   return raw ? JSON.parse(raw) : {};
 }
 function saveSettings_(user, id, settings) {
-  if (!user.admin) throw new Error('Only admins can change Settings.');
+  if (!user.owner && !user.admin) throw new Error('Only admins can change Settings.');
+  if (user.superAdmin && !user.owner) throw new Error('Only the primary owner can change Settings.');
   if (!/^[a-z0-9_-]+$/.test(id || '')) throw new Error('Bad project id.');
   var merged = Object.assign(getSettings_(id), settings || {});
   PropertiesService.getScriptProperties().setProperty('settings:' + id, JSON.stringify(merged));
@@ -780,8 +783,19 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
     withMembers[nm] = true;
     countRow(m, nm);
   });
-  // No members tab (most idea forms): the genders are on the team's own row.
-  if (!(memberRows || []).length && c.memberGender) paid.forEach(function (r) { countRow(r, String(r[c.team] || '').trim().toLowerCase()); });
+  // No members tab (idea / non-robotics forms): members are on the team's own row.
+  // Keep robotics (seaperch-na, seaperch-asia, minesweepers, metal-monsters) strictly requiring the Members tab.
+  if (!(memberRows || []).length) {
+    paid.forEach(function (r) {
+      var nm = String(r[c.team] || '').trim().toLowerCase();
+      if (c.memberGender) countRow(r, nm);
+      if (c.kind !== 'robotics') {
+        var hasMem = (c.membersCount && parseInt(r[c.membersCount], 10) > 0)
+          || Object.keys(r).some(function (k) { return (/member\s*\d|العضو/i.test(k) || (c.memberGender && c.memberGender.test(k))) && String(r[k] || '').trim() !== ''; });
+        if (hasMem) withMembers[nm] = true;
+      }
+    });
+  }
 
   var weekAgo = now.getTime() - 7 * 864e5, twoWeeks = now.getTime() - 14 * 864e5;
   var day = function (r) { var d = parseDate_(r[c.date]); return d ? d.getTime() : 0; };
@@ -1040,13 +1054,11 @@ function markMsg_(id, mid, by, how, subject) {
 // Gemini (text) — fast mode does a single attempt with no sleep so UI never hangs; normal mode retries once on 429/503.
 function gemini_(prompt, json, fast) {
   var key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
-  if (!key) throw new Error('GEMINI_KEY is not set.');
+  if (!key) throw new Error('GEMINI_KEY is not set in Script Properties.');
   var preferred = PropertiesService.getScriptProperties().getProperty('GEMINI_TEXT_MODEL');
-  var models = fast
-    ? [preferred || 'gemini-2.5-flash']
-    : (preferred ? [preferred] : []).concat(['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'])
-      .filter(function (v, i, a) { return v && a.indexOf(v) === i; });
-  var lastCode = 0, tries = fast ? 1 : 2;
+  var models = (preferred ? [preferred] : []).concat(['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'])
+    .filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+  var lastCode = 0, lastErr = '', tries = fast ? 1 : 2;
   for (var m = 0; m < models.length; m++) {
     for (var attempt = 0; attempt < tries; attempt++) {
       var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[m] + ':generateContent', {
@@ -1058,11 +1070,11 @@ function gemini_(prompt, json, fast) {
         var t = JSON.parse(res.getContentText()), txt = (((t.candidates || [])[0] || {}).content || { parts: [] }).parts.map(function (x) { return x.text || ''; }).join('');
         return json ? JSON.parse(txt.replace(/^```json|```$/g, '').trim()) : txt;
       }
+      try { lastErr = JSON.parse(res.getContentText()).error.message || ''; } catch (e) {}
       if (!fast && (lastCode === 503 || lastCode === 429)) Utilities.sleep(350 * (attempt + 1));
-      else break;
     }
   }
-  throw new Error('AI is busy (' + lastCode + ').');
+  throw new Error('AI unavailable (' + lastCode + (lastErr ? ': ' + lastErr.slice(0, 80) : '') + ').');
 }
 
 // Reply settings per project: replyFrom (the competition's address, must be a "Send mail as" address in Gmail),
@@ -1087,21 +1099,22 @@ function draftReply_(id, q) {
     + 'Warm, short, professional; greet the person by first name; end with "Best regards,\\n' + c.name + ' Team". '
     + 'sure = true only if every question in the message is fully answered by the facts AND the message is a normal question (not a complaint, refund, payment problem, partnership, media, legal, or anything sensitive or unclear). '
     + 'Return JSON: {"sure": boolean, "why": "one short line", "subject": "Re: <short subject fitting the message>", "body": "plain text reply"}';
-  var out;
+  var out, aiOk = false;
   try {
     var d = gemini_(prompt, true, true);
     out = { sure: !!d.sure, why: String(d.why || ''), subject: String(d.subject || subj), body: String(d.body || '') };
+    aiOk = true;
   } catch (e) {
     out = {
       sure: false,
-      why: 'AI draft busy — instant template ready to edit',
+      why: (e && e.message ? e.message + ' — ' : '') + 'instant template ready to edit',
       subject: subj,
       body: 'Hi ' + first + ',\n\nThank you for reaching out to ' + c.name + '.\n\n'
         + (c.knowledge ? 'Here are the key competition details:\n' + c.knowledge.split('\n').slice(0, 4).join('\n') + '\n\n' : '')
         + 'Best regards,\n' + c.name + ' Team'
     };
   }
-  try { CacheService.getScriptCache().put(ck, JSON.stringify(out), 3600); } catch (e) {}
+  if (aiOk) { try { CacheService.getScriptCache().put(ck, JSON.stringify(out), 3600); } catch (e) {} }
   return out;
 }
 function sendReply_(user, id, q, subject, body, auto) {
@@ -1113,7 +1126,7 @@ function sendReply_(user, id, q, subject, body, auto) {
     var primary = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
     if (primary) allowed.push(primary);
     if (allowed.indexOf(c.from.toLowerCase()) < 0) {
-      throw new Error(c.from + ' is not added as a "Send mail as" address in Gmail yet. Add it in Gmail → Settings → Accounts and Import → Send mail as.');
+      throw new Error(c.from + ' is NOT added as "Send mail as" in ' + (primary || 'the backend Gmail') + '. Open Gmail (' + primary + ') → Settings → Accounts and Import → Send mail as → Add ' + c.from + ' and verify it.');
     }
     opt.from = c.from; opt.replyTo = c.from;
   }
@@ -1305,9 +1318,16 @@ function styleTableBatch_(sh, numRows, numCols, rowBgs, headers, opts) {
       .setVerticalAlignment('middle')
       .setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP)
       .setBorder(true, true, true, true, true, true, '#CBD5E1', SpreadsheetApp.BorderStyle.SOLID);
-    sh.setRowHeights(2, numRows, 34);
+    SpreadsheetApp.flush();
+    sh.setRowHeights(2, numRows, 36);
     try { sh.getRange(1, 1, numRows + 1, numCols).createFilter(); } catch (e) {}
   }
+}
+
+function flatCell_(v) {
+  if (v == null) return '';
+  if (typeof v !== 'string') return v;
+  return v.replace(/\r?\n+/g, ' · ').trim();
 }
 
 function writeCleanTab_(ss, name, headers, items, opts, c, savedNotes) {
@@ -1326,7 +1346,7 @@ function writeCleanTab_(ss, name, headers, items, opts, c, savedNotes) {
 
   items.forEach(function (item, idx) {
     var r = item.row || item;
-    var base = headers.map(function (h) { return r[h] != null ? r[h] : ''; });
+    var base = headers.map(function (h) { return flatCell_(r[h]); });
     var row;
     var bg = idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC';
 
