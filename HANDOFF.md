@@ -165,4 +165,5 @@ Whenever `apps-script/Code.gs` is updated:
    - **Direct Ownership & Update Support:** Transfers ownership to requester (`DriveApp.getFileById(...).setOwner(user.email)` with `addEditor` fallback), and preserves reviewer `Approved?` / `Notes` when updating the same sheet.
 2. **`Deep Tech Geeks Egypt` (`deeptech`) Parity:** Matches `iot-eg` (`2026-2027` tab regex with single-tab fallback in `readTab_`, full dual/level filtration support).
 3. **Governorate Overrides (`setGov_`, `applyGovOverrides_`):** Persists manual governorate fixes in `MARSAD — Data → GovOverrides`.
-4. **Live Backend (`apps-script/Code.gs`):** Includes `iot-eg` `2026-2027` tab filter (`32cd0af`) and `hideTests` default (`2539003`). Remember to push `apps-script/Code.gs` to Apps Script and deploy a new Web App version (authorizing `DriveApp` scope if prompted).
+4. **Live Backend (`apps-script/Code.gs`):** Deployed live as **Version 12** in `MARSAD Backend` (Dec 9, 2026) — includes `iot-eg` `2026-2027` tab filter (`32cd0af`), `hideTests` default (`2539003`), unified filtration sheet export, `setGov_`, and `deeptech` parity (`verify_()` and `CLIENT_ID` intact).
+5. **Published Releases (`v0.2.9`):** Both `MARSAD-Setup.exe` (Windows) and `MARSAD-mac.dmg` (Mac) are live on `ahmedemad-ui/MARSAD-downloads` under tag `v0.2.9`.
