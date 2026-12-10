@@ -98,6 +98,7 @@ function doPost(e) {
       case 'pipeline': canSee_(user, req.id); out = pipelineSave_(user, req.id, req.row || {}, !!req.remove); break;
       case 'interested': canSee_(user, req.id); out = interestedSave_(user, req.id, req.row || {}, !!req.remove); break;
       case 'createFiltrationSheet': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = withLock_(function () { return createFiltrationSheet_(user, req.id, Object.assign({}, req, { auto: false })); }); break;
+      case 'exportSheet': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = exportSheet_(user, req.id, req.title, req.headers, req.rows); break;
       case 'setGov': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = setGov_(user, req.id, req.key, req.governorate); break;
       default: out = { ok: false, error: 'Unknown action' };
     }
@@ -487,7 +488,7 @@ function markKit_(user, projectId, key, shipped, note) {
 }
 
 // ---------- Kits plan, pipeline & interested (MARSAD — Data → tabs "KitPlan", "Pipeline", "Interested") ----------
-var KIT_HEAD = ['Project', 'Team key', 'Team', 'Kit type', 'Needed', 'Missing', 'Contact needed', 'Done', 'Note', 'By', 'On'];
+var KIT_HEAD = ['Project', 'Team key', 'Team', 'Kit type', 'Needed', 'Missing', 'Contact needed', 'Done', 'Note', 'By', 'On', 'Shipped', 'Shipped on'];
 var PIPE_HEAD = ['Project', 'Id', 'Contact name', 'Phone', 'Email', 'Team name', 'Center name', 'Teams', 'Added by', 'Added on'];
 var INT_HEAD = ['Project', 'Id', 'Contact name', 'Phone', 'Email', 'Team name', 'Center name', 'Teams', 'Added by', 'Added on'];
 var GOV_HEAD = ['Project', 'Team key', 'Governorate', 'By', 'On'];
@@ -545,8 +546,12 @@ function kitPlanSave_(user, projectId, r) {
   if (user.viewer) throw new Error('Not allowed.');
   if (KIT_PLAN.indexOf(projectId) < 0) throw new Error('No kits for this project.');
   if (!r.key) throw new Error('Missing team.');
+  var sh = dataTab_('KitPlan', KIT_HEAD);
+  if (sh.getLastColumn() < KIT_HEAD.length) sh.getRange(1, 1, 1, KIT_HEAD.length).setValues([KIT_HEAD]); // older tab: add the Shipped columns
+  var old = null; try { old = rowsFromSheet_(sh, KIT_HEAD, projectId).filter(function (x) { return String(x['Team key']) === String(r.key); })[0]; } catch (e) {}
+  var shippedOn = r.shipped ? ((old && old['Shipped on']) || new Date()) : '';
   return upsert_('KitPlan', KIT_HEAD, projectId, r.key, [projectId, String(r.key), String(r.team || ''), String(r.kit || ''), +r.needed || 0, +r.missing || 0,
-    !!r.contact, !!r.done, String(r.note || '').slice(0, 300), user.email, new Date()]);
+    !!r.contact, !!r.done, String(r.note || '').slice(0, 300), user.email, new Date(), !!r.shipped, shippedOn]);
 }
 function pipelineSave_(user, projectId, r, remove) {
   if (user.viewer) throw new Error('Not allowed.');
@@ -721,6 +726,102 @@ function levelOf_(r, c) {
   if (/univ|grad|college|جامع|تخرج|كلية|\bgp\b/.test(t)) return 'GP';
   if (/school|stem|مدرس|ثانو|high|prep/.test(t)) return 'STEM';
   return t ? 'Not set' : '';
+}
+
+// ---------- Missing / wrong data (idea competitions) ----------
+// Egyptian national ID: 14 digits = century (2 = 1900s, 3 = 2000s) + YYMMDD + governorate code + 4 digits + check digit.
+var NID_GOV = { '01': 1, '02': 1, '03': 1, '04': 1, '11': 1, '12': 1, '13': 1, '14': 1, '15': 1, '16': 1, '17': 1, '18': 1, '19': 1,
+  '21': 1, '22': 1, '23': 1, '24': 1, '25': 1, '26': 1, '27': 1, '28': 1, '29': 1, '31': 1, '32': 1, '33': 1, '34': 1, '35': 1, '88': 1 };
+function toLatinDigits_(v) { return String(v == null ? '' : v).replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x660); }).replace(/[۰-۹]/g, function (d) { return String(d.charCodeAt(0) - 0x6F0); }); }
+function nidProblem_(v) {
+  var raw = toLatinDigits_(v).trim();
+  if (!raw) return 'National ID empty';
+  var d = raw.replace(/[\s\-.]/g, '');
+  if (/\D/.test(d)) return 'National ID has letters or symbols';
+  if (d.length !== 14) return 'National ID has ' + d.length + ' digits (needs 14)';
+  if (/^(\d)\1+$/.test(d) || /^(0123456789|1234567890)/.test(d)) return 'National ID is not real (repeated digits)';
+  if (d[0] !== '2' && d[0] !== '3') return 'National ID: first digit must be 2 or 3';
+  var y = (d[0] === '2' ? 1900 : 2000) + parseInt(d.substr(1, 2), 10), m = parseInt(d.substr(3, 2), 10), dd = parseInt(d.substr(5, 2), 10);
+  var bd = new Date(y, m - 1, dd);
+  if (m < 1 || m > 12 || bd.getMonth() !== m - 1 || bd.getDate() !== dd) return 'National ID: birth date inside it is not real';
+  if (bd.getTime() > Date.now()) return 'National ID: birth date is in the future';
+  if (!NID_GOV[d.substr(7, 2)]) return 'National ID: governorate code ' + d.substr(7, 2) + ' does not exist';
+  return '';
+}
+function nameProblem_(en, ar) {
+  var pick = String(en || '').trim() || String(ar || '').trim();
+  if (!pick) return 'Name empty';
+  var words = pick.split(/\s+/).filter(function (w) { return w.replace(/[^A-Za-z؀-ۿ]/g, '').length >= 2; });
+  if (words.length < 3) return 'Name not complete (' + words.length + ' of 3 names)';
+  return '';
+}
+function emailProblem_(v) {
+  var e = String(v || '').trim();
+  if (!e) return 'Email empty';
+  if (!/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(e)) return 'Email not valid';
+  return '';
+}
+// One row per person with a problem: team, who, the problems, the person's own mobile and the supervisor's.
+function dataIssues_(rows, c) {
+  var out = [];
+  rows.forEach(function (r) {
+    var keys = Object.keys(r);
+    var col = function (re, not) { for (var i = 0; i < keys.length; i++) if (re.test(keys[i]) && !(not && not.test(keys[i]))) return keys[i]; return ''; };
+    var team = String(r[c.team] || '').trim(), level = c.levels ? levelOf_(r, c) : '';
+    var sup = { name: col(/^supervisor\s*(full\s*)?name/i), email: col(/^supervisor.*e-?mail/i), phone: col(/^supervisor.*(phone|mobile)/i), nid: col(/^supervisor.*national/i) };
+    var supName = sup.name ? String(r[sup.name] || '').trim() : String(r[c.supervisor] || '').trim();
+    var supPhone = String((sup.phone ? r[sup.phone] : r[c.phone]) || '').trim();
+    var org = String(r[c.org] || pick_(r, /universit|institution|school\s*name|جامعة|مدرسة/i) || '').trim();
+    var add = function (who, name, phone, email, probs) {
+      probs = probs.filter(Boolean);
+      if (!probs.length) return;
+      out.push({ key: team + '|' + who, team: team, level: level, org: org, who: who, name: name, phone: phone, email: email,
+        supervisor: supName, supervisorPhone: supPhone, problems: probs,
+        kinds: probs.map(function (p) { return /^National ID/.test(p) ? 'id' : /^Name/.test(p) ? 'name' : 'email'; }) });
+    };
+    add('Supervisor', supName, supPhone, String(r[sup.email] || '').trim(), [
+      sup.name ? nameProblem_(r[sup.name], '') : '',
+      sup.email ? emailProblem_(r[sup.email]) : '',
+      sup.nid ? nidProblem_(r[sup.nid]) : '']);
+    var n = parseInt(toLatinDigits_(r[col(/number\s*of\s*(team\s*)?members|عدد/i)]), 10) || 0;
+    for (var i = 1; i <= 12; i++) {
+      var pre = new RegExp('^member\\s*' + i + '\\b', 'i');
+      var en = col(new RegExp(pre.source + '.*(full\\s*)?name.*english|' + pre.source + '.*name(?!.*arabic)', 'i')), ar = col(new RegExp(pre.source + '.*arabic', 'i'));
+      var em = col(new RegExp(pre.source + '.*e-?mail', 'i')), ph = col(new RegExp(pre.source + '.*(phone|mobile)', 'i')), id = col(new RegExp(pre.source + '.*national', 'i'));
+      if (!en && !ar && !em && !id) continue;                     // the form has no such member
+      var any = [en, ar, em, ph, id].some(function (k) { return k && String(r[k] || '').trim(); });
+      if (!any && (!n || i > n)) continue;                         // member slot not used
+      add('Member ' + i, String(r[en] || r[ar] || '').trim(), String(r[ph] || '').trim(), String(r[em] || '').trim(), [
+        (en || ar) ? nameProblem_(r[en], r[ar]) : '',
+        em ? emailProblem_(r[em]) : '',
+        id ? nidProblem_(r[id]) : '']);
+    }
+  });
+  return out;
+}
+function issueCounts_(list) {
+  var people = function (k) { return list.filter(function (x) { return x.kinds.indexOf(k) >= 0; }).length; };
+  var teams = {}; list.forEach(function (x) { teams[x.team] = 1; });
+  return { id: people('id'), name: people('name'), email: people('email'), people: list.length, teams: Object.keys(teams).length };
+}
+
+// A list the person sees in the app → a new Google Sheet on THEIR Drive (owner = them, or editor if Drive refuses).
+function exportSheet_(user, id, title, headers, rows) {
+  headers = (headers || []).map(function (h) { return String(h).slice(0, 80); }).slice(0, 40);
+  rows = (rows || []).slice(0, 10000).map(function (r) { return headers.map(function (_, i) { var v = (r || [])[i]; return v == null ? '' : String(v).slice(0, 5000); }); });
+  if (!headers.length) throw new Error('Nothing to export.');
+  var name = (NAMES[id] || id) + ' — ' + String(title || 'List').slice(0, 80) + ' ' + Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd HH:mm');
+  var ss = SpreadsheetApp.create(name), sh = ss.getSheets()[0];
+  sh.setName(String(title || 'List').replace(/[\[\]*?:\/\\]/g, ' ').slice(0, 90));
+  var all = [headers].concat(rows);
+  sh.getRange(1, 1, all.length, headers.length).setValues(all).setVerticalAlignment('middle').setWrap(true);
+  sh.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#1E1B4B').setFontColor('#FFFFFF');
+  sh.setFrozenRows(1);
+  try { sh.getRange(1, 1, all.length, headers.length).createFilter(); } catch (e) {}
+  for (var i = 1; i <= headers.length; i++) sh.setColumnWidth(i, /problem|what is wrong|notes/i.test(headers[i - 1]) ? 320 : /email/i.test(headers[i - 1]) ? 240 : 170);
+  if (rows.length) sh.setRowHeights(2, rows.length, 28);
+  try { DriveApp.getFileById(ss.getId()).setOwner(user.email); } catch (e) { try { ss.addEditor(user.email); } catch (e2) {} }
+  return { ok: true, url: ss.getUrl(), title: name, rows: rows.length };
 }
 
 // Pick a column by name pattern (Contact Us forms differ per project).
@@ -910,7 +1011,7 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
   var record = function (r, isP) {
     return {
       key: String(r[c.paidId] || r['Submission ID'] || r[c.team] || ''), paid: isP,
-      team: r[c.team] || '', track: cleanTrack_(r[c.track]), date: iso_(parseDate_(r[c.date])),
+      team: r[c.team] || '', track: c.levels ? levelOf_(r, c) : cleanTrack_(r[c.track]), date: iso_(parseDate_(r[c.date])),
       country: String(r[c.country] || '').trim(), governorate: c.place && egypt(r) ? governorate_(r[c.place], r[c.city]) : '',
       rawGov: c.place ? String(r[c.place] || r[c.city] || '').trim() : '',
       stage: stageOf(r), kit: kitFor(r, isP), members: isP ? !!withMembers[String(r[c.team] || '').trim().toLowerCase()] : null,
@@ -918,10 +1019,11 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
       girls: (perTeam[String(r[c.team] || '').trim().toLowerCase()] || {}).girls || 0,
       boys: (perTeam[String(r[c.team] || '').trim().toLowerCase()] || {}).boys || 0,
       supervisor: r[c.supervisor] || '', phone: r[c.phone] || '', email: (c.email || []).map(function (k) { return r[k]; }).filter(String)[0] || '',
-      org: r[c.org] || '', amount: c.amount ? (parseFloat(String(r[c.amount]).replace(/[^\d.]/g, '')) || 0) : null
+      org: r[c.org] || pick_(r, /universit|institution|school\s*name|جامعة|مدرسة/i) || '', amount: c.amount ? (parseFloat(String(r[c.amount]).replace(/[^\d.]/g, '')) || 0) : null
     };
   };
   var teams = paid.map(function (r) { return record(r, true); }).concat(pending.map(function (r) { return record(r, false); }));
+  var issues = c.kind === 'ideas' ? dataIssues_(paid, c) : [];
   var paidRecs = teams.filter(function (t) { return t.paid; });
   var start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   var questions = contactRows ? contactRows.map(function (r) {
@@ -941,7 +1043,7 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
     boys: gendered ? boys : null,
     girlsPct: gendered ? Math.round(girls / gendered * 100) : null,
     boysPct: gendered ? Math.round(boys / gendered * 100) : null,
-    byTrack: count_(paid, function (r) { return cleanTrack_(r[c.track]); }),
+    byTrack: c.levels ? count_(paidRecs, function (t) { return t.track; }) : count_(paid, function (r) { return cleanTrack_(r[c.track]); }),
     byCountry: c.country ? count_(paid, function (r) { return String(r[c.country] || 'Not set').trim(); }) : {},
     byGovernorate: c.place ? count_(paid.filter(egypt), function (r) { return governorate_(r[c.place], r[c.city]); }) : {},
     kits: count_(paidRecs, function (t) { return t.kit; }),
@@ -957,7 +1059,8 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
       yesterday: questions.filter(function (q) { return q.t >= start - 864e5 && q.t < start; }).length,
       week: questions.filter(function (q) { return q.t >= start - 6 * 864e5; }).length
     } : null,
-    lists: { teams: teams, questions: questions || [], review: match ? match.review : [], notFound: match ? match.notFound : [] },
+    dataIssues: c.kind === 'ideas' ? issueCounts_(issues) : null,
+    lists: { teams: teams, questions: questions || [], review: match ? match.review : [], notFound: match ? match.notFound : [], issues: issues },
     matching: match ? { sure: match.sure, review: match.review.length, notFound: match.notFound.length, keys: match.keys } : null,
     autoFiltration: autoFil ? { mode: autoFil.mode, counts: autoFil.counts } : null,
     updated: now.toISOString()
@@ -1087,7 +1190,7 @@ function reportHtml_(id, p, part) {
   return h;
 }
 
-if (typeof module !== 'undefined') module.exports = { autoCols_: autoCols_, levelOf_: levelOf_, applyPipeline_: applyPipeline_, applyInterested_: applyInterested_, matchFiltration_: matchFiltration_, dedupeRows_: dedupeRows_, classifyRow_: classifyRow_, autoFilter_: autoFilter_, summarize_: summarize_, isTest_: isTest_, governorate_: governorate_, kitOf_: kitOf_, applyShipping_: applyShipping_, forUser_: forUser_, reportHtml_: reportHtml_, PRESETS: PRESETS };
+if (typeof module !== 'undefined') module.exports = { autoCols_: autoCols_, levelOf_: levelOf_, applyPipeline_: applyPipeline_, applyInterested_: applyInterested_, matchFiltration_: matchFiltration_, dedupeRows_: dedupeRows_, classifyRow_: classifyRow_, autoFilter_: autoFilter_, summarize_: summarize_, isTest_: isTest_, governorate_: governorate_, kitOf_: kitOf_, applyShipping_: applyShipping_, forUser_: forUser_, reportHtml_: reportHtml_, PRESETS: PRESETS, nidProblem_: nidProblem_, nameProblem_: nameProblem_, emailProblem_: emailProblem_, dataIssues_: dataIssues_ };
 
 // ---------- website messages (Contact us): first seen, replied, auto-reply ----------
 // The Contact us tab has no date column, so MARSAD writes down the day it first saw each message
@@ -1253,7 +1356,7 @@ function pmpFallbackAnalysis_(facts) {
     facts.girlsPct != null ? ('Female participation is ' + facts.girlsPct + '% across ' + (facts.members || 0) + ' registered members.') : 'Member gender breakdown will enrich once member forms are submitted.'
   ];
   var legacy = [
-    facts.lastYear ? ('Builds directly on last year\'s cohort of ' + facts.lastYear + ' teams, strengthening GIE\'s recurring school and university pipeline.') : 'Establishes a structured, trackable baseline of schools, supervisors, and participants for future seasons.',
+    'Establishes a structured, trackable baseline of schools, universities, supervisors and participants for future seasons.',
     govs.length ? ('Active reach across ' + govs.length + ' governorate(s), expanding regional STEM & innovation footprint.') : 'Creates reusable outreach contacts across schools and centers.'
   ];
   var weaknesses = [];

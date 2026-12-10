@@ -29,9 +29,10 @@ const BASE_IG = `
 .ig .gauge{text-align:center;min-width:118px}
 .ig .gauge b{display:block;font-size:12.5px;margin-top:6px}
 .ig .gauge small{font-size:11px}
-.ig .row{display:grid;grid-template-columns:138px 1fr 96px;gap:10px;align-items:center;margin:7px 0}
+.ig .row{display:grid;grid-template-columns:138px 1fr auto;gap:10px;align-items:center;margin:7px 0}
 .ig .row .k{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ig .row .n{text-align:right;font-weight:700;font-size:12px;white-space:nowrap}
+.ig .row .n{text-align:right;font-weight:700;font-size:12px;white-space:nowrap;min-width:84px}
+.ig .row .n small{font-weight:400;opacity:.7;margin-left:4px}
 .ig .trk{position:relative;height:12px;border-radius:99px}
 .ig .trk i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:var(--accent,${C.v})}
 .ig .trk em{position:absolute;top:-3px;bottom:-3px;width:2px}
@@ -128,42 +129,44 @@ function hbar(label, v, max, { color = C.v, lo, hi, ly, right } = {}) {
   return `<div class="row"><span class="k">${esc(label)}</span><div class="trk"><i style="width:${w(v)}%;background:${color}"></i>${lo != null ? `<em class="lo" style="left:${w(lo)}%"></em>` : ''}${hi != null ? `<em class="hi" style="left:${w(hi)}%"></em>` : ''}${ly != null ? `<em class="ly" style="left:${w(ly)}%"></em>` : ''}</div><span class="n">${right ?? num(v)}</span></div>`;
 }
 
+// Daily bars WITH their numbers and dates, plus the running total line (its number on each point when there is room).
 function trendSvg(days) {
-  const W = 680, H = 155, padL = 28, padR = 14, padT = 16, padB = 24;
+  const W = 680, H = 210, padL = 16, padR = 16, padT = 26, padB = 40;
   const cw = W - padL - padR, ch = H - padT - padB;
   const n = Math.max(1, days.length);
   const maxDay = Math.max(1, ...days.map(d => d[1]));
   let cum = 0;
   const cums = days.map(d => (cum += d[1]));
   const maxCum = Math.max(1, cum);
-  const xAt = i => padL + (n === 1 ? cw / 2 : (i / (n - 1)) * cw);
-  const bw = Math.max(3, Math.min(18, cw / n - 2));
+  const slot = cw / n, xAt = i => padL + slot * (i + 0.5);
+  const bw = Math.max(4, Math.min(40, slot * 0.62));
+  const every = n <= 14 ? 1 : Math.ceil(n / 10);              // which days get a date under them
+  const label = d => new Date(d + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
-  const bars = days.map(([, v], i) => {
-    const h = (v / maxDay) * (ch * 0.72);
-    const x = xAt(i) - bw / 2, y = padT + ch - h;
-    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1.5, h).toFixed(1)}" rx="2" fill="${i === n - 1 ? C.v : 'rgba(184,168,255,.45)'}"/>`;
+  const bars = days.map(([d, v], i) => {
+    const h = (v / maxDay) * (ch * 0.6);
+    const x = xAt(i) - bw / 2, y = padT + ch - h, last = i === n - 1;
+    // The day's number sits under the axis, above its date: it can never collide with the running-total line.
+    const num_ = n <= 31 || v === maxDay || last ? `<text class="ig-num" x="${xAt(i).toFixed(1)}" y="${(padT + ch + 14).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="700">${num(v)}</text>` : '';
+    const date = i % every === 0 || last ? `<text class="ig-mut" x="${xAt(i).toFixed(1)}" y="${H - 4}" text-anchor="middle" font-size="9.5"${last ? ' font-weight="700"' : ''}>${last ? 'Today' : esc(label(d))}</text>` : '';
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(v ? 2 : 0, h).toFixed(1)}" rx="3" fill="${last ? C.v : 'rgba(184,168,255,.55)'}"/>${num_}${date}`;
   }).join('');
 
-  const pts = cums.map((c, i) => `${xAt(i).toFixed(1)},${(padT + ch - (c / maxCum) * ch).toFixed(1)}`).join(' ');
+  const yC = c => padT + ch - (c / maxCum) * ch;
+  const pts = cums.map((c, i) => `${xAt(i).toFixed(1)},${yC(c).toFixed(1)}`).join(' ');
   const area = `${xAt(0).toFixed(1)},${(padT + ch).toFixed(1)} ${pts} ${xAt(n - 1).toFixed(1)},${(padT + ch).toFixed(1)}`;
-  const firstLbl = new Date(days[0][0] + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-  const midLbl = days[Math.floor(n / 2)] ? new Date(days[Math.floor(n / 2)][0] + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+  const dots = cums.map((c, i) => `<circle cx="${xAt(i).toFixed(1)}" cy="${yC(c).toFixed(1)}" r="3" fill="${C.v2}"/>` +
+    (i === n - 1 ? `<text x="${xAt(i).toFixed(1)}" y="${(yC(c) - 9).toFixed(1)}" text-anchor="middle" font-size="10.5" fill="${C.v2}" font-weight="700">${num(c)} total</text>` : '')).join('');
 
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;overflow:visible">
-    <defs><linearGradient id="ig-ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${C.v}" stop-opacity=".28"/><stop offset="100%" stop-color="${C.v}" stop-opacity="0"/></linearGradient></defs>
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;overflow:visible" role="img" aria-label="Teams per day and running total">
+    <defs><linearGradient id="ig-ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${C.v}" stop-opacity=".22"/><stop offset="100%" stop-color="${C.v}" stop-opacity="0"/></linearGradient></defs>
     <line class="ig-grid" x1="${padL}" y1="${padT + ch}" x2="${W - padR}" y2="${padT + ch}"/>
-    <line class="ig-grid" x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke-dasharray="3 3"/>
     <polygon points="${area}" fill="url(#ig-ar)"/>
     ${bars}
-    <polyline points="${pts}" fill="none" stroke="${C.v2}" stroke-width="2.5" stroke-linejoin="round"/>
-    <text class="ig-mut" x="${padL - 4}" y="${padT + 4}" text-anchor="end" font-size="9">${num(maxCum)}</text>
-    <text class="ig-mut" x="${padL - 4}" y="${padT + ch}" text-anchor="end" font-size="9">0</text>
-    <text class="ig-mut" x="${padL}" y="${H - 6}" font-size="9.5">${esc(firstLbl)}</text>
-    ${midLbl ? `<text class="ig-mut" x="${W / 2}" y="${H - 6}" text-anchor="middle" font-size="9.5">${esc(midLbl)}</text>` : ''}
-    <text class="ig-num" x="${W - padR}" y="${H - 6}" text-anchor="end" font-size="9.5" font-weight="700">Today (${num(cum)} total)</text>
+    <polyline points="${pts}" fill="none" stroke="${C.v2}" stroke-width="2.2" stroke-linejoin="round"/>
+    ${dots}
   </svg>
-  <p class="lg"><span><i style="background:${C.v2}"></i>Cumulative curve</span><span><i style="background:rgba(184,168,255,.55)"></i>Daily registrations (peak ${num(maxDay)}/day)</span></p>`;
+  <p class="lg"><span><i style="background:rgba(184,168,255,.55)"></i>Bars = teams registered that day (number under each bar)</span><span><i style="background:${C.v2}"></i>Line = running total (${num(cum)} so far)</span><span>Best day: ${num(maxDay)} teams</span></p>`;
 }
 
 export function infographic(p, data, who = '') {
@@ -183,11 +186,11 @@ export function infographic(p, data, who = '') {
   const gauges = [];
   if (m.range) {
     const P = m.range.parts, gp = m.byLevel?.GP || 0, st = m.byLevel?.STEM || 0;
-    gauges.push(radialGauge(m.v, m.range.low, 'Total vs Low Target', `${num(m.v)} / ${num(m.range.low)}–${num(m.range.high)}`, C.v));
-    gauges.push(radialGauge(gp, P.GP[0], LEVEL_NAMES.GP, `${num(gp)} / ${P.GP[0]}–${P.GP[1]}`, C.gp));
-    gauges.push(radialGauge(st, P.STEM[0], LEVEL_NAMES.STEM, `${num(st)} / ${P.STEM[0]}–${P.STEM[1]}`, C.stem));
+    gauges.push(radialGauge(m.v, m.range.low, 'All teams vs target', `${num(m.v)} of ${num(m.range.low)} (target low end)`, C.v));
+    gauges.push(radialGauge(gp, P.GP[0], LEVEL_NAMES.GP, `${num(gp)} of ${P.GP[0]} (target ${P.GP[0]}–${P.GP[1]})`, C.gp));
+    gauges.push(radialGauge(st, P.STEM[0], LEVEL_NAMES.STEM, `${num(st)} of ${P.STEM[0]} (target ${P.STEM[0]}–${P.STEM[1]})`, C.stem));
   } else if (m.target) {
-    gauges.push(radialGauge(m.v, m.target, 'Actual Target %', `${num(m.v)} of ${num(m.target)}`, C.v));
+    gauges.push(radialGauge(m.v, m.target, 'Teams vs target', `${num(m.v)} of ${num(m.target)}`, C.v));
     if (m.promised) gauges.push(radialGauge(m.v + m.promised, m.target, 'With Promised Pipeline', `${num(m.v + m.promised)} of ${num(m.target)}`, C.ok));
   }
   if (m.girlsPct != null) gauges.push(radialGauge(m.girls || 0, m.gendered || m.people || 1, 'Girls · Boys', `${num(m.girls)} girls · ${m.boys != null ? num(m.boys) : '—'} boys`, C.girl));
@@ -199,11 +202,11 @@ export function infographic(p, data, who = '') {
     : (m.target ? hbar('Actual', m.v, Math.max(m.target, m.v, m.last || 0) * 1.05, { hi: m.target, ly: m.last, right: `${num(m.v)} / ${num(m.target)}` })
       + (m.promised ? hbar('Actual + Promised', m.v + m.promised, Math.max(m.target, m.v + m.promised, m.last || 0) * 1.05, { color: C.ok, hi: m.target, right: num(m.v + m.promised) }) : '') : '<p class="q">No target configured.</p>');
 
-  out.push(chart('Target Achievement & Outlook', `Orange = low target · White/Dark = target · Grey = last year${m.weeksLeft != null ? ` · ${num(m.weeksLeft)} weeks remaining` : ''}.`,
+  out.push(chart('Target Achievement & Outlook', `% = teams so far ÷ the low end of the target. Bars: orange line = target low end · white line = target high end · grey line = last year's final count${m.weeksLeft != null ? ` · ${num(m.weeksLeft)} weeks remaining` : ''}.`,
     `<div class="gauges">${gauges.join('')}</div><div style="margin-top:12px">${targetBars}</div>`,
     NOTES.target(m)));
 
-  out.push(chart('Registration Velocity (Since Opening)', `Daily registrations & cumulative curve from ${days[0]?.[0] || 'launch'} to today. Last 7 days: ${num(m.weekNew)}${m.prev != null ? ` (prior 7 days: ${num(m.prev)})` : ''}.`,
+  out.push(chart('Teams per day since opening', `Each day's new teams, and the running total since ${days[0] ? new Date(days[0][0] + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'opening'}. Last 7 days: ${num(m.weekNew)}${m.prev ? ` (the 7 days before: ${num(m.prev)})` : ''}.`,
     trendSvg(days), NOTES.speed(m)));
 
   const halves = [];
@@ -234,8 +237,8 @@ export function infographic(p, data, who = '') {
     const split = Object.keys(lv).length > 0;
     const bars = split
       ? g.map(([k, v]) => { const o = lv[k] || { GP: 0, STEM: 0 }, w = x => Math.min(100, x / Math.max(1, max) * 100);
-          return `<div class="row"><span class="k">${esc(k)}</span><div class="trk"><i style="width:${w(o.GP + o.STEM)}%;background:${C.stem}"></i><i style="width:${w(o.GP)}%;background:${C.gp}"></i></div><span class="n">${num(v)} · ${num(o.GP)} / ${num(o.STEM)}</span></div>`; }).join('')
-        + `<p class="lg"><span><i style="background:${C.gp}"></i>GP</span><span><i style="background:${C.stem}"></i>STEM</span><span>Right: total · GP / STEM</span></p>`
+          return `<div class="row"><span class="k">${esc(k)}</span><div class="trk"><i style="width:${w(o.GP + o.STEM)}%;background:${C.stem}"></i><i style="width:${w(o.GP)}%;background:${C.gp}"></i></div><span class="n">${num(v)} <small>teams · GP ${num(o.GP)} · STEM ${num(o.STEM)}</small></span></div>`; }).join('')
+        + `<p class="lg"><span><i style="background:${C.gp}"></i>GP (university)</span><span><i style="background:${C.stem}"></i>STEM (school)</span></p>`
       : g.map(([k, v]) => hbar(k, v, max)).join('');
     row4.push(chart('Geographic Distribution (Top Governorates)', `${num(m.govs.length)} governorate(s) represented${split ? ' — total, GP and STEM' : ''}.`, bars, NOTES.govs(m)));
   } else if (Object.keys(data.byEmirate || {}).length) {

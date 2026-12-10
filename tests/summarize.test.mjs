@@ -88,3 +88,15 @@ ok(B.forUser_(fa, { viewer: true }).matching === undefined, 'overview-only peopl
   const pp = B.applyPipeline_(JSON.parse(JSON.stringify(a)), [{ Id: '1', 'Contact name': 'Ali', 'Team name': 'NISYGs', Teams: 1 }, { Id: '2', 'Contact name': 'Sara', 'Center name': 'Robo Center', Teams: 3 }]);
   ok(pp.promised === 3 && pp.pipeline[0].registered, 'pipeline: registered team drops out, 3 promised left');
 }
+
+// ---- Missing / wrong data in idea forms (national ID, full name, email) ----
+{
+  ok(B.nidProblem_('29003158800886') === '' && /13 digits/.test(B.nidProblem_('2900315880088')) && /repeated/.test(B.nidProblem_('00000000000000')) && /empty/.test(B.nidProblem_('')), 'national ID checks');
+  ok(/birth date/.test(B.nidProblem_('29013328800886')) && /governorate code/.test(B.nidProblem_('29003159900886')) && B.nidProblem_('٢٩٠٠٣١٥٨٨٠٠٨٨٦') === '', 'national ID: date, governorate code, Arabic digits');
+  ok(/2 of 3/.test(B.nameProblem_('Ahmed Emad', '')) && B.nameProblem_('', 'أحمد عماد فؤاد') === '', 'full name needs 3 names');
+  ok(/not valid/.test(B.emailProblem_('ab.com')) && B.emailProblem_('a@b.com') === '', 'email check');
+  const iss = B.dataIssues_([{ 'Team Name': 'X', 'Supervisor Name': 'Ola Ali Hassan', 'Supervisor Email Address': 'o@x.com', 'Supervisor Mobile Phone': '+20 10', 'Supervisor National ID Number': '123', 'Number of Team Members': '1',
+    'Member 1: Full Name in English': 'Ali', 'Member 1: Email Address': '', 'Member 1: Mobile Phone': '+20 11', 'Member 1: National ID Number': '29003158800886',
+    'Member 2: Full Name in English': '', 'Member 2: Email Address': '', 'Member 2: National ID Number': '' }], { team: 'Team Name' });
+  ok(iss.length === 2 && iss[0].who === 'Supervisor' && iss[1].who === 'Member 1' && iss[1].supervisorPhone === '+20 10', 'one row per person, unused member slots skipped: ' + iss.map(x => x.who + ':' + x.problems.join('/')).join(' | '));
+}

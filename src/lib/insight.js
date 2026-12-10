@@ -81,7 +81,7 @@ export const NOTES = {
     const left = Math.max(0, m.target - m.v);
     return left
       ? { miss: `${n(left)} ${m.unit} to reach ${m.range ? 'the low end of the target' : 'the target'}${m.range ? ` (${n(m.range.high - m.v)} to the high end)` : ''}.`,
-        means: m.last ? (m.v >= m.last ? 'We are already above last year’s final number.' : `Last year ended at ${n(m.last)}. Most teams usually register in the last weeks.`) : 'Most teams usually register in the last weeks.',
+        means: 'Most teams usually register in the last weeks, so early numbers look small.',
         todo: m.promised ? `Follow up the ${n(m.promised)} promised teams in the pipeline, and keep outreach going.` : 'Keep outreach going every week — do not wait for the last-minute rush.' }
       : { miss: 'Nothing — the target is reached.', means: m.range && m.v < m.range.high ? `${n(m.range.high - m.v)} more reach the high end of the range.` : 'We are above target.', todo: 'Keep the quality high and watch duplicates.' };
   },

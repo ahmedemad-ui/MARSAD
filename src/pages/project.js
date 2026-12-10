@@ -10,7 +10,7 @@ import { getSettings, setSettings } from '../lib/store.js';
 import {
   getProject, peekProject, forget, getMe, peekMe, markKit, getReport, confirmMatch, makePdf,
   visibleProjects, saveKitPlan, savePipeline, saveInterested, createFiltrationSheet, setGov,
-  saveProjectSettings, getAnalysis, peekAnalysis, emitSync
+  saveProjectSettings, getAnalysis, peekAnalysis, emitSync, exportSheet
 } from '../lib/api.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num } from './ui.js';
 import { metrics, NOTES, beforeAfter, daysSinceOpen, todayIso, approvedOf, LEVEL_NAMES } from '../lib/insight.js';
@@ -37,6 +37,7 @@ function rows(map, { last = {}, limit = 12, drill = '', sort = true } = {}) {
 // "Are we speeding up?" — one plain answer, then the days with their numbers.
 // Today is still being counted, so it is shown but never used in the comparison.
 function speedOf(days) {
+  if (!days.some(d => d[1])) return { key: 'early', label: 'No teams yet', line: 'No team has registered since opening. The bars fill in as teams come.' };
   const full = days.slice(0, -1), w = Math.min(7, Math.floor(full.length / 2));
   if (w < 1) return { key: 'early', label: 'Too early to tell', line: `Registration opened ${days.length === 1 ? 'today' : 'yesterday'}. We need two full days to compare.` };
   const sum = a => a.reduce((t, d) => t + d[1], 0);
@@ -235,7 +236,9 @@ export function renderProject(root, id) {
   }
 
   // ---------- drill-downs ----------
-  const baseCols = () => me.viewer ? [col.team, col.track, col.gov, col.date] : [col.team, col.supervisor, col.phone, col.email, col.org, col.track];
+  const lvCol = p.kind === 'ideas' ? { ...col.track, label: 'Level (GP / STEM)' } : col.track;
+  const orgCol = p.kind === 'ideas' ? { ...col.org, label: 'School / university' } : col.org;
+  const baseCols = () => me.viewer ? [col.team, lvCol, col.gov, col.date] : [col.team, col.supervisor, col.phone, col.email, orgCol, lvCol];
   const sendList = (title, columns, desc = '') => ({ label: 'Send this list by email', run: list => {
     const cols = columns.map(c => c.key === 'shipped' ? { label: 'Shipped', text: r => r.shipped ? `Yes ${r.shippedOn || ''} ${r.shipNote || ''}`.trim() : 'Not yet' } : c).filter(c => c.key || c.text);
     const name = session()?.name || '';
@@ -245,6 +248,14 @@ export function renderProject(root, id) {
       file: () => makePdf(`${p.name} - ${title}`, html),
       note: me.viewer ? '' : 'This PDF may have names and mobiles. Send it to the team only.' });
   } });
+  const sheetAction = (title, columns) => me.viewer ? [] : [{ label: 'Save as Google Sheet', run: async list => {
+    const cols = columns.filter(c => c.key !== 'save' && (c.key || c.text));
+    toast('Making the sheet on your Drive…');
+    try {
+      const r = await exportSheet(id, title, cols.map(c => c.label || c.key), list.map(x => cols.map(c => c.text ? c.text(x) : x[c.key] ?? '')));
+      toast('✓ Saved on your Drive'); window.open(r.url, '_blank', 'noopener');
+    } catch (x) { toast(x.message); }
+  } }];
   const contactActions = () => me.viewer ? [] : [
     { label: 'Email these', run: list => openCompose({ title: 'Email these supervisors', bcc: list.filter(r => r.email).map(r => ({ name: r.supervisor, email: r.email })), subject: `${p.name}: `, text: '' }) },
     { label: 'Copy mobiles', run: list => copyText(list.map(r => `${r.team}\t${r.supervisor}\t${r.phone}`).join('\n')).then(ok => toast(ok ? 'Copied' : 'Copy was blocked')) }
@@ -252,6 +263,19 @@ export function renderProject(root, id) {
   const show = (title, desc, list, extra = {}) => { const columns = extra.columns || baseCols(); return openDrawer({ title, desc, rows: list, columns, actions: [sendList(title, columns, desc), ...(extra.actions || contactActions())], onClick: extra.onClick }); };
 
   const DRILLS = {
+    issues: v => {
+      const names = { id: 'National ID wrong or missing', name: 'Name not complete or empty', email: 'Email wrong or empty' };
+      const list = (data.lists?.issues || []).filter(x => !v || x.kinds.includes(v));
+      const cols = [col.team, { key: 'who', label: 'Who' }, { key: 'name', label: 'Name in the form' },
+        { key: 'problems', label: 'What is wrong', html: r => r.problems.filter(t => !v || r.kinds[r.problems.indexOf(t)] === v).map(esc).join('<br>'), text: r => r.problems.filter(t => !v || r.kinds[r.problems.indexOf(t)] === v).join(' · ') },
+        { ...col.phone, label: 'Their mobile' }, { key: 'supervisor', label: 'Supervisor' },
+        { key: 'supervisorPhone', label: 'Supervisor mobile', cls: 'nowrap', html: r => r.supervisorPhone ? `<a href="tel:${esc(String(r.supervisorPhone).replace(/[^+\d]/g, ''))}">${esc(r.supervisorPhone)}</a>` : '', text: r => r.supervisorPhone },
+        { ...col.email, label: 'Their email' }, orgCol, { key: 'level', label: 'Level' }];
+      const title = names[v] || 'Missing or wrong data';
+      openDrawer({ title, desc: 'One row per person. Call the person, or the supervisor, to fix it in the form.', rows: list, columns: cols,
+        actions: [sendList(title, cols), ...sheetAction(title, cols),
+          { label: 'Copy mobiles', run: l => copyText(l.map(r => `${r.team}\t${r.who}\t${r.name}\t${r.phone}\t${r.supervisor}\t${r.supervisorPhone}`).join('\n')).then(ok => toast(ok ? 'Copied' : 'Copy was blocked')) }] });
+    },
     teams: () => show(tab === 'filtration' ? 'Approved teams' : (robo ? 'Paid teams' : 'Registered teams'), tab === 'filtration' ? 'Teams approved after filtration.' : (robo ? 'Every team with a numeric order ID.' : 'Every registered team (duplicates keep latest submission).'), scopeTeams()),
     today: () => { const td = todayIso(); show('Registered today', `${UC} registered on ${fmtDay(td)}.`, scopeTeams().filter(t => t.date === td)); },
     day: v => show(`Registered on ${fmtDay(v)}`, `${UC} that day.`, scopeTeams().filter(t => t.date === v)),
@@ -428,7 +452,13 @@ export function renderProject(root, id) {
       info: 'Compares the last full days with the same number of days just before them (up to 7 + 7). Today is left out of the comparison because it is still being counted. Days start from the opening date in Settings, or the first registration in the sheet.',
       note: NOTES.speed(m) }));
 
-    cards.push(qcard({ q: 'Target coverage & outlook', desc: `${m.elapsedPct == null ? 'Where the project stands against its target' : m.phase}${m.weeksLeft != null ? ` · ${num(m.weeksLeft)} week${m.weeksLeft === 1 ? '' : 's'} remaining` : ''}.`,
+    if (m.range && !filtered && data.funnel?.[1]) {
+      const reg = data.funnel[0].n, ok = data.funnel[1].n;
+      cards.push(qcard({ q: 'How many passed filtration?', desc: 'Teams in the After filtration sheet, out of all registered teams (tests and duplicates removed).',
+        body: `<div class="duo"><div>${big(num(ok), 'approved')}<span class="of">passed · ${pct(ok, reg)}%</span></div><div><span class="big dim">${num(reg - ok)}</span><span class="of">did not pass (yet)</span></div></div>${bar(ok, reg)}`,
+        take: reg - ok ? `${num(reg - ok)} teams are out or still under review — see After filtration.` : 'Every registered team passed.',
+        info: 'Passed = matched to a row in the After filtration tabs of the filtration sheet.' }));
+    } else cards.push(qcard({ q: 'Target coverage & outlook', desc: `${m.elapsedPct == null ? 'Where the project stands against its target' : m.phase}${m.weeksLeft != null ? ` · ${num(m.weeksLeft)} week${m.weeksLeft === 1 ? '' : 's'} remaining` : ''}.`,
       body: m.target ? `<div class="duo"><div><span class="big">${m.coveragePct}%</span><span class="of">target covered${!filtered && m.promised ? ' (actual + pipeline)' : ''}</span></div><div><span class="big dim">${num(m.gap)}</span><span class="of">${m.gap ? 'remaining to target' : 'target reached'}</span></div></div>`
         : '<p class="ph">Add target & dates in Settings for coverage tracking.</p>',
       info: 'Variance = Target − Actual. Coverage = (Actual + Promised Pipeline) ÷ Target, accounting for S-curve late registration surges.',
@@ -484,7 +514,7 @@ export function renderProject(root, id) {
   function filtration() {
     const m = metrics(p, data), af = data.autoFiltration, sFil = getSettings(p.id).filSheet || '';
     const genCard = hasAutoFil && !me.viewer ? qcard({ q: 'Filtration Sheet on Google Drive', cls: 'wide',
-      desc: 'Single unified Google Sheet with Summary tab first, Ready tabs (GP & STEM), and separate issue tabs with Removal Reasons (starting from School Name).',
+      desc: 'One Google Sheet: the Summary page first (English + Arabic), After filtration - GP and - STEM, then a tab for each group of removed teams with the reason. New registrations are added by themselves every 10 minutes.',
       body: `<div class="fil-actions">
           ${sFil ? `<a class="primary" href="${esc(sFil)}" target="_blank" rel="noopener">Open sheet after filtration</a>` : ''}
           <button class="${sFil ? 'ghost' : 'primary'}" type="button" id="gen-fil">${sFil ? 'Update same sheet' : 'Generate Filtration Sheet on Drive'}</button>
@@ -536,9 +566,13 @@ export function renderProject(root, id) {
       note: NOTES.filtration(m) });
     const govBA = Object.entries(data.byGovernorate || {}).filter(([g]) => g !== 'Needs review').sort((x, y) => y[1] - x[1]).slice(0, 10);
     const gtop = Math.max(1, ...govBA.map(g => g[1]));
-    const govCard = govBA.length ? qcard({ q: 'Which governorates kept their teams?', cls: 'wide', desc: 'Light = registered, dark = passed filtration.',
-      body: `<ul class="hbars ba-bars">${govBA.map(([g, n]) => { const k = paid().filter(t => t.governorate === g && t.stage && t.stage !== 'Registered').length; return `<li class="drill" tabindex="0" role="button" data-drill="gov" data-v="${esc(g)}"><span class="k">${esc(g)}</span><span class="t"><i class="bf" style="width:${n / gtop * 100}%"></i><i style="width:${k / gtop * 100}%"></i></span><b>${num(k)} / ${num(n)}</b></li>`; }).join('')}</ul>`,
-      info: 'Per governorate: teams that passed ÷ teams that registered.' }) : '';
+    // One row per governorate: the bar is that governorate's own pass rate (full bar = every team passed).
+    const govCard = govBA.length ? qcard({ q: 'How many teams passed in each governorate?', cls: 'wide',
+      desc: 'For each governorate: teams that registered, and how many of them passed filtration. Tap one to see its teams.',
+      body: `<ul class="gov-pass">${govBA.map(([g, n]) => { const k = paid().filter(t => t.governorate === g && t.stage && t.stage !== 'Registered').length, r = n ? Math.round(k / n * 100) : 0;
+        return `<li class="drill" tabindex="0" role="button" data-drill="gov" data-v="${esc(g)}"><span class="k">${esc(g)}</span><span class="t" role="img" aria-label="${r}% passed"><i style="width:${r}%"></i></span><span class="r"><b>${num(k)} of ${num(n)}</b> passed</span><span class="p${r === 100 ? ' full' : r === 0 ? ' none' : ''}">${r}%</span></li>`; }).join('')}</ul>
+        <p class="axis gov-key"><span><i class="sw pass"></i>Passed</span><span><i class="sw left"></i>Did not pass (yet)</span></p>`,
+      info: 'Per governorate: teams in the After filtration sheet ÷ teams that registered from it (after removing tests and duplicates).' }) : '';
 
     const readAt = data.updated ? new Date(data.updated).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
     const rulesCard = qcard({ q: 'How we filter', cls: 'wide', desc: 'The rules MARSAD uses for this project, before the coordinator’s review.', body: filterRules(p, af),
@@ -613,9 +647,9 @@ export function renderProject(root, id) {
     } else {
       if (p.kitPlan) {
         const pr = planRows(), sum = k => pr.reduce((n, r) => n + (+r[k] || 0), 0);
-        parts.push(qcard({ q: 'Kits plan', desc: 'Kits are free in this competition. Per team: kit type, needed, missing, and who to call.',
+        parts.push(qcard({ q: 'Kits plan', desc: 'Kits are free in this competition: GIE picks the kit for each project. Per team: kit, needed, missing, shipped, and who to call.',
           body: `<div class="duo"><div>${big(num(sum('missing')), 'kitplan', sum('missing') ? 'warn' : 'good', 'missing')}<span class="of">kits missing</span></div><div>${big(num(pr.filter(r => r.contact && !r.done).length), 'kitplan', 'dim', 'call')}<span class="of">teams to call</span></div></div>
-            <p class="of">${num(pr.filter(r => r.done).length)} of ${num(pr.length)} teams done · ${num(sum('needed'))} kits needed</p><button class="ghost" type="button" data-drill="kitplan" data-v="" style="margin-top:10px">Open the kits plan</button>`,
+            <p class="of">${num(pr.filter(r => r.shipped).length)} of ${num(pr.length)} teams shipped · ${num(pr.filter(r => r.done).length)} done · ${num(sum('needed'))} kits needed</p><button class="ghost" type="button" data-drill="kitplan" data-v="" style="margin-top:10px">Open the kits plan</button>`,
           info: `One row per ${p.kitsForApproved ? 'approved ' : ''}team; saved in MARSAD — Data → KitPlan.` }));
       }
       if (ks && ks.need) {
@@ -649,19 +683,24 @@ export function renderProject(root, id) {
     if (data.funnel) parts.push(qcard({ q: 'Selected teams', desc: 'Teams that passed review. Tap a stage to see names, mobiles and emails.', body: rows(Object.fromEntries(data.funnel.slice(1).map(x => [x.stage, x.n])), { drill: 'stage', sort: false }) }));
 
     parts.push(qcard({ q: 'Who should we call?', desc: 'Tap a line to see names, mobiles and emails.', cls: 'wide', body: `<ul class="list calls">
-      ${data.people != null || robo ? `<li class="drill" role="button" tabindex="0" data-drill="nomembers"><span>${robo ? 'Paid' : 'Registered'}, but team names not added yet</span><b>${num(nm)}</b></li>` : ''}
+      ${robo ? `<li class="drill" role="button" tabindex="0" data-drill="nomembers"><span>${robo ? 'Paid' : 'Registered'}, but team names not added yet</span><b>${num(nm)}</b></li>` : ''}
       ${robo ? `<li class="drill" role="button" tabindex="0" data-drill="pending"><span>Registered, but not paid yet</span><b>${num(np)}</b></li>` : ''}
       ${ks?.need ? `<li class="drill" role="button" tabindex="0" data-drill="kitleft"><span>Kit not shipped yet</span><b>${num(ks.left)}</b></li>` : ''}
+      ${data.dataIssues ? `<li class="sub"><span>Missing or wrong data in the registration form</span></li>
+        <li class="drill" role="button" tabindex="0" data-drill="issues" data-v="id"><span>National ID wrong or missing</span><b class="${data.dataIssues.id ? 'warnt' : ''}">${num(data.dataIssues.id)}</b></li>
+        <li class="drill" role="button" tabindex="0" data-drill="issues" data-v="name"><span>Name not complete (under 3 names) or empty</span><b class="${data.dataIssues.name ? 'warnt' : ''}">${num(data.dataIssues.name)}</b></li>
+        <li class="drill" role="button" tabindex="0" data-drill="issues" data-v="email"><span>Email wrong or empty</span><b class="${data.dataIssues.email ? 'warnt' : ''}">${num(data.dataIssues.email)}</b></li>
+        <li class="drill" role="button" tabindex="0" data-drill="issues" data-v=""><span>All of them together</span><b>${num(data.dataIssues.people)} people · ${num(data.dataIssues.teams)} teams</b></li>` : ''}
       ${data.questions ? `<li class="drill" role="button" tabindex="0" data-drill="questions" data-v="waiting"><span>Sent a message on the website, not answered yet</span><b>${num(data.questions.waiting ?? data.questions.total)}</b></li>` : ''}</ul>` }));
 
     if (p.governorates === 'details') parts.push(qcard({ q: 'Teams by governorate', desc: 'Egyptian teams. Arabic or English spellings are matched to one name.', body: rows(data.byGovernorate, { drill: 'gov' }) }));
     if (data.byCountry && Object.keys(data.byCountry).length) parts.push(qcard({ q: 'Teams by country', desc: 'Where paid teams registered from.', body: rows(data.byCountry, { drill: 'country' }) }));
     parts.push(qcard({ q: 'Data checks', desc: 'Things to clean in the sheet.', body: `<ul class="list">
-      ${data.matching ? `<li><span>Approved teams matched for sure (${esc(data.matching.keys.join(' + '))})</span><b>${num(data.matching.sure)}</b></li>
+      ${data.matching ? `<li><span>Approved teams matched for sure (${esc((data.matching.keys || []).join(' + '))})</span><b>${num(data.matching.sure)}</b></li>
       <li class="drill" role="button" tabindex="0" data-drill="review"><span>Approved teams to check by hand</span><b class="${data.matching.review ? 'warnt' : ''}">${num(data.matching.review)}</b></li>
       <li class="drill" role="button" tabindex="0" data-drill="notfound"><span>In the filtration sheet but not in registration</span><b>${num(data.matching.notFound)}</b></li>` : ''}
       <li><span>Governorate needs review</span><b>${num(data.byGovernorate?.['Needs review'] || 0)}</b></li>
-      <li><span>Kit type unknown</span><b>${num(data.kits?.['Kit type unknown'] || 0)}</b></li>
+      ${robo ? `<li><span>Kit type unknown</span><b>${num(data.kits?.['Kit type unknown'] || 0)}</b></li>` : ''}
       <li><span>Test registrations hidden</span><b>${num(data.hiddenTests || 0)}</b></li></ul>` }));
 
     return `<div class="grid details-grid">${balanceGrid(parts)}</div>`;
@@ -673,7 +712,8 @@ export function renderProject(root, id) {
     const saved = Object.fromEntries((data.kitPlan || []).map(r => [String(r['Team key']), r]));
     return base.map(t => { const r = saved[t.key] || {};
       return { key: t.key, team: t.team, supervisor: t.supervisor, phone: t.phone, email: t.email, kit: r['Kit type'] || (t.kit && t.kit !== 'No kit' && t.kit !== 'Has a kit' ? t.kit : ''),
-        needed: r.Needed ?? '', missing: r.Missing ?? '', contact: r['Contact needed'] === true || r['Contact needed'] === 'TRUE', done: r.Done === true || r.Done === 'TRUE', note: r.Note || '', by: r.By || '', on: r.On || '' }; });
+        needed: r.Needed ?? '', missing: r.Missing ?? '', contact: r['Contact needed'] === true || r['Contact needed'] === 'TRUE', done: r.Done === true || r.Done === 'TRUE', note: r.Note || '', by: r.By || '', on: r.On || '',
+        shipped: r.Shipped === true || r.Shipped === 'TRUE', shippedOn: r['Shipped on'] || '', org: t.org, level: t.track }; });
   }
   function kitPlanDrawer(filter) {
     const all = planRows(), list = filter === 'missing' ? all.filter(r => +r.missing > 0) : filter === 'call' ? all.filter(r => r.contact && !r.done) : all;
@@ -684,20 +724,21 @@ export function renderProject(root, id) {
       { key: 'needed', label: 'Needed', html: r => `<input class="num" type="number" min="0" data-f="needed" value="${esc(r.needed)}" aria-label="Kits needed">`, text: r => r.needed },
       { key: 'missing', label: 'Missing', html: r => `<input class="num" type="number" min="0" data-f="missing" value="${esc(r.missing)}" aria-label="Kits missing">`, text: r => r.missing },
       { key: 'contact', label: 'Call?', html: r => `<label class="tick"><input type="checkbox" data-f="contact" ${r.contact ? 'checked' : ''}> call</label>`, text: r => r.contact ? 'Yes' : '' },
+      { key: 'shipped', label: 'Kit shipped?', html: r => `<label class="tick"><input type="checkbox" data-f="shipped" ${r.shipped ? 'checked' : ''}> shipped</label>${r.shippedOn ? `<small>${esc(r.shippedOn)}</small>` : ''}`, text: r => r.shipped ? `Shipped ${r.shippedOn || ''}`.trim() : 'Not yet' },
       { key: 'done', label: 'Done', html: r => `<label class="tick"><input type="checkbox" data-f="done" ${r.done ? 'checked' : ''}> done</label>`, text: r => r.done ? 'Done' : '' },
       { key: 'save', label: '', html: r => `<button class="ghost sm" type="button" data-kp="${k(r)}">Save</button>${r.by ? `<small>${esc(r.by.split('@')[0])} · ${esc(r.on)}</small>` : ''}` }];
     const d = openDrawer({ title: filter === 'missing' ? 'Kits missing' : filter === 'call' ? 'Teams to call about kits' : 'Kits plan', desc: 'Change a row, then Save. Everyone sees the same plan.', rows: list, columns: pc,
-      actions: [sendList('Kits plan', pc.filter(c => c.key !== 'save')), ...contactActions()],
+      actions: [sendList('Kits plan', pc.filter(c => c.key !== 'save')), ...sheetAction('Kits plan', [col.team, orgCol, lvCol, ...pc.slice(1)]), ...contactActions()],
       onClick: async (e, shown, redraw) => {
         const b = e.target.closest('[data-kp]'); if (!b) return;
         const tr = b.closest('tr'), val = f => tr.querySelector(`[data-f="${f}"]`), r = list.find(x => x.key === b.dataset.kp);
-        const row = { key: r.key, team: r.team, kit: val('kit').value.trim(), needed: +val('needed').value || 0, missing: +val('missing').value || 0, contact: val('contact').checked, done: val('done').checked };
+        const row = { key: r.key, team: r.team, kit: val('kit').value.trim(), needed: +val('needed').value || 0, missing: +val('missing').value || 0, contact: val('contact').checked, done: val('done').checked, shipped: val('shipped').checked };
         b.disabled = true;
         try {
           await saveKitPlan(id, row);
           const keep = (data.kitPlan || []).filter(x => String(x['Team key']) !== r.key);
-          data.kitPlan = [...keep, { 'Team key': r.key, Team: r.team, 'Kit type': row.kit, Needed: row.needed, Missing: row.missing, 'Contact needed': row.contact, Done: row.done, By: session()?.email || '', On: new Date().toISOString().slice(0, 10) }];
-          Object.assign(r, row); forget(id); draw(); toast('Saved'); b.disabled = false;
+          data.kitPlan = [...keep, { 'Team key': r.key, Team: r.team, 'Kit type': row.kit, Needed: row.needed, Missing: row.missing, 'Contact needed': row.contact, Done: row.done, Shipped: row.shipped, 'Shipped on': row.shipped ? (r.shippedOn || new Date().toISOString().slice(0, 10)) : '', By: session()?.email || '', On: new Date().toISOString().slice(0, 10) }];
+          Object.assign(r, row, { shippedOn: row.shipped ? (r.shippedOn || new Date().toISOString().slice(0, 10)) : '' }); forget(id); draw(); toast('Saved'); b.disabled = false;
         } catch (x) { b.disabled = false; toast(x.message); }
       } });
     if (!document.getElementById('kp-types')) d.el.insertAdjacentHTML('beforeend', `<datalist id="kp-types">${types.map(t => `<option value="${esc(t)}">`).join('')}</datalist>`);

@@ -6,8 +6,8 @@
 
 ## 1. Current Version & Sync Status
 
-- **Latest released version on `origin/main`:** `0.2.12`
-- **Previous version:** `0.2.11` (commit `99baf82`, Apps Script **Version 15**)
+- **Latest released version on `origin/main`:** `0.2.13`
+- **Previous version:** `0.2.12` (commits `ca7a280` + `5b72911`, Apps Script **Version 16**)
 - **Web app (phones + browsers):** `https://ahmedemad-ui.github.io/MARSAD/` — built by `.github/workflows/pages.yml` on every push to `main`.
 - **Downloads (always the latest):** Windows `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-Setup.exe` · Mac `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-mac.dmg`. The repo is public, so Actions minutes are free: Mac is built on GitHub (Actions → Release → Run workflow, "mac" ticked).
 - **Latest backend-only commits after `0.2.10`:** `7a51737`, `5245a22` (owner / Settings fix in `roles_()` — see §10 "Backend hotfixes").
@@ -206,6 +206,26 @@ Whenever `apps-script/Code.gs` is updated:
 ### 0.2.11 deployment
 - Apps Script: paste `apps-script/Code.gs` into **MARSAD Backend** and deploy a **new version** of the same web app (Execute as: Me · Anyone). `verify_()` and `CLIENT_ID` untouched. The `Logos` tab is created on the first upload.
 - Windows builds through `.github/workflows/release.yml` on the version bump; Mac is built on Ahmed's Mac.
+
+---
+
+## 12. Released in `0.2.13`
+
+### Backend (`apps-script/Code.gs`) — `verify_()` and `CLIENT_ID` untouched
+1. **Missing / wrong data (idea competitions):** `dataIssues_` checks the supervisor and every used member slot: **national ID** (`nidProblem_`: empty, not 14 digits, letters, repeated digits, first digit not 2/3, birth date inside not real or in the future, governorate code not real; Arabic digits accepted), **name** (`nameProblem_`: empty or under 3 names; English name, else Arabic), **email** (`emailProblem_`). One row per person: team, who, name, problems, their mobile, supervisor + supervisor mobile, school/university, level. `project.dataIssues` = counts; `lists.issues` = rows (team only — management never gets them).
+2. **`exportSheet` action:** any list from the app → a new Google Sheet on the Drive of the person who pressed (owner = them).
+3. **Kits plan:** `Shipped` + `Shipped on` columns (header of an old KitPlan tab is extended on the next save).
+4. Teams of level projects: `track` = GP / STEM (was "Not set"); `org` also reads University/Institution (GP rows were empty); `byTrack` = levels.
+5. AI fallback analysis: no "last year's cohort" line.
+
+### Frontend
+6. **Who should we call?** (ideas) → "Missing or wrong data": National ID / Name / Email / All, each opens the people with their mobile and the supervisor's mobile; **Save as Google Sheet**, Send by email, Copy mobiles. "Team names not added" line is robotics only.
+7. Kits plan (ideas): **Kit shipped?** tick + date, "Save as Google Sheet". "Kit type unknown" only for robotics in Data checks.
+8. Lists: "Level (GP / STEM)" and "School / university" columns for idea projects.
+9. Overview (ideas with a target range): "Target coverage & outlook" (repeated Total target) → **How many passed filtration?**
+10. After filtration: **How many teams passed in each governorate?** ("7 of 8 passed · 88%", bar = that governorate's pass rate).
+11. Infographic: "All teams vs target · 37 of 450 (target low end)" with a plain key; **Teams per day** chart with each day's number and date under its bar and "37 total" on the line; governorates "8 teams · GP 2 · STEM 6"; no last-year sentence in the notes.
+12. "Are we speeding up?" says "No teams yet" when nobody registered.
 
 ---
 

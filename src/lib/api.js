@@ -166,6 +166,11 @@ export async function saveInterested(id, row, remove = false) {
   return call('interested', { id, row, remove });
 }
 // Generate a divided, highlighted filtration Google Sheet on Drive.
+// A list from the app → a new Google Sheet on the Drive of the person who pressed.
+export async function exportSheet(id, title, headers, rows) {
+  if (isDemo()) throw new Error('Connect the backend to save lists to Google Drive.');
+  return call('exportSheet', { id, title, headers, rows });
+}
 export async function createFiltrationSheet(id, opts = {}) {
   if (isDemo()) throw new Error('Connect the backend to generate a Google Sheet on Drive.');
   return call('createFiltrationSheet', { id, ...opts });
