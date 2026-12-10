@@ -1,0 +1,45 @@
+name: Web app (GitHub Pages)
+
+# Every push to main publishes the web version of MARSAD (phones and browsers):
+# https://ahmedemad-ui.github.io/MARSAD/
+# Same code and design as the desktop app; sign-in with Google in the browser.
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'public/**', 'index.html', 'vite.config.js', 'package.json', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install --no-audit --no-fund --ignore-scripts
+      - run: npm test
+      - name: Build the web app
+        env:
+          VITE_API_URL: ${{ secrets.BACKEND_URL }}
+          VITE_GOOGLE_CLIENT_ID: 359356555489-25l1jcrts47dntsp17h2n0ob0261oa3p.apps.googleusercontent.com
+        run: npx vite build
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4

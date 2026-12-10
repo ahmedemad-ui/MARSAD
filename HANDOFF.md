@@ -6,8 +6,10 @@
 
 ## 1. Current Version & Sync Status
 
-- **Latest released version on `origin/main`:** `0.2.11`
-- **Previous version:** `0.2.10` (commit `8bfa81d`)
+- **Latest released version on `origin/main`:** `0.2.12`
+- **Previous version:** `0.2.11` (commit `99baf82`, Apps Script **Version 15**)
+- **Web app (phones + browsers):** `https://ahmedemad-ui.github.io/MARSAD/` — built by `.github/workflows/pages.yml` on every push to `main`.
+- **Downloads (always the latest):** Windows `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-Setup.exe` · Mac `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-mac.dmg`. The repo is public, so Actions minutes are free: Mac is built on GitHub (Actions → Release → Run workflow, "mac" ticked).
 - **Latest backend-only commits after `0.2.10`:** `7a51737`, `5245a22` (owner / Settings fix in `roles_()` — see §10 "Backend hotfixes").
 - **Repository:** `https://github.com/ahmedemad-ui/MARSAD` (`main` branch)
 - **Windows Releases Repo:** `https://github.com/ahmedemad-ui/MARSAD-downloads` (built automatically by `.github/workflows/release.yml` when `package.json` `"version"` changes on `main`).
@@ -21,6 +23,9 @@
 2. **DO NOT delete or clear `CLIENT_ID`** in Google Apps Script `Script Properties` (GIE Pulse is linked to it).
 3. **Review before Push:** Show changes to the user first; only bump `package.json` version, commit, and push after explicit approval.
 4. **Update `HANDOFF.md`** on every change/release so other environments and new chats stay aligned.
+5. **CORE RULE — no delay, lag or freeze anywhere, ever:** opening, moving between pages, showing numbers, AI analysis, everything. Heavy work runs in the background (Apps Script triggers, background reads); screens draw from cache first.
+6. **Push to GitHub once per round**, with every change together, after Ahmed's OK.
+7. Coordinators filter by **deleting rows** only. Gender is always **girls AND boys**. **Settings** is for the super admin (Ahmed) only. Don't rely on closing dates (they keep changing) and don't compare with last year in the advice. Keep National ID columns in the filtration sheet (used to settle payments with government sponsors). Never mention the hidden memory tab of the filtration sheet anywhere; it is protected.
 
 ---
 
@@ -201,6 +206,29 @@ Whenever `apps-script/Code.gs` is updated:
 ### 0.2.11 deployment
 - Apps Script: paste `apps-script/Code.gs` into **MARSAD Backend** and deploy a **new version** of the same web app (Execute as: Me · Anyone). `verify_()` and `CLIENT_ID` untouched. The `Logos` tab is created on the first upload.
 - Windows builds through `.github/workflows/release.yml` on the version bump; Mac is built on Ahmed's Mac.
+
+---
+
+## 11. Released in `0.2.12`
+
+### Backend (`apps-script/Code.gs`) — `verify_()` and `CLIENT_ID` untouched
+1. **Automatic update of the filtration sheet:** `autoUpdateFiltration()` runs every 10 minutes (install once: run `installAutoUpdate()` in the editor). For every open project with a generated filtration sheet it adds **new registrations only** (same append-only Update: deleted rows/tabs never come back, edited cells never rewritten). It never creates a sheet and skips sheets without MARSAD's memory. A script lock keeps it and a manual Generate/Update from writing at the same time. Project + summary caches are cleared when rows are added; caches are now 120 s (was 300 s); Generate/Update clear them too.
+2. **Summary = first page, always:** rebuilt (and moved back to first) on Generate/Update, or when deleted. English + Arabic "Before you start" box (filter in this sheet only, never a copy · delete the whole row to remove a team · changes are kept · never delete/rename the After filtration tabs · don't change team name / supervisor email / first member email), then the numbers, "How MARSAD reads the numbers", and "How we filter" (`filterRulesOf_`). No gridlines, fixed widths, grey tab.
+3. **Sheet layout:** `Approved?` column removed. `Review Flag` → **MARSAD check** (empty unless something needs a look; idea wording per project via `PRESETS[].ideaLabel`: AI / IoT · AI / Deep Tech · AI / smart tech). **Team Name first and frozen**, then school/university, faculty, governorate, supervisor, members count, idea EN/AR, members, and "how did you know us" questions last (`orderFilHeaders_`). National IDs kept. Tab colours: green After filtration, red Duplicates, amber review tabs. `appendFilRows_` understands old sheets (`Review Flag`/`Approved?`).
+4. The memory tab is **protected** (only the script owner can edit) and is not mentioned anywhere.
+5. `summary` now also returns `approved`, `toCheck` (matching review + not found) and `ideaToCheck` for Home; `project` returns `ideaToCheck`.
+
+### Frontend
+6. **Live without Refresh:** Home and project pages read again quietly every 2 minutes (backend cache, never blocks; skipped while a list, the email box or a Generate is open, and only redraws when a number changed). After Generate/Update the page reads the new sheet by itself. After filtration shows "Read from the sheet at HH:MM".
+7. **How we filter** card in After filtration (with counts). **Governorates as Total + GP + STEM** (`govTable`) in Overview, After filtration (now also there) and the Infographic (stacked GP/STEM bars).
+8. Home card renamed **This week's focus** — "Top 3 actions from the live numbers": waiting messages, unpaid teams, ideas to check, teams to check by hand, a track far behind its target, a weekly drop, sheet not connected, girls/boys balance. No closing-date pace rule.
+9. **PDF overview** (`report.js`): `<!DOCTYPE html>` (tables no longer oversized), KPI tiles in one row incl. "after filtration", GP · STEM line, This week's focus per project, governorates with Total/GP/STEM, uploaded logo in the project line.
+10. **Web app for phones:** same design; ☰ menu on phones, scrollable tabs, compact header, smaller voice globe; phones skip the heavy globe intro and open Home; Settings and Generate hidden on phones. PWA manifest + icons (Add to Home Screen). Web sign-in = Google button in the browser (`VITE_GOOGLE_CLIENT_ID`), backend from `secrets.BACKEND_URL`; when the 1-hour Google sign-in ends the app goes to sign-in, which signs in again by itself (`auto_select`).
+
+### 0.2.12 deployment
+- Apps Script: paste `Code.gs`, deploy a **new version** of the same web app, then run `installAutoUpdate()` once (and keep `installWarmTrigger()`).
+- Web: GitHub Pages (source: GitHub Actions). The web OAuth client's authorised JavaScript origin must include `https://ahmedemad-ui.github.io`.
+- Regenerate the Egypt AI & IoT filtration sheet once ("Generate anyway") to get the new layout.
 
 ---
 

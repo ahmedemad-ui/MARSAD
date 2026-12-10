@@ -8,23 +8,27 @@ import { session } from '../lib/auth.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num } from './ui.js';
 import { logoImg } from '../lib/logos.js';
 
-// "Decisions this week": up to three actions, most urgent first, from the live numbers only.
+// "This week's focus": the top three actions, most urgent first, from the live numbers only
+// (no closing dates — they keep changing — and no comparison with last year).
 function decisionsOf(live) {
-  const out = [], day = 864e5, fmt = d => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const out = [], pl = (n, a, b) => num(n) + ' ' + (n === 1 ? a : b);
   for (const r of live) {
-    const { p, s, v, target } = r, short = p.short, id = p.id;
+    const { p, s } = r, short = p.short, id = p.id;
     if (!r.linked) { out.push({ id, short, score: 40, text: 'Connect its registration sheet so its numbers show here.' }); continue; }
     const q = s.questions || {};
-    if (q.waiting) out.push({ id, short, score: 90 + q.waiting, text: `Answer ${num(q.waiting)} waiting website message${q.waiting === 1 ? '' : 's'}.` });
-    if (p.kind === 'robotics' && s.pending) out.push({ id, short, score: 70 + s.pending, text: `Follow up ${num(s.pending)} registered team${s.pending === 1 ? '' : 's'} that ${s.pending === 1 ? 'has' : 'have'} not paid yet.` });
-    if (target && r.st.closes) {
-      const daysLeft = Math.max(1, Math.ceil((new Date(r.st.closes) - Date.now()) / day)), need = Math.max(0, target - v) / daysLeft, pace = (s.weekNew || 0) / 7;
-      if (need > 0 && daysLeft <= 60 && need > pace * 1.5) out.push({ id, short, score: 60, text: `Needs about ${Math.ceil(need)} teams a day to reach ${num(target)} by ${fmt(r.st.closes)}; it got ${num(s.weekNew || 0)} this week.` });
+    if (q.waiting) out.push({ id, short, score: 90 + q.waiting, text: `Answer ${pl(q.waiting, 'waiting website message', 'waiting website messages')}.` });
+    if (p.kind === 'robotics' && s.pending) out.push({ id, short, score: 70 + s.pending, text: `Follow up ${pl(s.pending, 'registered team that has', 'registered teams that have')} not paid yet.` });
+    if (s.ideaToCheck) out.push({ id, short, score: 65 + s.ideaToCheck, text: `Review ${pl(s.ideaToCheck, 'idea', 'ideas')} marked in “MARSAD check” in the filtration sheet.` });
+    if (s.toCheck) out.push({ id, short, score: 60 + s.toCheck, text: `Check ${pl(s.toCheck, 'team', 'teams')} by hand in More details → Data checks.` });
+    const range = p.target?.range;
+    if (range && s.byLevel) for (const [lv, [lo]] of Object.entries(range)) {
+      const n = s.byLevel[lv] || 0;
+      if (lo && n < lo * 0.25) out.push({ id, short, score: 55, text: `${lv} has ${num(n)} of ${num(lo)} teams — push ${lv} registration.` });
     }
-    if (s.prevWeekNew >= 5 && (s.weekNew || 0) < s.prevWeekNew * 0.6) out.push({ id, short, score: 50, text: `Registrations dropped: ${num(s.weekNew || 0)} this week vs ${num(s.prevWeekNew)} last week.` });
+    if (s.prevWeekNew >= 5 && (s.weekNew || 0) < s.prevWeekNew * 0.6) out.push({ id, short, score: 50, text: `Registrations slowed: ${num(s.weekNew || 0)} this week vs ${num(s.prevWeekNew)} the week before.` });
     if (s.girlsPct != null && s.people >= 20 && (s.girlsPct < 35 || s.girlsPct > 65)) {
       const low = s.girlsPct < 35 ? 'girls' : 'boys', share = low === 'girls' ? s.girlsPct : 100 - s.girlsPct;
-      out.push({ id, short, score: 30, text: `${low === 'girls' ? 'Girls' : 'Boys'} are only ${share}% of members — reach more ${low}' schools.` });
+      out.push({ id, short, score: 30, text: `${low === 'girls' ? 'Girls' : 'Boys'} are only ${share}% of members — reach more ${low}.` });
     }
   }
   return out.sort((a, b) => b.score - a.score).slice(0, 3);
@@ -77,8 +81,8 @@ export function renderHome(root) {
       <div class="grid live-grid">${live.map(liveCard).join('') || '<p class="empty">No project is open right now.</p>'}</div>
 
       <div class="grid q-grid">
-        ${qcard({ q: 'Decisions this week', desc: 'The three most important suggestions from the open projects.', body: decisions.length ? `<ol class="decisions">${decisions.map(d => `<li><a href="#/p/${d.id}">${esc(d.short)}</a> — ${esc(d.text)}</li>`).join('')}</ol>` : '<p class="ok">✓ Nothing urgent this week.</p>',
-          info: 'Picked from the live numbers of the open projects, most urgent first: unanswered website messages, registered teams that have not paid, a pace too slow for the closing date, a sharp weekly drop, a sheet not connected, then the girls / boys balance.', cls: 'wide' })}
+        ${qcard({ q: 'This week\'s focus', desc: 'Top 3 actions from the live numbers.', body: decisions.length ? `<ol class="decisions">${decisions.map(d => `<li><a href="#/p/${d.id}">${esc(d.short)}</a> — ${esc(d.text)}</li>`).join('')}</ol>` : '<p class="ok">✓ Nothing urgent this week.</p>',
+          info: 'Picked from the live numbers of the open projects, most urgent first: unanswered website messages, teams that have not paid, ideas to check, teams to check by hand, a track far behind its target, a sharp weekly drop, a sheet not connected, then the girls / boys balance.', cls: 'wide' })}
       </div>
       <div class="grid home-kpis">
         ${qcard({ q: 'How many joined this season?', desc: 'Teams registered across all open projects.', body: `<span class="big">${num(season)}</span><span class="of">teams</span>`, take: live.length ? `${live.map(r => r.p.short + ' ' + (r.linked ? num(r.v) : 'not connected')).join(' · ')}` : '', info: 'Counts teams in projects that are open now. Closed projects are not included.' })}
@@ -126,5 +130,10 @@ export function renderHome(root) {
       else root.querySelector('main').innerHTML = `<p class="loaderr" role="alert"><b>Could not load projects.</b> ${esc(syncErr || 'Check your connection.')}</p>`;
     }
   });
-  return () => { alive = false; };
+  // Keep the numbers fresh while the page is open (quietly, in the background — never blocks the screen).
+  const tick = setInterval(() => {
+    if (document.hidden) return;
+    getSummary(false).then(sum => { if (alive && sum) paint(peekMe() || {}, sum); }).catch(() => {});
+  }, 120000);
+  return () => { alive = false; clearInterval(tick); };
 }

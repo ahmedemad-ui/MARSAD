@@ -33,6 +33,8 @@ function route() {
   const appCfg = getApp();
   const [, page, id] = hash.split('/');
   if (page === 'login') { cleanup = renderLogin(app); stopQuotes = startQuotes(quoteEl, appCfg.quoteSecondsIntro); }
+  // Phones skip the globe (heavy 3D scene) and open Home straight away — the app must never feel slow.
+  else if (!page && matchMedia('(max-width: 700px)').matches) return go('/home');
   else if (!page) { cleanup = renderIntro(app); stopQuotes = startQuotes(quoteEl, appCfg.quoteSecondsIntro); }
   else if (page === 'home') { cleanup = renderHome(app); stopQuotes = startQuotes(quoteEl, appCfg.quoteSecondsHome); }
   else if (page === 'p') cleanup = renderProject(app, id);

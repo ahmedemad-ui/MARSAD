@@ -89,6 +89,37 @@ function genderBody(m) {
     <p class="of">${num(m.gendered ?? m.people)} members with gender filled${m.genderMissing ? ` · ${num(m.genderMissing)} not filled` : ''}</p></div>`;
 }
 
+// Governorates as Total + GP + STEM (one tappable row each). Falls back to one number when teams have no level.
+function govTable(list, limit = 12) {
+  const by = {};
+  for (const t of list) { const g = t.governorate; if (!g || g === 'Needs review') continue; const o = by[g] ||= { n: 0, GP: 0, STEM: 0 }; o.n++; if (t.level === 'GP' || t.level === 'STEM') o[t.level]++; }
+  const rowsG = Object.entries(by).sort((a, b) => b[1].n - a[1].n).slice(0, limit);
+  if (!rowsG.length) return '<p class="ph">No governorates yet.</p>';
+  const lv = rowsG.some(([, o]) => o.GP || o.STEM), top = Math.max(1, ...rowsG.map(([, o]) => o.n));
+  return `<div class="gov-t${lv ? '' : ' one'}"><div class="gov-h"><span>Governorate</span><span>Total</span>${lv ? '<span>GP</span><span>STEM</span>' : ''}</div>
+    ${rowsG.map(([g, o]) => `<div class="gov-r drill" tabindex="0" role="button" data-drill="gov" data-v="${esc(g)}" aria-label="Show teams from ${esc(g)}">
+      <span class="k">${esc(g)}<i class="gov-bar"><i class="gp" style="width:${(lv ? o.GP : o.n) / top * 100}%"></i>${lv ? `<i class="st" style="width:${o.STEM / top * 100}%"></i>` : ''}</i></span>
+      <b>${num(o.n)}</b>${lv ? `<span class="gp-n">${num(o.GP)}</span><span class="st-n">${num(o.STEM)}</span>` : ''}</div>`).join('')}
+    ${lv ? '<p class="axis gov-key"><span><i class="sw gp"></i>GP (university)</span><span><i class="sw st"></i>STEM (school)</span></p>' : ''}</div>`;
+}
+
+// How MARSAD filters this project, in plain words (same rules as the sheet's first page).
+function filterRules(p, af) {
+  const c = af?.counts || {}, n = v => (v != null ? ` <b>${num(v)}</b>` : '');
+  const topic = { 'iot-eg': 'AI / IoT', deeptech: 'AI / Deep Tech', 'iot-ae': 'AI / smart tech' }[p.id] || 'the competition topic';
+  const r = [
+    `Test registrations removed (team names with “test” or “GIE”, GIE emails).${n(c.tests)}`,
+    'Duplicates removed — the latest submission is kept (same team + email, same supervisor + first member, or same team + phone).',
+  ];
+  if (af?.mode === 'egypt' || ['iot-eg', 'deeptech'].includes(p.id)) {
+    r.push(`STEM: STEM schools only. Unclear school names go to “School Review”${n(c.schoolReview)}; other schools to “Non-STEM”${n(c.nonStem)}.`);
+    r.push(`GP: graduation projects of 2027 only. Other years go to “Not 2027 GP”${n(c.notGrad2027)}.`);
+  }
+  r.push(`Ideas that may not be about ${topic} stay in, marked in “MARSAD check” for review.${n(c.ideaCheck ?? c.unrelated)}`);
+  r.push('Then the coordinator deletes the row of every team that does not qualify. Numbers here = rows left in the After filtration tabs.');
+  return `<ol class="fil-rules">${r.map(x => `<li>${x}</li>`).join('')}</ol>`;
+}
+
 const big = (v, drill, cls = '', val = '') => `<button type="button" class="big drill ${cls}" data-drill="${drill}"${val ? ` data-v="${esc(val)}"` : ''} aria-label="Show who">${v}</button>`;
 function rbar(v, lo, hi, last) {
   const max = Math.max(v, hi, last || 0, 1), at = x => Math.min(100, x / max * 100);
@@ -397,7 +428,7 @@ export function renderProject(root, id) {
       info: 'Compares the last full days with the same number of days just before them (up to 7 + 7). Today is left out of the comparison because it is still being counted. Days start from the opening date in Settings, or the first registration in the sheet.',
       note: NOTES.speed(m) }));
 
-    cards.push(qcard({ q: 'Target coverage & outlook', desc: `${m.elapsedPct == null ? 'Add the closing date in Settings to see the time left' : m.phase}${m.weeksLeft != null ? ` · ${num(m.weeksLeft)} week${m.weeksLeft === 1 ? '' : 's'} remaining` : ''}.`,
+    cards.push(qcard({ q: 'Target coverage & outlook', desc: `${m.elapsedPct == null ? 'Where the project stands against its target' : m.phase}${m.weeksLeft != null ? ` · ${num(m.weeksLeft)} week${m.weeksLeft === 1 ? '' : 's'} remaining` : ''}.`,
       body: m.target ? `<div class="duo"><div><span class="big">${m.coveragePct}%</span><span class="of">target covered${!filtered && m.promised ? ' (actual + pipeline)' : ''}</span></div><div><span class="big dim">${num(m.gap)}</span><span class="of">${m.gap ? 'remaining to target' : 'target reached'}</span></div></div>`
         : '<p class="ph">Add target & dates in Settings for coverage tracking.</p>',
       info: 'Variance = Target − Actual. Coverage = (Actual + Promised Pipeline) ÷ Target, accounting for S-curve late registration surges.',
@@ -415,7 +446,7 @@ export function renderProject(root, id) {
     cards.push(qcard({ q: 'Girls and boys', desc: `Members of ${filtered ? 'approved teams' : U} by gender.`,
       body: genderBody(m),
       info: 'Share = girls (or boys) ÷ members whose gender is filled in the form. Members with no gender are counted apart.', note: NOTES.girls(m) }));
-    if (!filtered && p.governorates === 'management') cards.push(qcard({ q: 'Where do teams come from?', desc: 'Teams by governorate. Tap one to see its teams.', body: rows(srcData.byGovernorate, { drill: 'gov' }),
+    if (p.governorates === 'management') cards.push(qcard({ q: 'Where do teams come from?', desc: `${filtered ? 'Approved teams' : 'Teams'} by governorate — total, GP and STEM. Tap one to see its teams.`, body: srcData.lists?.teams?.length ? govTable(srcData.lists.teams.filter(t => t.paid !== false)) : rows(srcData.byGovernorate, { drill: 'gov' }),
       info: 'Arabic and English spellings are matched to one governorate name.', note: NOTES.govs(m) }));
     if (p.emirates) cards.push(qcard({ q: 'Which emirates joined?', desc: 'Teams by emirate.', body: rows(srcData.byEmirate), info: 'From the emirate column of the form.' }));
     if (!filtered && p.kind === 'ideas' && Object.keys(srcData.byLabel || {}).length) cards.push(qcard({ q: 'What are teams building?', desc: 'Ideas grouped by label (AI reads Arabic + English).', body: rows(srcData.byLabel), info: 'Unclear ideas go to “Needs review”.' }));
@@ -463,7 +494,7 @@ export function renderProject(root, id) {
       info: 'Creates a single clean sheet owned by your GIE account and removes duplicates keeping the latest. Update adds new registrations only: rows and tabs the coordinator deleted never come back.' }) : '';
 
     if (m.approved == null && !af) {
-      return `<div class="grid q-grid">${genCard}${qcard({ q: 'What changed after filtration?', desc: 'Before and after for every block: teams, girls and boys, governorates, GP and STEM, duplicates removed.', cls: 'wide',
+      return `<div class="grid q-grid">${genCard}${hasAutoFil ? qcard({ q: 'How we filter', cls: 'wide', desc: 'The rules MARSAD uses for this project.', body: filterRules(p, af) }) : ''}${qcard({ q: 'What changed after filtration?', desc: 'Before and after for every block: teams, girls and boys, governorates, GP and STEM, duplicates removed.', cls: 'wide',
         body: '<p class="ph">Add the after-filtration sheet link in Settings, or generate the filtration sheet above.</p>', note: NOTES.filtration(m) })}</div>`;
     }
 
@@ -509,11 +540,15 @@ export function renderProject(root, id) {
       body: `<ul class="hbars ba-bars">${govBA.map(([g, n]) => { const k = paid().filter(t => t.governorate === g && t.stage && t.stage !== 'Registered').length; return `<li class="drill" tabindex="0" role="button" data-drill="gov" data-v="${esc(g)}"><span class="k">${esc(g)}</span><span class="t"><i class="bf" style="width:${n / gtop * 100}%"></i><i style="width:${k / gtop * 100}%"></i></span><b>${num(k)} / ${num(n)}</b></li>`; }).join('')}</ul>`,
       info: 'Per governorate: teams that passed ÷ teams that registered.' }) : '';
 
+    const readAt = data.updated ? new Date(data.updated).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+    const rulesCard = qcard({ q: 'How we filter', cls: 'wide', desc: 'The rules MARSAD uses for this project, before the coordinator’s review.', body: filterRules(p, af),
+      info: 'The same rules are written on the first page of the filtration sheet. New registrations are added to the sheet automatically every 10 minutes; rows the coordinator deleted never come back.' });
     return `<h2 class="sec" style="margin-top:6px">After-filtration numbers (same Overview metrics)</h2>
+      ${readAt ? `<p class="read-at">Read from the sheet at ${readAt} · updates by itself every 2 minutes</p>` : ''}
       <div class="grid details-grid">${balanceGrid(filteredOverview)}</div>
       <h2 class="sec">What changed after filtration?</h2>
       <div class="grid ba-grid" style="${baCols(blocks.length)}">${baFill(blocks).join('')}</div>
-      <div class="grid q-grid">${summary}${govCard}${genCard}</div>`;
+      <div class="grid q-grid">${summary}${rulesCard}${govCard}${genCard}</div>`;
   }
 
   function infoTab() {
@@ -747,6 +782,9 @@ export function renderProject(root, id) {
           : `${num(r.counts.ready)} ready of ${num(r.counts.total)} (${num(r.counts.duplicatesRemoved)} duplicates removed)`;
         resEl.innerHTML = `<div class="fil-box"><p><b>${esc(r.title)}</b> — ${sumTxt}.</p>
           <p class="fil-btns"><a class="primary" href="${esc(r.url)}" target="_blank" rel="noopener">Open sheet after filtration</a></p></div>`;
+        // Read the new sheet in the background; the page updates when it arrives (the box above stays until then).
+        forget(id);
+        setTimeout(() => getProject(id, true).then(d => { if (alive && d) apply(me, JSON.parse(JSON.stringify(d)), true); }).catch(() => {}), 2500);
       } catch (err) {
         stEl.textContent = '✕ ' + err.message;
       } finally { if (btn) btn.disabled = false; }
@@ -784,7 +822,7 @@ export function renderProject(root, id) {
 
   const shown = peekProject(id);
   const apply = (m, d, force = false) => {
-    const sig = JSON.stringify([m?.view, d?.updated, d?.teams, d?.promised, d?.kitShipping?.left, d?.questions?.waiting]);
+    const sig = JSON.stringify([m?.view, d?.updated, d?.teams, d?.promised, d?.kitShipping?.left, d?.questions?.waiting, d?.matching, d?.approved]);
     if (!force && sig === renderedSig) return;
     renderedSig = sig;
     me = m; data = d || {};
@@ -815,7 +853,13 @@ export function renderProject(root, id) {
     const waiting = sessionStorage.getItem('marsad.drill'); sessionStorage.removeItem('marsad.drill');
     if (waiting) try { openDrill(JSON.parse(waiting)); } catch { /* ignore */ }
   });
-  return () => { alive = false; removeEventListener('marsad:drill', onDrill); document.removeEventListener('click', onDocClick); };
+  // Keep the page fresh while it is open: quiet background read every 2 minutes. Never redraws while a list,
+  // the email box or a running Generate is open, and only redraws when a number really changed.
+  const tick = setInterval(() => {
+    if (document.hidden || document.querySelector('.drawer, .compose, .mail') || root.querySelector('#fil-st')?.textContent.endsWith('…')) return;
+    getProject(id, false).then(d => { if (alive && d) apply(me, JSON.parse(JSON.stringify(d))); }).catch(() => {});
+  }, 120000);
+  return () => { alive = false; clearInterval(tick); removeEventListener('marsad:drill', onDrill); document.removeEventListener('click', onDocClick); };
 }
 
 function toast(msg) {

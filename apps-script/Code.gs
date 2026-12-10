@@ -56,14 +56,14 @@ PRESETS['fanni'] = { kind: 'ideas', stages: ['Registered', 'Approved', 'Semi-fin
 PRESETS['deeptech'] = { kind: 'ideas', stages: ['Registered', 'Approved'], approvedStage: 'Approved', dedupe: true, dedupeKeep: 'last', filterMode: 'egypt', levels: true,
   teamsTab: /2026\s*[-–\/]\s*2027|٢٠٢٦\s*[-–\/]\s*٢٠٢٧/,
   gpTab: /2026\s*[-–\/]\s*2027|٢٠٢٦\s*[-–\/]\s*٢٠٢٧/,
-  targetRange: { GP: [250, 300], STEM: [200, 250] }, lastYear: 473 };
+  targetRange: { GP: [250, 300], STEM: [200, 250] }, lastYear: 473, ideaLabel: 'AI / Deep Tech' };
 PRESETS['iot-eg'] = { kind: 'ideas', stages: ['Registered', 'Approved'], approvedStage: 'Approved', dedupe: true, dedupeKeep: 'last', filterMode: 'egypt', levels: true,
   sheet: 'https://docs.google.com/spreadsheets/d/1nrKhhC-NO95w2NK32NK0nozjLRQJP3EXLXPiZTv-9iY',
   teamsTab: /2026\s*[-–\/]\s*2027|٢٠٢٦\s*[-–\/]\s*٢٠٢٧/,
   gpSheet: 'https://docs.google.com/spreadsheets/d/1GPMIcgiKsWZ_Z2qU8fO6AdbAwWtFAJ-2PjMoiueMt9Q',
   gpTab: /2026\s*[-–\/]\s*2027|٢٠٢٦\s*[-–\/]\s*٢٠٢٧/,
-  targetRange: { GP: [250, 300], STEM: [200, 250] }, lastYear: 757 };
-PRESETS['iot-ae'] = { kind: 'ideas', dedupe: true, dedupeKeep: 'last', filterMode: 'uae', lastYear: 524, target: 576 };
+  targetRange: { GP: [250, 300], STEM: [200, 250] }, lastYear: 757, ideaLabel: 'AI / IoT' };
+PRESETS['iot-ae'] = { kind: 'ideas', dedupe: true, dedupeKeep: 'last', filterMode: 'uae', lastYear: 524, target: 576, ideaLabel: 'AI / smart tech' };
 var OPEN_NOW = ['seaperch-na', 'deeptech', 'iot-eg'];
 var VIEWS = ['admin', 'management', 'team'];
 var NAMES = { 'seaperch-na': 'SeaPerch North Africa', 'minesweepers': 'Minesweepers', 'metal-monsters': 'Metal Monsters', 'fanni': 'Fanni Mobtaker', 'deeptech': 'Deep Tech Geeks Egypt', 'iot-eg': 'Egypt AI & IoT', 'iot-ae': 'UAE AI & IoT Challenge' };
@@ -97,7 +97,7 @@ function doPost(e) {
       case 'kitPlan': canSee_(user, req.id); out = kitPlanSave_(user, req.id, req.row || {}); break;
       case 'pipeline': canSee_(user, req.id); out = pipelineSave_(user, req.id, req.row || {}, !!req.remove); break;
       case 'interested': canSee_(user, req.id); out = interestedSave_(user, req.id, req.row || {}, !!req.remove); break;
-      case 'createFiltrationSheet': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = createFiltrationSheet_(user, req.id, req); break;
+      case 'createFiltrationSheet': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = withLock_(function () { return createFiltrationSheet_(user, req.id, Object.assign({}, req, { auto: false })); }); break;
       case 'setGov': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = setGov_(user, req.id, req.key, req.governorate); break;
       default: out = { ok: false, error: 'Unknown action' };
     }
@@ -360,7 +360,8 @@ function project_(id) {
       try { var fGp = readTab_(c.filSheetGp, c.filTabGp || c.filTab); filtered = (filtered || []).concat(fGp); } catch (e) { /* optional */ }
     }
     out = summarize_(teams, members, c, new Date(), contacts, filtered);
-    cachePut_('proj:' + id, out, 300);
+    if (filtered) out.ideaToCheck = filtered.filter(function (f) { var v = String(f['MARSAD check'] || f['Review Flag'] || '').trim(); return v && v !== 'Ready'; }).length;
+    cachePut_('proj:' + id, out, 120);
   }
   var tabs = dataTabs_(id);
   applyShipping_(out, tabs.ship); // always fresh, single Data sheet open
@@ -386,10 +387,11 @@ function summary_() {
   allIds_().forEach(function (id) {
     var c = config_(id);
     if (!c.sheet) return;
-    try { var p = project_(id); if (p) out[id] = { teams: p.teams, people: p.people, girlsPct: p.girlsPct, boysPct: p.boysPct, byTrack: p.byTrack, byLevel: p.byLevel, weekNew: p.weekNew, prevWeekNew: p.prevWeekNew, pending: p.pending, promised: p.promised, questions: p.questions || null, updated: p.updated }; }
+    try { var p = project_(id); if (p) out[id] = { teams: p.teams, people: p.people, girlsPct: p.girlsPct, boysPct: p.boysPct, byTrack: p.byTrack, byLevel: p.byLevel, weekNew: p.weekNew, prevWeekNew: p.prevWeekNew, pending: p.pending, promised: p.promised, questions: p.questions || null, updated: p.updated,
+      approved: p.matching ? p.matching.sure : null, toCheck: p.matching ? p.matching.review + p.matching.notFound : 0, ideaToCheck: p.ideaToCheck || 0, linked: true }; }
     catch (e) { out[id] = { error: 'Could not read the sheet.' }; }
   });
-  cachePut_('summary', out, 300);
+  cachePut_('summary', out, 120);
   return out;
 }
 // Optional 5-min background warm trigger (run installWarmTrigger() once in Apps Script) so Home, projects & AI load instantly.
@@ -400,6 +402,30 @@ function warmAll() {
   });
   summary_();
 }
+// Every 10 minutes: add new registrations to each open project's filtration sheet (append-only, as Update does).
+// Runs in the background, so the dashboard never waits for it. Install once: run installAutoUpdate() in the editor.
+function withLock_(fn) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(25000); // the automatic update may be writing the same sheet
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+function autoUpdateFiltration() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return 'busy';
+  try {
+    var owner = { email: Session.getEffectiveUser().getEmail(), owner: true, admin: true };
+    openIds_().forEach(function (id) {
+      try { var c = config_(id); if (c.filterMode && (c.filSheet || c.filSheetGp)) createFiltrationSheet_(owner, id, { update: true, auto: true }); } catch (e) {}
+    });
+  } finally { lock.releaseLock(); }
+  return 'ok';
+}
+function installAutoUpdate() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'autoUpdateFiltration') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('autoUpdateFiltration').timeBased().everyMinutes(10).create();
+  return 'ok';
+}
+
 function installWarmTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'warmAll') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('warmAll').timeBased().everyMinutes(5).create();
@@ -758,7 +784,7 @@ function classifyRow_(r, c, aiVerdict) {
   if (!ideaOk) {
     ideaFlag = true;
     yellow = true;
-    notes.push(mode === 'uae' ? 'Check AI/smart relevance' : 'Check AI / Deep Tech relevance');
+    notes.push('Check: is the idea about ' + (c.ideaLabel || (mode === 'uae' ? 'AI / smart tech' : 'AI / Deep Tech')) + '?');
   }
   if (mode === 'egypt') {
     var lv = levelOf_(r, c);
@@ -1317,6 +1343,27 @@ function cleanFilHeaders_(headers) {
   return out;
 }
 
+// Most useful columns first: team, school/university, faculty, governorate, supervisor, members count, idea;
+// then the members; "how did you know about us" style questions last. Same rank keeps the form's order.
+function orderFilHeaders_(heads, c) {
+  var rank = function (h) {
+    var t = String(h || '').replace(/\u00a0/g, ' ').toLowerCase(), member = /member\s*\d|العضو/.test(t);
+    if (h === c.team || (!member && /team\s*name|اسم الفريق/.test(t))) return 0;
+    if (member) return 50;
+    if (/know about us|if other|if partner|benefit|expect|عرفت|كيف عرفت/.test(t)) return 90;
+    if (/school|university|institution|المدرسة|الجامعة/.test(t)) return 1;
+    if (/faculty|college|department|الكلية|القسم/.test(t)) return 2;
+    if (/governorate|محافظ/.test(t)) return 3;
+    if (/supervisor/.test(t)) return /name/.test(t) ? 4 : /mail/.test(t) ? 5 : /phone|mobile/.test(t) ? 6 : 7;
+    if (/number of (team )?members|عدد/.test(t)) return 8;
+    if (/description|idea|project|abstract|title/.test(t) && !/[\u0600-\u06FF]/.test(t)) return 9;
+    if (/فكرة|المشروع/.test(t)) return 10;
+    return 40;
+  };
+  return heads.map(function (h, i) { return { h: h, r: rank(h), i: i }; })
+    .sort(function (a, b) { return a.r - b.r || a.i - b.i; }).map(function (x) { return x.h; });
+}
+
 function readExistingNotes_(ss, tabNames, c) {
   var map = {};
   tabNames.forEach(function (nm) {
@@ -1356,7 +1403,7 @@ function styleTableBatch_(sh, numRows, numCols, rowBgs, headers, opts) {
     var h = String(headers[col - 1] || '');
     var w = 165;
     if (/^approved\??$/i.test(h)) w = 90;
-    else if (/review flag|status/i.test(h)) w = 175;
+    else if (/review flag|marsad check|status/i.test(h)) w = 230;
     else if (/reason/i.test(h)) w = 250;
     else if (/notes/i.test(h)) w = 190;
     else if (/school|university|المدرسة|الجامعة/i.test(h)) w = 220;
@@ -1394,9 +1441,10 @@ function writeCleanTab_(ss, name, headers, items, opts, c, savedNotes) {
   sh.clear();
   try { var fl = sh.getFilter(); if (fl) fl.remove(); } catch (e) {}
 
-  var prefix = opts.isReady ? ['Approved?', 'Review Flag', 'Notes']
-    : opts.withReason ? ['Removal Reason'] : [];
-  var outHeaders = prefix.concat(headers);
+  // Team name first (frozen), then MARSAD's own columns, then the form's columns.
+  var first = headers.length && headers[0] === c.team ? 1 : 0;
+  var prefix = opts.isReady ? ['MARSAD check', 'Notes'] : opts.withReason ? ['Removal Reason'] : [];
+  var outHeaders = headers.slice(0, first).concat(prefix, headers.slice(first));
   var numCols = outHeaders.length;
 
   var allRows = [outHeaders];
@@ -1405,111 +1453,138 @@ function writeCleanTab_(ss, name, headers, items, opts, c, savedNotes) {
   items.forEach(function (item, idx) {
     var r = item.row || item;
     var base = headers.map(function (h) { return flatCell_(r[h]); });
-    var row;
+    var mid = [];
     var bg = idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC';
-
     if (opts.isReady) {
-      var tk = c.team ? normName_(r[c.team]) : '';
-      var ek = (c.email && c.email[0]) ? normEmail_(r[c.email[0]]) : '';
-      var prev = (savedNotes && (savedNotes[tk] || savedNotes[ek])) || null;
-      var flag = item.notes && item.notes.length ? item.notes.join(' · ') : 'Ready';
-      if (item.ideaFlag) bg = '#FEF3C7'; // Soft readable amber for soft-flagged ideas
-      row = [prev ? prev.approved : true, flag, prev ? prev.notes : ''].concat(base);
+      if (item.ideaFlag) bg = '#FEF3C7'; // soft amber: idea to check
+      mid = [item.notes && item.notes.length ? item.notes.join(' · ') : '', ''];
     } else if (opts.withReason) {
       if (opts.issueTint) bg = opts.issueTint;
-      row = [item.reason || (item.reasons || []).join(' · ') || 'Flagged'].concat(base);
-    } else {
-      row = base;
+      mid = [item.reason || (item.reasons || []).join(' · ') || 'Flagged'];
     }
-    allRows.push(row);
+    allRows.push(base.slice(0, first).concat(mid, base.slice(first)));
     var bgRow = [];
     for (var col = 0; col < numCols; col++) bgRow.push(bg);
     rowBgs.push(bgRow);
   });
 
   sh.getRange(1, 1, allRows.length, numCols).setValues(allRows);
-  if (opts.isReady && items.length) {
-    sh.getRange(2, 1, items.length, 1).insertCheckboxes();
-  }
-  if (opts.isReady) sh.getRange(1, 1).setNote(APPROVED_NOTE);
   styleTableBatch_(sh, items.length, numCols, rowBgs, outHeaders, opts);
+  if (first) { try { sh.setFrozenColumns(1); sh.getRange(1, 1, allRows.length, 1).setFontWeight('bold'); } catch (e) {} }
+  if (opts.tabColor) { try { sh.setTabColor(opts.tabColor); } catch (e) {} }
   return sh;
 }
 
-function writeSummaryTab_(ss, title, stats, isDual, userEmail) {
+// The rules used for this project, in plain words (English + Arabic), for the sheet's first page and the app.
+function filterRulesOf_(c, isDual) {
+  var r = [
+    ['Test registrations are removed (team names with "test" or "GIE", or GIE email addresses).', 'يتم حذف تسجيلات التجربة (أسماء فرق فيها "test" أو "GIE"، أو إيميلات GIE).'],
+    ['Duplicates are removed and the latest submission is kept (same team name + email, or same supervisor + first member email, or same team name + phone).', 'يتم حذف التسجيلات المكررة والإبقاء على آخر تسجيل (نفس اسم الفريق + الإيميل، أو نفس المشرف + إيميل أول عضو، أو نفس اسم الفريق + الموبايل).']
+  ];
+  if (c.filterMode === 'egypt') {
+    r.push(['STEM: STEM schools only. Other schools go to "Non-STEM"; school names that are not clear go to "School Review".', 'STEM: مدارس STEM فقط. المدارس الأخرى تذهب إلى "Non-STEM"، وأسماء المدارس غير الواضحة تذهب إلى "School Review".']);
+    r.push(['GP: graduation projects of 2027 only. Other years go to "Not 2027 GP".', 'GP: مشروعات تخرج 2027 فقط. السنوات الأخرى تذهب إلى "Not 2027 GP".']);
+  }
+  r.push(['Ideas that may not be about ' + (c.ideaLabel || 'the competition topic') + ' stay in After filtration, marked in "MARSAD check" so you can review them.', 'الأفكار التي قد لا تكون عن ' + (c.ideaLabel || 'موضوع المسابقة') + ' تبقى في After filtration مع علامة في عمود "MARSAD check" للمراجعة.']);
+  r.push(['Then your review: delete the row of every team that does not qualify.', 'بعدها مراجعتك: احذف صف أي فريق غير مؤهل.']);
+  return r;
+}
+
+function writeSummaryTab_(ss, title, stats, isDual, userEmail, c) {
+  c = c || {};
   var sh = ss.getSheetByName('Summary') || ss.insertSheet('Summary', 0);
   sh.clear();
   try { sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).breakApart(); } catch (e) {}
   try { var fl = sh.getFilter(); if (fl) fl.remove(); } catch (e) {}
+  var nCols = isDual ? 4 : 2, W = isDual ? [360, 150, 130, 250] : [360, 250];
+  var fil = isDual ? '"After filtration - GP" and "After filtration - STEM"' : '"After filtration"';
+  var filAr = isDual ? 'After filtration - GP و After filtration - STEM' : 'After filtration';
 
-  var rows = [
-    [title, '', '', ''],
-    ['Generated', Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd HH:mm') + ' (Cairo)', 'Requested by', userEmail || '']
-  ];
+  var row = 1;
+  var band = function (text, o) {
+    o = o || {};
+    var rg = sh.getRange(row, 1, 1, nCols).merge().setValue(text).setWrapStrategy(SpreadsheetApp.WrapStrategy.WRAP).setVerticalAlignment('middle')
+      .setFontSize(o.size || 10).setFontColor(o.color || '#0F172A').setBackground(o.bg || '#FFFFFF').setFontWeight(o.bold ? 'bold' : 'normal')
+      .setHorizontalAlignment(o.rtl ? 'right' : 'left');
+    sh.setRowHeight(row, o.h || 26);
+    row++;
+    return rg;
+  };
+  band(title, { size: 14, bold: true, bg: '#1E1B4B', color: '#FFFFFF', h: 44 });
+  sh.getRange(row, 1, 1, nCols).setValues([isDual
+    ? ['Generated  ' + Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd HH:mm') + ' (Cairo)', '', 'Requested by', userEmail || '']
+    : ['Generated  ' + Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd HH:mm') + ' (Cairo)', 'Requested by ' + (userEmail || '')]])
+    .setBackground('#EEF2FF').setFontColor('#334155').setFontSize(9).setVerticalAlignment('middle');
+  sh.setRowHeight(row, 24); row++;
+  row++;
+
+  // Before you start — English + Arabic
+  band('Before you start  ·  قبل أن تبدأ', { bold: true, bg: '#EDE9FE', color: '#4C1D95', h: 30, size: 11 });
+  [
+    ['Filter in THIS sheet only — never in a copy. MARSAD reads its numbers from this file.', 'تتم الفلترة في هذا الملف فقط — وليس في نسخة منه. مرصد يقرأ أرقامه من هذا الملف.'],
+    ['To remove a team, delete its whole row in ' + fil + '.', 'لحذف فريق، احذف صفه بالكامل من تابة ' + filAr + '.'],
+    ['Your changes are always kept: deleted rows, deleted tabs, edited cells and notes stay exactly as you left them, even after new teams register. New teams are only added below the existing rows.', 'تعديلاتك محفوظة دائمًا: الصفوف والتابات المحذوفة والخلايا المعدلة والملاحظات تبقى كما تركتها، حتى بعد تسجيل فرق جديدة. الفرق الجديدة تُضاف أسفل الصفوف الموجودة فقط.'],
+    ['Never delete or rename ' + fil + '.', 'لا تحذف ولا تغيّر اسم ' + filAr + ' نهائيًا.'],
+    ["Don't change a team's name, supervisor email or first member email in After filtration — MARSAD uses them to link each row to its registration.", 'لا تغيّر اسم الفريق أو إيميل المشرف أو إيميل أول عضو في After filtration — مرصد يربط بها كل صف بتسجيله.']
+  ].forEach(function (l, i) {
+    band((i + 1) + '.  ' + l[0], { bg: '#FAF5FF', h: 34 });
+    band(l[1], { bg: '#FAF5FF', rtl: true, color: '#3B0764', h: 30 });
+  });
+  row++;
+
+  // The numbers
+  var head = row, rows = [];
   if (isDual) {
-    rows.push(['Metric', 'GP', 'STEM', 'Total']);
-    var add = function (label, g, s) { rows.push([label, g, s, (g || 0) + (s || 0)]); };
-    add('Registered (raw in 2026-2027)', stats.GP.raw, stats.STEM.raw);
-    add('Test rows excluded', stats.GP.tests, stats.STEM.tests);
-    add('Removed for duplicate (kept latest)', stats.GP.dups, stats.STEM.dups);
+    rows.push(['Numbers', 'GP', 'STEM', 'Total']);
+    var add = function (label, g, s2) { rows.push([label, g || 0, s2 || 0, (g || 0) + (s2 || 0)]); };
+    add('Registered', stats.GP.raw, stats.STEM.raw);
+    add('Test rows removed', stats.GP.tests, stats.STEM.tests);
+    add('Duplicates removed (latest kept)', stats.GP.dups, stats.STEM.dups);
     add('Unique teams before filtration', stats.GP.unique, stats.STEM.unique);
-    add('Removed: School review (STEM)', 0, stats.STEM.schoolReview);
-    add('Removed: Non-STEM school (STEM)', 0, stats.STEM.nonStem);
-    add('Removed: Not 2027 GP', stats.GP.not2027, 0);
-    add('After filtration (Ready)', stats.GP.ready, stats.STEM.ready);
-    add('Soft-flagged in Ready (Check idea relevance)', stats.GP.ideaCheck, stats.STEM.ideaCheck);
+    add('School Review (STEM)', 0, stats.STEM.schoolReview);
+    add('Non-STEM school (STEM)', 0, stats.STEM.nonStem);
+    add('Not 2027 GP', stats.GP.not2027, 0);
+    add('After filtration', stats.GP.ready, stats.STEM.ready);
+    add('…of them, idea to check', stats.GP.ideaCheck, stats.STEM.ideaCheck);
   } else {
     var st = stats.SINGLE;
-    rows.push(['Metric', 'Count', '', '']);
-    rows.push(['Registered (raw)', st.raw, '', '']);
-    rows.push(['Test rows excluded', st.tests, '', '']);
-    rows.push(['Removed for duplicate (kept latest)', st.dups, '', '']);
-    rows.push(['Unique teams before filtration', st.unique, '', '']);
-    if (st.schoolReview) rows.push(['Removed: School review', st.schoolReview, '', '']);
-    if (st.nonStem) rows.push(['Removed: Non-STEM school', st.nonStem, '', '']);
-    if (st.not2027) rows.push(['Removed: Not 2027 GP', st.not2027, '', '']);
-    rows.push(['After filtration (Ready)', st.ready, '', '']);
-    rows.push(['Soft-flagged in Ready (Check idea relevance)', st.ideaCheck, '', '']);
+    rows.push(['Numbers', 'Count']);
+    rows.push(['Registered', st.raw]); rows.push(['Test rows removed', st.tests]); rows.push(['Duplicates removed (latest kept)', st.dups]);
+    rows.push(['Unique teams before filtration', st.unique]);
+    if (st.schoolReview) rows.push(['School Review', st.schoolReview]);
+    if (st.nonStem) rows.push(['Non-STEM school', st.nonStem]);
+    if (st.not2027) rows.push(['Not 2027 GP', st.not2027]);
+    rows.push(['After filtration', st.ready]); rows.push(['…of them, idea to check', st.ideaCheck]);
   }
-
-  var nRows = rows.length, nCols = isDual ? 4 : 2;
-  var out = rows.map(function (r) { return r.slice(0, nCols); });
-  sh.getRange(1, 1, nRows, nCols).setValues(out);
-
-  // Format Summary cleanly for laptop & mobile
-  sh.getRange(1, 1, 1, nCols).merge().setFontWeight('bold').setFontSize(13).setBackground('#1E1B4B').setFontColor('#FFFFFF').setVerticalAlignment('middle');
-  sh.setRowHeight(1, 42);
-  sh.getRange(2, 1, 1, nCols).setBackground('#EEF2FF').setFontColor('#1E293B').setFontSize(10).setVerticalAlignment('middle');
-  sh.setRowHeight(2, 28);
-  sh.getRange(3, 1, 1, nCols).setFontWeight('bold').setBackground('#312E81').setFontColor('#FFFFFF').setFontSize(10).setVerticalAlignment('middle');
-  sh.setRowHeight(3, 34);
-
-  var bodyLen = nRows - 3;
-  var bgs = [], weights = [];
-  for (var i = 0; i < bodyLen; i++) {
-    var label = String(out[i + 3][0]);
-    var isReadyRow = label.indexOf('After filtration (Ready)') === 0;
-    var bg = isReadyRow ? '#DCFCE7' : (i % 2 === 0 ? '#FFFFFF' : '#F8FAFC');
-    var fw = isReadyRow ? 'bold' : 'normal';
-    var rBg = [], rFw = [];
-    for (var col = 0; col < nCols; col++) { rBg.push(bg); rFw.push(fw); }
-    bgs.push(rBg); weights.push(rFw);
+  sh.getRange(head, 1, rows.length, nCols).setValues(rows).setFontSize(10).setVerticalAlignment('middle')
+    .setBorder(true, true, true, true, true, true, '#E2E8F0', SpreadsheetApp.BorderStyle.SOLID);
+  sh.getRange(head, 1, 1, nCols).setFontWeight('bold').setBackground('#312E81').setFontColor('#FFFFFF');
+  sh.getRange(head, 2, rows.length, nCols - 1).setHorizontalAlignment('center');
+  sh.setRowHeight(head, 32);
+  for (var k = 1; k < rows.length; k++) {
+    var lab = String(rows[k][0]), isReady = lab === 'After filtration';
+    sh.getRange(head + k, 1, 1, nCols).setBackground(isReady ? '#DCFCE7' : (k % 2 ? '#FFFFFF' : '#F8FAFC')).setFontWeight(isReady ? 'bold' : 'normal').setFontColor('#0F172A');
+    sh.setRowHeight(head + k, 28);
   }
-  sh.getRange(4, 1, bodyLen, nCols).setBackgrounds(bgs).setFontWeights(weights).setFontColor('#0F172A').setFontSize(10)
-    .setVerticalAlignment('middle').setBorder(true, true, true, true, true, true, '#CBD5E1', SpreadsheetApp.BorderStyle.SOLID);
-  sh.setRowHeights(4, bodyLen, 32);
-  sh.setColumnWidth(1, 310);
-  for (var c2 = 2; c2 <= nCols; c2++) sh.setColumnWidth(c2, 120);
-  sh.setFrozenRows(3);
-  var tips = [
-    'How to filter: delete the team\'s whole row in the After filtration tab. MARSAD reads its numbers from there.',
-    'Unticking "Approved?" does NOT change MARSAD numbers.',
-    'Update in MARSAD adds new registrations only. Rows and tabs you deleted never come back.'
-  ];
-  tips.forEach(function (t, i) {
-    sh.getRange(nRows + 2 + i, 1, 1, nCols).merge().setValue(t).setFontColor('#475569').setFontSize(10).setFontStyle('italic')
-      .setWrapStrategy(SpreadsheetApp.WrapStrategy.WRAP).setVerticalAlignment('middle');
+  row = head + rows.length + 1;
+
+  // How the numbers are read
+  band('How MARSAD reads the numbers  ·  كيف يقرأ مرصد الأرقام', { bold: true, bg: '#E0F2FE', color: '#075985', h: 30, size: 11 });
+  band('MARSAD counts every row in ' + fil + ' and links it to the team\'s registration (team name, supervisor email, first member email — at least two must match). A row it cannot link appears in MARSAD under More details → Data checks. "After filtration" above = the rows in those tabs right now.', { bg: '#F0F9FF', h: 48 });
+  band('يعدّ مرصد كل صف في ' + filAr + ' ويربطه بتسجيل الفريق (اسم الفريق، إيميل المشرف، إيميل أول عضو — يجب أن يتطابق اثنان على الأقل). الصف الذي لا يمكن ربطه يظهر في مرصد في More details ← Data checks. رقم "After filtration" أعلاه = عدد الصفوف في هذه التابات الآن.', { bg: '#F0F9FF', rtl: true, h: 48 });
+  row++;
+
+  // How we filter
+  band('How we filter  ·  أسس الفلترة', { bold: true, bg: '#DCFCE7', color: '#14532D', h: 30, size: 11 });
+  filterRulesOf_(c, isDual).forEach(function (l, i) {
+    band((i + 1) + '.  ' + l[0], { bg: '#F7FEF9', h: 32 });
+    band(l[1], { bg: '#F7FEF9', rtl: true, color: '#14532D', h: 30 });
   });
+
+  for (var w = 0; w < nCols; w++) sh.setColumnWidth(w + 1, W[w]);
+  try { sh.setHiddenGridlines(true); } catch (e) {}
+  try { sh.setTabColor('#64748B'); } catch (e) {}
+  sh.setFrozenRows(0);
   return sh;
 }
 
@@ -1519,8 +1594,8 @@ function processTrackForExport_(sheetUrl, tabName, srcLevel, baseCfg) {
   var c = Object.assign({}, baseCfg);
   if (srcLevel) raw.forEach(function (r) { r._srcLevel = srcLevel; });
   var rawHeads = Object.keys(raw[0]).filter(function (k) { return k !== '_srcLevel'; });
-  var heads = cleanFilHeaders_(rawHeads);
   autoCols_(rawHeads, c);
+  var heads = orderFilHeaders_(cleanFilHeaders_(rawHeads), c);
   var nonTests = raw.filter(function (r) { return !(c.hideTests && isTest_(r, c)); });
   var testsCount = raw.length - nonTests.length;
   var dd = dedupeRows_(nonTests, c);
@@ -1575,7 +1650,7 @@ function readFilMeta_(ss, plan) {
   var last = null, sum = ss.getSheetByName('Summary');
   if (sum) {
     out.tabs['Summary'] = true;
-    var g = String(sum.getRange(2, 2).getDisplayValue() || '').match(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
+    var g = (String(sum.getRange(2, 1).getDisplayValue() || '') + ' ' + String(sum.getRange(2, 2).getDisplayValue() || '')).match(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
     if (g) { try { last = Utilities.parseDate(g[0], 'Africa/Cairo', 'yyyy-MM-dd HH:mm'); } catch (e) {} }
   }
   if (!last) { try { last = DriveApp.getFileById(ss.getId()).getDateCreated(); } catch (e) {} }
@@ -1608,8 +1683,17 @@ function writeFilMeta_(ss, plan, old) {
   var sh = ss.getSheetByName(FIL_META) || ss.insertSheet(FIL_META, ss.getSheets().length);
   sh.clear();
   sh.getRange(1, 1, rows.length, 2).setValues(rows);
-  sh.getRange(1, 1).setNote('MARSAD uses this hidden tab to remember what the sheet already holds. Please do not edit or delete it.');
   try { sh.hideSheet(); } catch (e) {}
+  // Locked: only the owner of MARSAD can edit or delete it (it is what keeps deleted teams from coming back).
+  try {
+    if (!sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).length) {
+      var pr = sh.protect().setDescription('MARSAD');
+      var me = Session.getEffectiveUser().getEmail();
+      if (me) pr.addEditor(me);
+      pr.removeEditors(pr.getEditors().filter(function (u) { return u.getEmail() !== me; }));
+      if (pr.canDomainEdit()) pr.setDomainEdit(false);
+    }
+  } catch (e) {}
 }
 
 // Adds rows under what the coordinator already has, matching the sheet's own columns by name.
@@ -1621,6 +1705,7 @@ function appendFilRows_(sh, items, opts) {
     return h.map(function (k) {
       if (opts.isReady && k === 'Approved?') return true;
       if (opts.isReady && k === 'Review Flag') return item.notes && item.notes.length ? item.notes.join(' · ') : 'Ready';
+      if (opts.isReady && k === 'MARSAD check') return item.notes && item.notes.length ? item.notes.join(' · ') : '';
       if (opts.isReady && k === 'Notes') return '';
       if (opts.withReason && k === 'Removal Reason') return item.reason || (item.reasons || []).join(' · ') || 'Flagged';
       return flatCell_(r[k]);
@@ -1704,17 +1789,18 @@ function createFiltrationSheet_(user, id, req) {
   // Every tab the sheet can hold, in order.
   var plan = [];
   var tab = function (name, res, list, opts, track) { if (res) plan.push({ name: name, res: res, items: res[list] || [], opts: opts, track: track }); };
-  var DUP = { withReason: true, issueTint: '#FEE2E2' }, REV = { withReason: true, issueTint: '#FEF9C3' }, OUT = { withReason: true, issueTint: '#FFEDD5' };
+  var DUP = { withReason: true, issueTint: '#FEE2E2', tabColor: '#DC2626' }, REV = { withReason: true, issueTint: '#FEF9C3', tabColor: '#F59E0B' }, OUT = { withReason: true, issueTint: '#FFEDD5', tabColor: '#F59E0B' };
+  var READY = { isReady: true, tabColor: '#16A34A' };
   if (isDual) {
-    tab('After filtration - GP', gpRes, 'ready', { isReady: true }, 'GP');
-    tab('After filtration - STEM', stemRes, 'ready', { isReady: true }, 'STEM');
+    tab('After filtration - GP', gpRes, 'ready', READY, 'GP');
+    tab('After filtration - STEM', stemRes, 'ready', READY, 'STEM');
     tab('Duplicates - GP', gpRes, 'dups', DUP, 'GP');
     tab('Duplicates - STEM', stemRes, 'dups', DUP, 'STEM');
     tab('School Review - STEM', stemRes, 'schoolReview', REV, 'STEM');
     tab('Non-STEM - STEM', stemRes, 'nonStem', OUT, 'STEM');
     tab('Not 2027 GP', gpRes, 'not2027', OUT, 'GP');
   } else {
-    tab('After filtration', singleRes, 'ready', { isReady: true, always: true }, '');
+    tab('After filtration', singleRes, 'ready', { isReady: true, always: true, tabColor: '#16A34A' }, '');
     tab('Duplicates', singleRes, 'dups', DUP, '');
     tab('School Review', singleRes, 'schoolReview', REV, '');
     tab('Non-STEM', singleRes, 'nonStem', OUT, '');
@@ -1726,6 +1812,8 @@ function createFiltrationSheet_(user, id, req) {
   if (updateUrl) {
     try { ss = openSheet_(updateUrl); isNew = false; } catch (e) { ss = null; }
   }
+  // Automatic update (every 10 minutes): never creates a sheet, and only works on sheets that have MARSAD's memory.
+  if (req.auto && (!ss || !ss.getSheetByName(FIL_META))) return { ok: true, skipped: true };
   var emptyStat = { raw: 0, tests: 0, dups: 0, unique: 0, schoolReview: 0, nonStem: 0, not2027: 0, ready: 0, ideaCheck: 0 };
   var gpS = gpRes ? gpRes.stat : emptyStat, stS = stemRes ? stemRes.stat : emptyStat;
   var sumTitle = isDual ? title + ' (GP + STEM)' : title;
@@ -1734,7 +1822,7 @@ function createFiltrationSheet_(user, id, req) {
 
   if (!ss) {
     ss = SpreadsheetApp.create(title + ' ' + Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd HH:mm'));
-    var summarySh = writeSummaryTab_(ss, sumTitle, sumStats, isDual, user && user.email);
+    var summarySh = writeSummaryTab_(ss, sumTitle, sumStats, isDual, user && user.email, c);
     var sh1 = ss.getSheetByName('Sheet1');
     if (sh1 && ss.getSheets().length > 1) ss.deleteSheet(sh1);
     plan.forEach(function (t) { if (t.items.length || t.opts.always) writeCleanTab_(ss, t.name, t.res.heads, t.items, t.opts, t.res.c, null); });
@@ -1755,11 +1843,19 @@ function createFiltrationSheet_(user, id, req) {
     var live = function (name) { var sh = ss.getSheetByName(name); return sh ? Math.max(0, sh.getLastRow() - 1) : 0; };
     if (isDual) { gpS = Object.assign({}, gpS, { ready: live('After filtration - GP') }); stS = Object.assign({}, stS, { ready: live('After filtration - STEM') }); sumStats = { GP: gpS, STEM: stS }; }
     else { sumStats = { SINGLE: Object.assign({}, singleRes.stat, { ready: live('After filtration') }) }; }
-    if (ss.getSheetByName('Summary') || !meta.tabs['Summary']) writeSummaryTab_(ss, sumTitle, sumStats, isDual, user && user.email);
+    // Summary is MARSAD's own page (instructions + numbers): rewrite it, and bring it back first if it was deleted.
+    if (added || !ss.getSheetByName('Summary') || !req.auto) {
+      var sumSh = writeSummaryTab_(ss, sumTitle, sumStats, isDual, user && user.email, c);
+      try { ss.setActiveSheet(sumSh); ss.moveActiveSheet(1); } catch (e) {}
+    }
   }
   writeFilMeta_(ss, plan, meta);
 
   // Transfer ownership to requester on GIE Workspace domain (fallback to Editor if cross-domain)
+  if (req.auto) {
+    if (added) { cacheDel_('proj:' + id); cacheDel_('summary'); }
+    return { ok: true, auto: true, added: added };
+  }
   if (isNew && user && user.email) {
     try { DriveApp.getFileById(ss.getId()).setOwner(user.email); }
     catch (e) { try { ss.addEditor(user.email); } catch (e2) {} }
@@ -1771,7 +1867,7 @@ function createFiltrationSheet_(user, id, req) {
   // Save as project's filSheet if none was linked yet (or if updated)
   var pStore = PropertiesService.getScriptProperties(), rawCfg = {};
   try { rawCfg = JSON.parse(pStore.getProperty('settings:' + id) || '{}'); } catch (e) {}
-  if (!rawCfg.filSheet || !isNew) {
+  if (!rawCfg.filSheet || !isNew || req.force) {
     rawCfg.filSheet = url;
     rawCfg.filTab = isDual ? 'After filtration - GP' : 'After filtration';
     if (isDual) { rawCfg.filSheetGp = url; rawCfg.filTabGp = 'After filtration - GP'; rawCfg.filTab = 'After filtration - STEM'; }
@@ -1794,5 +1890,6 @@ function createFiltrationSheet_(user, id, req) {
     flagged: sumStats.SINGLE.ideaCheck
   };
 
+  cacheDel_('proj:' + id); cacheDel_('summary'); // the dashboard reads the sheet again at once
   return { ok: true, id: ss.getId(), url: url, title: ss.getName(), dual: isDual, updated: !isNew, added: isNew ? null : added, counts: counts };
 }

@@ -191,8 +191,9 @@ export async function confirmMatch(id, filId, regKey) {
 export async function getReport(ids, part = 'overview') {
   if (shellPdf()) {
     try {
-      const { projectsDoc } = await import('./report.js'), { byId } = await import('../data/projects.js');
-      const list = (await Promise.all(ids.map(id => getProject(id).then(d => d && { p: byId(id), d }, () => null)))).filter(Boolean);
+      const { projectsDoc } = await import('./report.js'), { byId } = await import('../data/projects.js'), { logoSrc } = await import('./logos.js');
+      const logo = p => { const u = logoSrc(p); return /^data:/.test(u) ? u : ''; };
+      const list = (await Promise.all(ids.map(id => getProject(id).then(d => d && { p: byId(id), d, logo: logo(byId(id)) }, () => null)))).filter(Boolean);
       if (list.length) return makePdf(`MARSAD ${part === 'details' ? 'details' : 'overview'}`, projectsDoc(list, part));
     } catch { /* fall back to Google */ }
   }

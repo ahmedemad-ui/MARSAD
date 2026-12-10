@@ -29,7 +29,7 @@ const BASE_IG = `
 .ig .gauge{text-align:center;min-width:118px}
 .ig .gauge b{display:block;font-size:12.5px;margin-top:6px}
 .ig .gauge small{font-size:11px}
-.ig .row{display:grid;grid-template-columns:138px 1fr 84px;gap:10px;align-items:center;margin:7px 0}
+.ig .row{display:grid;grid-template-columns:138px 1fr 96px;gap:10px;align-items:center;margin:7px 0}
 .ig .row .k{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ig .row .n{text-align:right;font-weight:700;font-size:12px;white-space:nowrap}
 .ig .trk{position:relative;height:12px;border-radius:99px}
@@ -228,7 +228,16 @@ export function infographic(p, data, who = '') {
   const row4 = [];
   if (m.govs.length) {
     const g = m.govs.slice(0, 8), max = g[0][1];
-    row4.push(chart('Geographic Distribution (Top Governorates)', `${num(m.govs.length)} governorate(s) represented.`, g.map(([k, v]) => hbar(k, v, max)).join(''), NOTES.govs(m)));
+    // Total + GP + STEM per governorate when the teams carry a level (one stacked bar per row).
+    const lv = {};
+    for (const t of data.lists?.teams || []) if (t.paid !== false && (t.level === 'GP' || t.level === 'STEM') && t.governorate) (lv[t.governorate] ||= { GP: 0, STEM: 0 })[t.level]++;
+    const split = Object.keys(lv).length > 0;
+    const bars = split
+      ? g.map(([k, v]) => { const o = lv[k] || { GP: 0, STEM: 0 }, w = x => Math.min(100, x / Math.max(1, max) * 100);
+          return `<div class="row"><span class="k">${esc(k)}</span><div class="trk"><i style="width:${w(o.GP + o.STEM)}%;background:${C.stem}"></i><i style="width:${w(o.GP)}%;background:${C.gp}"></i></div><span class="n">${num(v)} · ${num(o.GP)} / ${num(o.STEM)}</span></div>`; }).join('')
+        + `<p class="lg"><span><i style="background:${C.gp}"></i>GP</span><span><i style="background:${C.stem}"></i>STEM</span><span>Right: total · GP / STEM</span></p>`
+      : g.map(([k, v]) => hbar(k, v, max)).join('');
+    row4.push(chart('Geographic Distribution (Top Governorates)', `${num(m.govs.length)} governorate(s) represented${split ? ' — total, GP and STEM' : ''}.`, bars, NOTES.govs(m)));
   } else if (Object.keys(data.byEmirate || {}).length) {
     const em = Object.entries(data.byEmirate).sort((a, b) => b[1] - a[1]);
     const max = em[0]?.[1] || 1;

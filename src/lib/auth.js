@@ -34,7 +34,15 @@ export async function signInDesktop() {
   return keep({ email: st.email, name: st.name, picture: st.picture, desktop: true });
 }
 // ID token for the backend: desktop asks the main process (refreshed there), web uses the Google button's token.
-export async function idToken() { return current?.desktop ? ask(() => G().idToken()) : current?.idToken; }
+export async function idToken() {
+  if (current?.desktop) return ask(() => G().idToken());
+  // Web: Google's sign-in lasts one hour. When it runs out, go back to the sign-in page, which signs in again by itself.
+  if (current?.idToken && (current.exp || 0) * 1000 < Date.now() + 60e3) {
+    keep(null); if (location.hash !== '#/login') location.hash = '/login';
+    throw new Error('Your sign-in ended. Signing you in again…');
+  }
+  return current?.idToken;
+}
 export async function desktopAccessToken() { return ask(() => G().accessToken()); }
 
 function decode(jwt) {
@@ -69,13 +77,15 @@ export function renderGoogleButton(el) {
       google.accounts.id.initialize({
         client_id: CONFIG.GOOGLE_CLIENT_ID,
         hd: '*',
+        auto_select: true, // a returning GIE user is signed in again without a click
         callback: ({ credential }) => {
           const p = decode(credential);
           if (!allowed(p.email)) return reject(new Error('Use your GIE account (gie.xyz or gie.ae).'));
-          resolve(keep({ email: p.email, name: p.given_name || p.name, picture: p.picture, idToken: credential }));
+          resolve(keep({ email: p.email, name: p.given_name || p.name, picture: p.picture, idToken: credential, exp: p.exp }));
         }
       });
       google.accounts.id.renderButton(el, { theme: 'filled_black', size: 'large', shape: 'pill', text: 'signin_with' });
+      try { google.accounts.id.prompt(); } catch { /* the button is enough */ }
     };
     document.head.appendChild(s);
   });

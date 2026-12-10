@@ -12,8 +12,9 @@ export function topbar(active = '') {
   const u = session();
   return `<header class="top">
     <a class="brand" href="#/home"><b>MARSAD</b><span>See every project. Decide faster.</span></a>
+    <button class="menu-btn" id="menu-btn" type="button" aria-expanded="false" aria-controls="top-menu" aria-label="Menu"><i></i><i></i><i></i></button>
     <nav class="links">
-      <a href="#/" ${active === 'globe' ? 'aria-current="page"' : ''}>Globe</a>
+      <a href="#/" class="globe-link" ${active === 'globe' ? 'aria-current="page"' : ''}>Globe</a>
       <a href="#/home" ${active === 'home' ? 'aria-current="page"' : ''}>Home</a>
       <a href="#/settings" id="nav-set" hidden ${active === 'settings' ? 'aria-current="page"' : ''}>Settings</a>
     </nav>
@@ -29,6 +30,10 @@ export function topbar(active = '') {
 }
 
 export function wireTopbar(root) {
+  // Phones: the links and buttons fold into one menu under the ☰ button.
+  const top = root.querySelector('header.top'), mb = root.querySelector('#menu-btn');
+  mb?.addEventListener('click', () => { const on = !top.classList.contains('open'); top.classList.toggle('open', on); mb.setAttribute('aria-expanded', on); });
+  top?.querySelectorAll('.links a').forEach(a => a.addEventListener('click', () => top.classList.remove('open')));
   root.querySelector('#refresh')?.addEventListener('click', async e => {
     const b = e.currentTarget; if (b.disabled) return;
     b.disabled = true; b.textContent = '↻ Reading the sheets…';
