@@ -29,7 +29,7 @@ jobs:
       - run: npm test
       - name: Build the web app
         env:
-          VITE_API_URL: ${{ secrets.BACKEND_URL }}
+          VITE_API_URL: ${{ secrets.BACKEND_URL || 'https://script.google.com/macros/s/AKfycbxFnmNBLoMFm_-UiZIjNmkv3OdDRuWVOrWbdoY8iAMojw4S4441aePxDviMbR_16GEYtA/exec' }}
           VITE_GOOGLE_CLIENT_ID: 359356555489-25l1jcrts47dntsp17h2n0ob0261oa3p.apps.googleusercontent.com
         run: npx vite build
       - uses: actions/upload-pages-artifact@v3
