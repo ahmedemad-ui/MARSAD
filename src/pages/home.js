@@ -5,7 +5,7 @@ import { getSummary, getReport, getMe, peekSummary, peekMe, visibleProjects, war
 import { openCompose } from './mail.js';
 import { reportMessage } from '../lib/report.js';
 import { session } from '../lib/auth.js';
-import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num } from './ui.js';
+import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num, loader } from './ui.js';
 import { logoImg } from '../lib/logos.js';
 
 // "This week's focus": the top three actions, most urgent first, from the live numbers only
@@ -35,7 +35,7 @@ function decisionsOf(live) {
 }
 
 export function renderHome(root) {
-  root.innerHTML = topbar('home') + '<main class="page home"><p class="loading">Loading…</p></main>';
+  root.innerHTML = topbar('home') + `<main class="page home">${loader()}</main>`;
   wireTopbar(root); wireInfo(root);
   let alive = true, renderedSig = '';
 

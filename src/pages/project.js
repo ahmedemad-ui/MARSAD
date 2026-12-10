@@ -12,7 +12,7 @@ import {
   visibleProjects, saveKitPlan, savePipeline, saveInterested, createFiltrationSheet, setGov,
   saveProjectSettings, getAnalysis, peekAnalysis, emitSync, exportSheet
 } from '../lib/api.js';
-import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num } from './ui.js';
+import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num, loader } from './ui.js';
 import { metrics, NOTES, beforeAfter, daysSinceOpen, todayIso, approvedOf, LEVEL_NAMES } from '../lib/insight.js';
 import { infographic, infographicDoc, IG_CSS } from './infographic.js';
 import { openDrawer, col, copyText } from './drawer.js';
@@ -164,7 +164,7 @@ export function renderProject(root, id) {
         <button role="tab" data-tab="details" aria-selected="false" id="tab-details" hidden>More details</button>
       </div>
     </div>
-    <section id="view"><p class="loading">Loading…</p></section>
+    <section id="view">${loader('Reading ' + esc(p.short || p.name) + ' live…')}</section>
   </main>`;
   wireTopbar(root); wireInfo(root);
 
@@ -520,7 +520,8 @@ export function renderProject(root, id) {
           <button class="${sFil ? 'ghost' : 'primary'}" type="button" id="gen-fil">${sFil ? 'Update same sheet' : 'Generate Filtration Sheet on Drive'}</button>
           ${sFil ? `<button class="ghost" type="button" id="gen-fil-new">Generate new sheet</button>` : ''}
           <span id="fil-st" class="updated" role="status"></span>
-        </div><div id="fil-res"></div>`,
+        </div>
+        <p class="desk-only-note"><b>Open sheet · Update · Generate</b> are on the desktop app (Mac / Windows) only.</p><div id="fil-res"></div>`,
       info: 'Creates a single clean sheet owned by your GIE account and removes duplicates keeping the latest. Update adds new registrations only: rows and tabs the coordinator deleted never come back.' }) : '';
 
     if (m.approved == null && !af) {
@@ -649,8 +650,8 @@ export function renderProject(root, id) {
         const pr = planRows(), sum = k => pr.reduce((n, r) => n + (+r[k] || 0), 0);
         parts.push(qcard({ q: 'Kits plan', desc: 'Kits are free in this competition: GIE picks the kit for each project. Per team: kit, needed, missing, shipped, and who to call.',
           body: `<div class="duo"><div>${big(num(sum('missing')), 'kitplan', sum('missing') ? 'warn' : 'good', 'missing')}<span class="of">kits missing</span></div><div>${big(num(pr.filter(r => r.contact && !r.done).length), 'kitplan', 'dim', 'call')}<span class="of">teams to call</span></div></div>
-            <p class="of">${num(pr.filter(r => r.shipped).length)} of ${num(pr.length)} teams shipped · ${num(pr.filter(r => r.done).length)} done · ${num(sum('needed'))} kits needed</p><button class="ghost" type="button" data-drill="kitplan" data-v="" style="margin-top:10px">Open the kits plan</button>`,
-          info: `One row per ${p.kitsForApproved ? 'approved ' : ''}team; saved in MARSAD — Data → KitPlan.` }));
+            <p class="of">${num(pr.filter(r => r.shipped).length)} of ${num(pr.length)} ${p.kind === 'ideas' && data.matching ? 'teams after filtration' : 'teams'} shipped · ${num(pr.filter(r => r.done).length)} done · ${num(sum('needed'))} kits needed</p><button class="ghost" type="button" data-drill="kitplan" data-v="" style="margin-top:10px">Open the kits plan</button>`,
+          info: `One row per ${p.kitsForApproved || (p.kind === 'ideas' && data.matching) ? 'team that passed filtration' : 'team'}; saved in MARSAD — Data → KitPlan.` }));
       }
       if (ks && ks.need) {
         parts.push(qcard({ q: 'Kits: who is still waiting?', desc: 'Approved teams get a kit. Tap to see who, and mark kits as shipped.',
@@ -708,7 +709,8 @@ export function renderProject(root, id) {
 
   // ---------- kits plan ----------
   function planRows() {
-    const base = p.kitsForApproved ? paid().filter(t => t.stage && t.stage !== 'Registered') : paid();
+    // Kits go to teams that passed filtration: robotics presets that say so, and every idea project with a filtration sheet.
+    const base = p.kitsForApproved || (p.kind === 'ideas' && data.matching) ? paid().filter(t => t.stage && t.stage !== 'Registered') : paid();
     const saved = Object.fromEntries((data.kitPlan || []).map(r => [String(r['Team key']), r]));
     return base.map(t => { const r = saved[t.key] || {};
       return { key: t.key, team: t.team, supervisor: t.supervisor, phone: t.phone, email: t.email, kit: r['Kit type'] || (t.kit && t.kit !== 'No kit' && t.kit !== 'Has a kit' ? t.kit : ''),

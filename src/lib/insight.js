@@ -90,7 +90,7 @@ export const NOTES = {
     if (!r) return null;
     return v >= r[0]
       ? { miss: v >= r[1] ? 'Nothing — above the range.' : `${n(r[1] - v)} to the high end (${n(r[1])}).`, means: `${LEVEL_NAMES[key]} is on target.`, todo: 'Shift some outreach to the other level if it is behind.' }
-      : { miss: `${n(r[0] - v)} ${key} teams to the low end (${n(r[0])}).`, means: `${LEVEL_NAMES[key]} is ${pct(v, r[0])}% of the way.`, todo: key === 'GP' ? 'Reach universities: graduation-project supervisors and student clubs.' : 'Reach schools: STEM schools and science teachers.' };
+      : { miss: `${n(r[0] - v)} more ${key} teams needed to reach the target (${n(r[0])}).`, means: `${LEVEL_NAMES[key]} is ${pct(v, r[0])}% of the way.`, todo: key === 'GP' ? 'Reach universities: graduation-project supervisors and student clubs.' : 'Reach schools: STEM schools and science teachers.' };
   },
   perDay(m) {
     return { miss: m.todayNew ? 'Nothing today — registrations are flowing in.' : 'No new registrations recorded today yet.',
@@ -119,7 +119,7 @@ export const NOTES = {
   levels(m) {
     const g = m.byLevel?.GP || 0, s = m.byLevel?.STEM || 0;
     if (!g && !s) return { miss: 'The school / university column is not read yet.', means: 'We cannot split STEM and GP.', todo: 'Check the column name in Settings.' };
-    return { miss: m.range ? `GP ${n(Math.max(0, m.range.parts.GP[0] - g))} · STEM ${n(Math.max(0, m.range.parts.STEM[0] - s))} to the low end.` : '—',
+    return { miss: m.range ? `To reach the target: ${n(Math.max(0, m.range.parts.GP[0] - g))} more GP (university) teams and ${n(Math.max(0, m.range.parts.STEM[0] - s))} more STEM (school) teams.` : '—',
       means: `GP is ${pct(g, g + s)}% of the teams, STEM ${pct(s, g + s)}%.`, todo: g / Math.max(1, m.range?.parts.GP[0] || 1) < s / Math.max(1, m.range?.parts.STEM[0] || 1) ? 'Universities need the next push.' : 'Schools need the next push.' };
   },
   girls(m) {

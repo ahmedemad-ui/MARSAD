@@ -56,20 +56,16 @@ export function peekSummary() {
 }
 export const peekMe = () => me || swrRead(mkey('me'))?.v || null;
 export function peekAnalysis(id) {
-  const k = mkey('ai:' + id), m = memo.get(k)?.v;
+  const k = mkey('ai2:' + id), m = memo.get(k)?.v;
   if (m) return m;
   const disk = swrRead(k);
   if (disk?.v) { memo.set(k, disk); return disk.v; }
   return null;
 }
-export const forget = id => {
-  [mkey('p:' + id), mkey('summary')].forEach(k => {
-    memo.delete(k);
-    try { localStorage.removeItem(SWR_PRE + k); } catch {}
-  });
-};
+// Forget the in-memory copy so the next read asks the backend; the last numbers stay on disk and are painted at once meanwhile.
+export const forget = id => { [mkey('p:' + id), mkey('summary')].forEach(k => memo.delete(k)); };
 /** Fetch the open projects in the background so opening one is instant. */
-export function warm(ids) { ids.forEach((id, i) => setTimeout(() => getProject(id).catch(() => {}), 800 + i * 600)); }
+export function warm(ids) { ids.forEach((id, i) => setTimeout(() => getProject(id).catch(() => {}), 150 + i * 250)); }
 
 // Projects this person may see: all for the super admin, the open ones for everyone else.
 export function visibleProjects(m) {
@@ -137,7 +133,7 @@ export async function refreshAll() {
 export async function draftReply(id, msg) { if (isDemo()) return { sure: false, why: 'Preview', subject: 'Re: your message', body: 'Hi,\n\nThank you for your message.\n\nBest regards' }; return (await call('draftReply', { id, msg })).draft; }
 export async function sendReply(id, msg, subject, body) { if (isDemo()) return { ok: true }; return call('sendReply', { id, msg, subject, body }); }
 export async function markReplied(id, mid) { if (isDemo()) return { ok: true }; return call('markReplied', { id, mid }); }
-export async function getAnalysis(id, fresh = false) { if (isDemo()) return null; return remember('ai:' + id, async () => (await call('analysis', { id, fresh })).analysis, fresh); }
+export async function getAnalysis(id, fresh = false) { if (isDemo()) return null; return remember('ai2:' + id, async () => (await call('analysis', { id, fresh })).analysis, fresh); }
 export function getSummary(fresh = false) { return remember('summary', () => summaryNow(fresh), fresh); }
 async function summaryNow(fresh) {
   if (isDemo()) { const m = await getMe(), all = demoSummary(); if (m.admin) return all; const ok = visibleProjects(m).map(p => p.id); return Object.fromEntries(Object.entries(all).filter(([k]) => ok.includes(k))); }

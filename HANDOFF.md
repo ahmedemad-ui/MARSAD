@@ -6,8 +6,8 @@
 
 ## 1. Current Version & Sync Status
 
-- **Latest released version on `origin/main`:** `0.2.13`
-- **Previous version:** `0.2.12` (commits `ca7a280` + `5b72911`, Apps Script **Version 16**)
+- **Latest released version on `origin/main`:** `0.2.14`
+- **Previous version:** `0.2.13` (commit `79811e8`)
 - **Web app (phones + browsers):** `https://ahmedemad-ui.github.io/MARSAD/` — built by `.github/workflows/pages.yml` on every push to `main`.
 - **Downloads (always the latest):** Windows `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-Setup.exe` · Mac `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-mac.dmg`. The repo is public, so Actions minutes are free: Mac is built on GitHub (Actions → Release → Run workflow, "mac" ticked).
 - **Latest backend-only commits after `0.2.10`:** `7a51737`, `5245a22` (owner / Settings fix in `roles_()` — see §10 "Backend hotfixes").
@@ -206,6 +206,16 @@ Whenever `apps-script/Code.gs` is updated:
 ### 0.2.11 deployment
 - Apps Script: paste `apps-script/Code.gs` into **MARSAD Backend** and deploy a **new version** of the same web app (Execute as: Me · Anyone). `verify_()` and `CLIENT_ID` untouched. The `Logos` tab is created on the first upload.
 - Windows builds through `.github/workflows/release.yml` on the version bump; Mac is built on Ahmed's Mac.
+
+---
+
+## 13. Released in `0.2.14`
+1. **Loading screen** (`loader()` in `ui.js`, static copy in `index.html` so it shows before any script): our project logos orbiting the MARSAD wordmark, "Reading every project, live…", "Designed & built by Ahmed Emad · GIE". CSS only. Replaces the "Loading…" text on Home and project pages.
+2. **Faster opening:** backend project + summary caches 420 s, so the 5-minute `warmAll` keeps them always warm; `forget()` keeps the last numbers on disk so a page paints at once and refreshes behind; open projects are prefetched right after Home.
+3. AI analysis cache key `ai2:` (old cached analyses that said "Not set" / last year are not served again).
+4. Kits plan of idea projects with a filtration sheet = teams **after filtration** only.
+5. Wording: "To reach the target: 227 more GP (university) teams and 185 more STEM (school) teams" instead of "GP 227 · STEM 185 to the low end".
+6. Phones: infographic rows no longer overflow; the filtration-sheet card says Open sheet · Update · Generate are on the desktop app only.
 
 ---
 

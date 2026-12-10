@@ -362,7 +362,7 @@ function project_(id) {
     }
     out = summarize_(teams, members, c, new Date(), contacts, filtered);
     if (filtered) out.ideaToCheck = filtered.filter(function (f) { var v = String(f['MARSAD check'] || f['Review Flag'] || '').trim(); return v && v !== 'Ready'; }).length;
-    cachePut_('proj:' + id, out, 120);
+    cachePut_('proj:' + id, out, 420); // the 5-minute warm-up rewrites it before it runs out: opening is always instant
   }
   var tabs = dataTabs_(id);
   applyShipping_(out, tabs.ship); // always fresh, single Data sheet open
@@ -392,7 +392,7 @@ function summary_() {
       approved: p.matching ? p.matching.sure : null, toCheck: p.matching ? p.matching.review + p.matching.notFound : 0, ideaToCheck: p.ideaToCheck || 0, linked: true }; }
     catch (e) { out[id] = { error: 'Could not read the sheet.' }; }
   });
-  cachePut_('summary', out, 120);
+  cachePut_('summary', out, 420);
   return out;
 }
 // Optional 5-min background warm trigger (run installWarmTrigger() once in Apps Script) so Home, projects & AI load instantly.
@@ -1381,7 +1381,7 @@ function pmpFallbackAnalysis_(facts) {
 }
 
 function analysis_(id, fresh) {
-  var cache = CacheService.getScriptCache(), key = 'ai:' + id;
+  var cache = CacheService.getScriptCache(), key = 'ai2:' + id; // ai2: analyses made with GP / STEM levels
   if (!fresh) { var hit = cache.get(key); if (hit) return JSON.parse(hit); }
   var p = project_(id) || {}, c = config_(id);
   var facts = { project: NAMES[id] || id, kind: c.kind || 'robotics', teams: p.teams, notPaidYet: p.pending, promised: p.promised || 0, target: s_target_(c), targetRange: c.targetRange || null, lastYear: c.lastYear || null,

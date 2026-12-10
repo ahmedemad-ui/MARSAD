@@ -47,7 +47,7 @@ const BASE_IG = `
 .ig .note div{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07)}
 .ig .note b{font-size:11px;text-transform:uppercase;letter-spacing:.06em}
 .ig .ft{font-size:10.5px;padding-top:10px;margin-top:8px;display:flex;justify-content:space-between}
-@media(max-width:760px){.ig .kpis,.ig .grid2,.ig .note{grid-template-columns:1fr}.ig .row{grid-template-columns:100px 1fr 66px}}
+@media(max-width:760px){.ig .kpis,.ig .grid2,.ig .note{grid-template-columns:1fr}}
 `;
 
 export const IG_SCREEN_CSS = BASE_IG + `

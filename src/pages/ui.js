@@ -109,3 +109,6 @@ export function bar(value, target, last) {
     ${last ? `<em style="left:${(last / max) * 100}%" title="Last year ${num(last)}"></em>` : ''}
   </div>`;
 }
+
+// The loading screen: our projects orbiting MARSAD (CSS only, so it never slows anything down).
+export const loader = (msg = 'Reading every project, live…', cls = 'in') => `<div class="splash ${cls}" role="status" aria-label="Loading MARSAD"><div class="sp-sky"><div class="sp-orbit o1"><i class="sp-t" style="--a:0deg"><img src="logos/iot.png" alt=""></i><i class="sp-t" style="--a:60deg"><img src="logos/dt.png" alt=""></i><i class="sp-t" style="--a:120deg"><img src="logos/spna.png" alt=""></i><i class="sp-t" style="--a:180deg"><img src="logos/mine.png" alt=""></i><i class="sp-t" style="--a:240deg"><img src="logos/mm.png" alt=""></i><i class="sp-t" style="--a:300deg"><img src="logos/fanni.png" alt=""></i></div><div class="sp-orbit o2"><i class="sp-d"></i><i class="sp-d b"></i></div><div class="sp-core"><p class="sp-word"><span style="--i:0">M</span><span style="--i:1">A</span><span style="--i:2">R</span><span style="--i:3">S</span><span style="--i:4">A</span><span style="--i:5">D</span></p><p class="sp-ar">مَرصد</p></div></div><p class="sp-msg">${msg}</p><span class="sp-bar"><i></i></span><p class="sp-by">Designed &amp; built by <b>Ahmed Emad</b> · GIE</p></div>`;
