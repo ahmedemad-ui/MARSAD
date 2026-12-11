@@ -88,6 +88,7 @@ Whenever `apps-script/Code.gs` is updated:
 1. Copy/push `apps-script/Code.gs` to the Apps Script project (keeping `CLIENT_ID`, `ADMINS`, `GEMINI_KEY`, `DATA_SHEET` Script Properties intact).
 2. Deploy a new Web App version (`Execute as: Me`, `Who has access: Anyone`).
 3. Ensure `installAutoReply()` trigger is installed if using Contact Us auto-replies.
+4. The project has a second file, `apps-script/Session.gs` (version 18, Dec 11 2026). It must stay after `Code.gs`: it adds the `session` action (30-day app session for the web sign-in, key in the `SESSION_KEY` script property, made by the script itself) and wraps `verify_()` without changing it.
 
 ---
 

@@ -2,10 +2,10 @@
 // The domain check here is for a friendly message; the real check is in the backend.
 import { CONFIG } from '../config.js';
 
-// Kept for this browser tab only (sessionStorage), so a reload does not sign the user out.
+// Kept on this device (localStorage), so closing the app or a reload does not sign the user out.
 const SKEY = 'marsad.session';
-let current = (() => { try { return JSON.parse(sessionStorage.getItem(SKEY)); } catch { return null; } })();
-const keep = s => { current = s; try { s ? sessionStorage.setItem(SKEY, JSON.stringify(s)) : sessionStorage.removeItem(SKEY); } catch { /* memory only */ } return s; };
+let current = (() => { try { return JSON.parse(localStorage.getItem(SKEY) || sessionStorage.getItem(SKEY)); } catch { return null; } })();
+const keep = s => { current = s; try { s ? localStorage.setItem(SKEY, JSON.stringify(s)) : localStorage.removeItem(SKEY); sessionStorage.removeItem(SKEY); } catch { /* memory only */ } return s; };
 
 export const session = () => current;
 
@@ -36,7 +36,8 @@ export async function signInDesktop() {
 // ID token for the backend: desktop asks the main process (refreshed there), web uses the Google button's token.
 export async function idToken() {
   if (current?.desktop) return ask(() => G().idToken());
-  // Web: Google's sign-in lasts one hour. When it runs out, go back to the sign-in page, which signs in again by itself.
+  // Web: after sign-in the backend gives the app's own session (30 days). If that is missing or ends, go back to the
+  // sign-in page, which signs in again by itself.
   if (current?.idToken && (current.exp || 0) * 1000 < Date.now() + 60e3) {
     keep(null); if (location.hash !== '#/login') location.hash = '/login';
     throw new Error('Your sign-in ended. Signing you in again…');
@@ -44,6 +45,18 @@ export async function idToken() {
   return current?.idToken;
 }
 export async function desktopAccessToken() { return ask(() => G().accessToken()); }
+
+// Swap Google's one-hour sign-in for the app's own 30-day session. An older backend without it keeps the hour.
+async function longSession(credential) {
+  if (!CONFIG.API_URL) return null;
+  try {
+    const res = await fetch(CONFIG.API_URL, { redirect: 'follow', method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'session', idToken: credential }) });
+    const d = await res.json();
+    if (!d.ok || !/^mss\./.test(d.session || '')) return null;
+    const x = JSON.parse(atob(d.session.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).x;
+    return { idToken: d.session, exp: Math.floor(x / 1000) };
+  } catch { return null; }
+}
 
 function decode(jwt) {
   const b = jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
@@ -81,7 +94,8 @@ export function renderGoogleButton(el) {
         callback: ({ credential }) => {
           const p = decode(credential);
           if (!allowed(p.email)) return reject(new Error('Use your GIE account (gie.xyz or gie.ae).'));
-          resolve(keep({ email: p.email, name: p.given_name || p.name, picture: p.picture, idToken: credential, exp: p.exp }));
+          const s = { email: p.email, name: p.given_name || p.name, picture: p.picture, idToken: credential, exp: p.exp };
+          resolve(longSession(credential).then(ls => keep(ls ? Object.assign(s, ls) : s)));
         }
       });
       google.accounts.id.renderButton(el, { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', logo_alignment: 'left', width: 300 });
