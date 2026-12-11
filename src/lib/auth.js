@@ -84,7 +84,7 @@ export function renderGoogleButton(el) {
           resolve(keep({ email: p.email, name: p.given_name || p.name, picture: p.picture, idToken: credential, exp: p.exp }));
         }
       });
-      google.accounts.id.renderButton(el, { theme: 'filled_black', size: 'large', shape: 'pill', text: 'signin_with' });
+      google.accounts.id.renderButton(el, { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', logo_alignment: 'left', width: 300 });
       try { google.accounts.id.prompt(); } catch { /* the button is enough */ }
     };
     document.head.appendChild(s);

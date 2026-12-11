@@ -36,3 +36,6 @@
   .proto{bottom:auto;top:76px}
   .mark{font-size:18px}
 }
+/* Google's own sign-in button: same left edge as the text, and no white box around it on the dark page */
+.plaque #gbtn{justify-content:flex-start;margin:0;min-height:44px;color-scheme:light}
+.plaque #gbtn iframe{color-scheme:light}
