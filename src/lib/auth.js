@@ -36,7 +36,6 @@ export async function signInDesktop() {
 // ID token for the backend: desktop asks the main process (refreshed there), web uses the Google button's token.
 export async function idToken() {
   if (current?.desktop) return ask(() => G().idToken());
-  if (webRenew) { try { await webRenew; } catch { /* fall through */ } }
   // Web: Google's sign-in lasts one hour. When it runs out, go back to the sign-in page, which signs in again by itself.
   if (current?.idToken && (current.exp || 0) * 1000 < Date.now() + 60e3) {
     keep(null); if (location.hash !== '#/login') location.hash = '/login';
@@ -90,51 +89,4 @@ export function renderGoogleButton(el) {
     };
     document.head.appendChild(s);
   });
-}
-
-// ---------- Web app only (not Windows/Mac, not Android): renew the sign-in by itself ----------
-// Google's web sign-in lasts one hour. Ten minutes before it ends we ask Google again quietly
-// (works on Chrome and Android browsers). iPhone Safari does not allow that without a tap, so the
-// first tap after that moment renews it with the same account, and the user never sees the sign-in page.
-const webOnly = () => typeof window !== 'undefined' && !window.Capacitor && !window.marsadShell && !!CONFIG.GOOGLE_CLIENT_ID;
-const due = () => current?.idToken && !current.desktop && !current.demo && (current.exp || 0) * 1000 - Date.now() < 10 * 60e3;
-let webRenew = null, gis = null;
-const loadGis = () => gis || (gis = new Promise((res, rej) => {
-  if (window.google?.accounts) return res();
-  const s = document.createElement('script');
-  s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
-  s.onload = () => res(); s.onerror = () => { gis = null; rej(new Error('gis')); };
-  document.head.appendChild(s);
-}));
-function quietRenew() {
-  if (!webOnly() || !due() || webRenew) return;
-  webRenew = loadGis().then(() => new Promise((res, rej) => {
-    google.accounts.id.initialize({
-      client_id: CONFIG.GOOGLE_CLIENT_ID, hd: '*', auto_select: true,
-      callback: ({ credential }) => {
-        const p = decode(credential);
-        if (!allowed(p.email) || p.email !== current?.email) return rej(new Error('other account'));
-        res(keep({ ...current, idToken: credential, exp: p.exp }));
-      }
-    });
-    google.accounts.id.prompt(n => { if (n.isNotDisplayed?.() || n.isSkippedMoment?.() || n.isDismissedMoment?.()) rej(new Error('no quiet sign-in')); });
-  })).catch(() => {}).finally(() => { webRenew = null; });
-}
-function tapRenew() {
-  if (!webOnly() || !due() || webRenew || !window.google?.accounts?.oauth2) return;
-  webRenew = new Promise((res, rej) => {
-    const email = current.email;
-    google.accounts.oauth2.initTokenClient({
-      client_id: CONFIG.GOOGLE_CLIENT_ID, scope: 'openid email profile', hint: email,
-      callback: r => r?.access_token ? res(keep({ ...current, idToken: r.access_token, exp: Math.floor(Date.now() / 1000) + (Number(r.expires_in) || 3599) })) : rej(new Error('renew')),
-      error_callback: () => rej(new Error('renew'))
-    }).requestAccessToken({ prompt: '' });
-  }).catch(() => {}).finally(() => { webRenew = null; });
-}
-if (webOnly()) {
-  setInterval(quietRenew, 60e3);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) quietRenew(); });
-  // Load Google's script early so the tap below still counts as a tap when the window opens.
-  setInterval(() => { if (due()) loadGis().catch(() => {}); }, 60e3);
-  document.addEventListener('pointerdown', tapRenew, true);
 }
