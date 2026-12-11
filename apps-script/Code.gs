@@ -78,6 +78,7 @@ function doPost(e) {
     var user = verify_(req.idToken);
     roles_(user, req.viewAs);
     switch (req.action) {
+      case 'session': out = { ok: true, session: sessionMake_(user) }; break;
       case 'me': out = { ok: true, email: user.email, admin: user.admin, viewer: user.viewer, view: user.view, superAdmin: user.superAdmin, owner: !!user.owner, open: openIds_() }; break;
       case 'summary': if (req.fresh) cacheDel_('summary'); out = { ok: true, projects: onlyOpen_(summary_(), user), updated: new Date().toISOString() }; break;
       case 'project': canSee_(user, req.id); if (req.fresh) { cacheDel_('proj:' + req.id); cacheDel_('summary'); } out = { ok: true, project: forUser_(project_(req.id), user) }; break;
@@ -109,8 +110,35 @@ function doPost(e) {
 }
 
 // ---------- auth & roles ----------
+// Web sign-in that lasts: after one Google sign-in the browser gets the app's own session (30 days),
+// signed with a key this script makes for itself, so the phone no longer goes back to Google every hour.
+var SESSION_DAYS = 30;
+function sessionKey_() {
+  var props = PropertiesService.getScriptProperties();
+  var k = props.getProperty('SESSION_KEY');
+  if (!k) { k = Utilities.getUuid() + Utilities.getUuid(); props.setProperty('SESSION_KEY', k); }
+  return k;
+}
+function sessionSig_(body) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(body, sessionKey_())).replace(/=+$/, '');
+}
+function sessionMake_(user) {
+  var body = Utilities.base64EncodeWebSafe(JSON.stringify({ e: user.email, n: user.name || '', x: Date.now() + SESSION_DAYS * 864e5 })).replace(/=+$/, '');
+  return 'mss.' + body + '.' + sessionSig_(body);
+}
+function sessionRead_(tok) {
+  var p = String(tok).split('.');
+  if (p.length !== 3 || sessionSig_(p[1]) !== p[2]) throw new Error('Session expired. Sign in again.');
+  var d = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(p[1] + '==='.slice((p[1].length + 3) % 4))).getDataAsString());
+  if (!(d.x > Date.now())) throw new Error('Session expired. Sign in again.');
+  var domain = String(d.e || '').split('@')[1] || '';
+  if (DOMAINS.indexOf(domain.toLowerCase()) < 0) throw new Error('Use your GIE account (gie.xyz or gie.ae).');
+  return { email: d.e, name: d.n || '' };
+}
+
 function verify_(idToken) {
   if (!idToken) throw new Error('Sign in with your GIE account.');
+  if (/^mss\./.test(idToken)) return sessionRead_(idToken);
   var cache = CacheService.getScriptCache();
   var key = 'tok:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, idToken));
   var hit = cache.get(key);
