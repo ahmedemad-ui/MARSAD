@@ -6,7 +6,7 @@ import { esc, num } from './ui.js';
 const C = {
   ink: '#111827', soft: '#6b7280', line: '#e5e7eb', bg: '#f8fafc',
   v: '#7C63FF', v2: '#B8A8FF', gp: '#7C63FF', stem: '#2FC28B',
-  girl: '#ec4899', boy: '#3b82f6', warn: '#F2B544', ok: '#2FC28B', bad: '#F06A6A'
+  girl: '#ec4899', boy: '#3b82f6', sky: '#38bdf8', warn: '#F2B544', ok: '#2FC28B', bad: '#F06A6A'
 };
 
 const BASE_IG = `
@@ -104,6 +104,27 @@ function radialGauge(value, max, label, sub, color = C.v) {
   </div>`;
 }
 
+/** Girls and boys in one ring: girls in pink, boys in sky blue, each with its own share. */
+function genderGauge(girls, boys, label, sub) {
+  const g = girls || 0, b = boys || 0, tot = g + b;
+  const gp = tot ? Math.round(g / tot * 100) : 0, bp = tot ? 100 - gp : 0;
+  const r = 34, circ = 2 * Math.PI * r, gap = g && b ? 2 : 0;
+  const gLen = Math.max(0, gp / 100 * circ - gap), bLen = Math.max(0, bp / 100 * circ - gap);
+  const arc = (len, off, col) => len > 0 ? `<circle cx="44" cy="44" r="${r}" fill="none" stroke="${col}" stroke-width="8"
+        stroke-dasharray="${len.toFixed(1)} ${circ.toFixed(1)}" stroke-dashoffset="${(-off).toFixed(1)}" transform="rotate(-90 44 44)"/>` : '';
+  return `<div class="gauge">
+    <svg width="88" height="88" viewBox="0 0 88 88" role="img" aria-label="${esc(label)}: girls ${gp}%, boys ${bp}%">
+      <circle class="ig-ring" cx="44" cy="44" r="${r}" fill="none" stroke-width="8"/>
+      ${arc(gLen, gap / 2, C.girl)}
+      ${arc(bLen, gp / 100 * circ + gap / 2, C.sky)}
+      <text x="44" y="42" text-anchor="middle" font-size="13" font-weight="700" fill="${C.girl}">${gp}%</text>
+      <text x="44" y="57" text-anchor="middle" font-size="13" font-weight="700" fill="${C.sky}">${bp}%</text>
+    </svg>
+    <b>${esc(label)}</b>
+    <small>${esc(sub)}</small>
+  </div>`;
+}
+
 function donutChart(parts) {
   const tot = parts.reduce((s, x) => s + x.v, 0) || 1;
   const r = 36, circ = 2 * Math.PI * r;
@@ -193,7 +214,7 @@ export function infographic(p, data, who = '') {
     gauges.push(radialGauge(m.v, m.target, 'Teams vs target', `${num(m.v)} of ${num(m.target)}`, C.v));
     if (m.promised) gauges.push(radialGauge(m.v + m.promised, m.target, 'With Promised Pipeline', `${num(m.v + m.promised)} of ${num(m.target)}`, C.ok));
   }
-  if (m.girlsPct != null) gauges.push(radialGauge(m.girls || 0, m.gendered || m.people || 1, 'Girls · Boys', `${num(m.girls)} girls · ${m.boys != null ? num(m.boys) : '—'} boys`, C.girl));
+  if (m.girlsPct != null) gauges.push(genderGauge(m.girls || 0, m.boys != null ? m.boys : Math.max(0, (m.gendered || m.people || 0) - (m.girls || 0)), 'Girls · Boys', `${num(m.girls)} girls · ${m.boys != null ? num(m.boys) : '—'} boys`));
 
   const targetBars = m.range
     ? hbar('Total', m.v, Math.max(m.range.high, m.v, m.last || 0) * 1.05, { lo: m.range.low, hi: m.range.high, ly: m.last, right: `${num(m.v)} / ${num(m.range.low)}–${num(m.range.high)}` })
