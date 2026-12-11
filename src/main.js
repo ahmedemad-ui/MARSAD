@@ -51,3 +51,8 @@ addEventListener('marsad:reload', route);
 // Desktop: read the saved sign-in and the backend address first, then show the first screen.
 initDesktop().catch(() => {}).finally(route);
 mountUpdateBar();
+
+// Web app only (not Windows/Mac or Android): keep the app files on the phone so it opens at once.
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor && !window.marsadShell && location.hostname !== 'localhost') {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
+}
