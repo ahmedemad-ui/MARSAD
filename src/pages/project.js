@@ -13,7 +13,7 @@ import {
   saveProjectSettings, getAnalysis, peekAnalysis, emitSync, exportSheet
 } from '../lib/api.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num, loader } from './ui.js';
-import { metrics, NOTES, beforeAfter, daysSinceOpen, todayIso, approvedOf, LEVEL_NAMES, speedOf, afterData, govRows, kitPlanRows } from '../lib/insight.js';
+import { metrics, NOTES, beforeAfter, daysSinceOpen, todayIso, approvedOf, LEVEL_NAMES, speedOf, afterData, govRows, kitPlanRows, pct, genderPcts } from '../lib/insight.js';
 import { infographic, infographicDoc, IG_CSS } from './infographic.js';
 import { openDrawer, col, copyText, telLink } from './drawer.js';
 import { openCompose } from './mail.js';
@@ -24,7 +24,6 @@ import { themeArt } from './themeArt.js';
 import { logoImg } from '../lib/logos.js';
 
 const DAY = 864e5;
-const pct = (a, b) => (b ? Math.round(a / b * 1000) / 10 : 0);
 const fmtDay = s => new Date(s + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 function rows(map, { last = {}, limit = 12, drill = '', sort = true } = {}) {
@@ -394,7 +393,7 @@ export function renderProject(root, id) {
     if (m.range) {
       const R = m.range, P = R.parts;
       cards.push(qcard({ q: filtered ? 'Approved total vs target' : 'Total target', desc: `${filtered ? 'Approved teams' : 'All teams'} against this year’s range: ${num(R.low)}–${num(R.high)} (GP ${P.GP[0]}–${P.GP[1]} + STEM ${P.STEM[0]}–${P.STEM[1]}).`,
-        body: `${big(num(v), 'teams')}<span class="of">of ${num(R.low)}–${num(R.high)} · ${pct(v, R.low)}% of the low end</span>${rbar(v, R.low, R.high, last)}`,
+        body: `${big(num(v), 'teams')}<span class="of">of ${num(R.low)}–${num(R.high)} · ${pct(v, R.low)}% of the low end${v < R.low ? ` · ${num(R.low - v)} to go` : ''}</span>${rbar(v, R.low, R.high, last)}`,
         info: `Total target = GP target + STEM target (${num(R.low)}–${num(R.high)}). Grey mark = last year (${num(last)}).`,
         note: NOTES.target(m) }));
       ['GP', 'STEM'].forEach(k => {
@@ -406,16 +405,9 @@ export function renderProject(root, id) {
       });
     } else {
       cards.push(qcard({ q: filtered ? 'Approved vs target' : 'Are we on target?', desc: `${filtered ? 'Approved teams' : UC} against this year’s target. White mark = last year.`,
-        body: `${big(num(v), 'teams')}<span class="of">${m.target ? `of ${num(m.target)} target · ${pct(v, m.target)}%` : U}</span>${m.target ? bar(v, m.target, last) : ''}${!filtered && m.promised ? `<p class="of">+ ${num(m.promised)} promised in the pipeline → <b>${num(v + m.promised)}</b> expected (${m.coveragePct}% coverage)</p>` : ''}`,
+        body: `${big(num(v), 'teams')}<span class="of">${m.target ? `of ${num(m.target)} target · ${pct(v, m.target)}%${v < m.target ? ` · ${num(m.target - v)} to go` : ' · target reached'}` : U}</span>${m.target ? bar(v, m.target, last) : ''}${!filtered && m.promised ? `<p class="of">+ ${num(m.promised)} promised in the pipeline → <b>${num(v + m.promised)}</b> expected (${m.coveragePct}% coverage)</p>` : ''}`,
         info: `${robo ? 'A team counts when its Order ID is a number (0 with voucher counts; "Ordered" is pending).' : 'Every unique registered team counts (latest submission kept).'}`,
         note: NOTES.target(m) }));
-    }
-
-    if (!filtered) {
-      cards.push(qcard({ q: 'How many teams registered today?', desc: `Intake today (${fmtDay(todayIso())}) and cumulative average since launch.`,
-        body: `${big(num(m.todayNew), 'today', m.todayNew ? 'good' : '')}<span class="of">today · average ${m.perDay}/day over ${num(m.daysOpen)} day(s)</span>`,
-        info: 'Counts registrations matching today’s date. Student competitions follow a late-wave S-curve, so early weeks are never penalized with rigid linear daily quotas.',
-        note: NOTES.perDay(m) }));
     }
 
     cards.push(qcard({ q: filtered ? 'Are approvals coming faster?' : 'Are we speeding up?',
@@ -430,7 +422,7 @@ export function renderProject(root, id) {
         body: `<div class="duo"><div>${big(num(ok), 'approved')}<span class="of">passed · ${pct(ok, reg)}%</span></div><div><span class="big dim">${num(reg - ok)}</span><span class="of">did not pass (yet)</span></div></div>${bar(ok, reg)}`,
         take: reg - ok ? `${num(reg - ok)} teams are out or still under review — see After filtration.` : 'Every registered team passed.',
         info: 'Passed = matched to a row in the After filtration tabs of the filtration sheet.' }));
-    } else cards.push(qcard({ q: 'Target coverage & outlook', desc: `${m.elapsedPct == null ? 'Where the project stands against its target' : m.phase}${m.weeksLeft != null ? ` · ${num(m.weeksLeft)} week${m.weeksLeft === 1 ? '' : 's'} remaining` : ''}.`,
+    } else if (!filtered && m.target && m.promised) cards.push(qcard({ q: 'Target coverage & outlook', desc: `${m.elapsedPct == null ? 'Where the project stands against its target' : m.phase}${m.weeksLeft != null ? ` · ${num(m.weeksLeft)} week${m.weeksLeft === 1 ? '' : 's'} remaining` : ''}.`,
       body: m.target ? `<div class="duo"><div><span class="big">${m.coveragePct}%</span><span class="of">target covered${!filtered && m.promised ? ' (actual + pipeline)' : ''}</span></div><div><span class="big dim">${num(m.gap)}</span><span class="of">${m.gap ? 'remaining to target' : 'target reached'}</span></div></div>`
         : '<p class="ph">Add target & dates in Settings for coverage tracking.</p>',
       info: 'Variance = Target − Actual. Coverage = (Actual + Promised Pipeline) ÷ Target, accounting for S-curve late registration surges.',
@@ -509,7 +501,7 @@ export function renderProject(root, id) {
     const blk = (q, x, y, drillB, drillA, extra = '') => `<section class="qcard ba"><header><h3>${esc(q)}</h3></header>
       <div class="ba-n"><div>${drillB ? big(num(x), drillB, 'dim') : `<span class="big dim">${x == null ? '—' : num(x)}</span>`}<span class="of">before</span></div><span class="ba-arrow" aria-hidden="true">→</span>
       <div>${drillA ? big(num(y), drillA) : `<span class="big">${y == null ? '—' : num(y)}</span>`}<span class="of">after${x ? ` · ${pct(y || 0, x)}% kept` : ''}</span></div></div>${extra}</section>`;
-    const share = (o, k) => { const t = (o.girls || 0) + (o.boys || 0); return t ? Math.round((o[k] || 0) / t * 100) : null; };
+    const share = (o, k) => { const t = (o.girls || 0) + (o.boys || 0); return t ? genderPcts(o.girls || 0, o.boys || 0)[k + 'Pct'] : null; };
     const govRate = Object.entries(data.byGovernorate || {}).filter(([g, n]) => g !== 'Needs review' && n >= 3).map(([g, n]) => [g, Math.round(paid().filter(t => t.governorate === g && t.stage && t.stage !== 'Registered').length / n * 100), n]).sort((x, y) => y[1] - x[1]);
     const lvRate = k => (b[k] ? pct(a[k], b[k]) : null);
 
@@ -748,6 +740,7 @@ export function renderProject(root, id) {
 
   function draw() {
     const view = root.querySelector('#view');
+    if (noSheet) { view.innerHTML = '<div class="grid q-grid"><section class="qcard wide"><header><h3>No registration sheet linked yet</h3></header><p class="ph">This project has no numbers to show. Add its sheet link in Settings and the numbers, charts and infographic appear here.</p></section></div>'; return; }
     if (me.viewer && tab === 'details') tab = 'overview';
     view.innerHTML = tab === 'details' ? details()
       : tab === 'filtration' ? filtration()
@@ -823,7 +816,7 @@ export function renderProject(root, id) {
   };
 
   const openDrill = d => { if (!d?.key || !DRILLS[d.key]) return; if (me.viewer && !['teams', 'today', 'day', 'track', 'level', 'approved', 'gov', 'stage'].includes(d.key)) return; DRILLS[d.key](d.value); };
-  let loaded = false;
+  let loaded = false, noSheet = false;
   const onDrill = e => { if (loaded) openDrill(e.detail); else sessionStorage.setItem('marsad.drill', JSON.stringify(e.detail)); };
   addEventListener('marsad:drill', onDrill);
 
@@ -832,7 +825,7 @@ export function renderProject(root, id) {
     const sig = JSON.stringify([m?.view, d?.updated, d?.teams, d?.promised, d?.kitShipping?.left, d?.questions?.waiting, d?.matching, d?.approved]);
     if (!force && sig === renderedSig) return;
     renderedSig = sig;
-    me = m; data = d || {};
+    me = m; data = d || {}; if (data.updated || data.teams != null) noSheet = false;
     root.querySelector('#tab-details').hidden = !!me.viewer;
     if (data.updated) root.querySelector('#upd').textContent = 'Updated ' + new Date(data.updated).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
     draw();
@@ -850,9 +843,9 @@ export function renderProject(root, id) {
       apply(m, JSON.parse(JSON.stringify(d)));
       emitSync('ok');
     } else if (!loadErr) {
+      noSheet = true;
       apply(m, {});
       emitSync('ok');
-      root.querySelector('#view').insertAdjacentHTML('afterbegin', '<p class="loaderr" role="status"><b>No registration sheet linked yet.</b> Add the sheet link in Settings to see live numbers.</p>');
     } else {
       emitSync('error', loadErr);
     }

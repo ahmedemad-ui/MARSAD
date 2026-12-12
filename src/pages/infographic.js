@@ -1,6 +1,6 @@
 // Infographic tab: live dark-theme Data Analysis & visual dashboard inside the app,
 // plus crisp white A4 printable styling when exported to PDF via infographicDoc().
-import { metrics, NOTES, daysSinceOpen, beforeAfter, pct, LEVEL_NAMES } from '../lib/insight.js';
+import { metrics, NOTES, daysSinceOpen, beforeAfter, pct, split100, LEVEL_NAMES } from '../lib/insight.js';
 import { esc, num } from './ui.js';
 
 const C = {
@@ -10,8 +10,8 @@ const C = {
   // "All teams" (not split by GP/STEM) is a neutral, so it never looks like GP or STEM. Set per theme below.
   all: 'var(--ig-all)', all2: 'var(--ig-all2)'
 };
-// Competition classes: a fixed colour per class name (never by rank), no status colours.
-const CLASS_COLORS = ['#7C63FF', '#2FC28B', '#3b82f6', '#ec4899', '#06b6d4', '#a3e635'];
+// Competition classes: a fixed colour per class name (never by rank), no status colours; past four, "Other".
+const CLASS_COLORS = ['#7C63FF', '#f47230', '#00b894', '#d28e05']; // checked for colour blindness, light and dark; no pink or blue, so it never looks like girls / boys
 
 const BASE_IG = `
 .ig{font-family:Manrope,Arial,Helvetica,sans-serif;font-size:13px;line-height:1.45}
@@ -29,10 +29,6 @@ const BASE_IG = `
 .ig .grid2 .ch{margin:0}
 .ig .ch h3{margin:0 0 2px;font-size:16px;font-weight:700}
 .ig .ch .q{margin:0 0 12px;font-size:12.5px}
-.ig .gauges{display:flex;justify-content:space-around;flex-wrap:wrap;gap:14px;padding:6px 0}
-.ig .gauge{text-align:center;min-width:118px}
-.ig .gauge b{display:block;font-size:12.5px;margin-top:6px}
-.ig .gauge small{font-size:11px}
 .ig .row{display:grid;grid-template-columns:138px 1fr auto;gap:10px;align-items:center;margin:7px 0}
 .ig .row .k{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ig .row .n{text-align:right;font-weight:700;font-size:12px;white-space:nowrap;min-width:84px}
@@ -94,52 +90,6 @@ export const IG_PDF_CSS = BASE_IG + `
 const note = x => x ? `<div class="note"><div><b>Missing</b><span>${esc(x.miss)}</span></div><div><b>Meaning</b><span>${esc(x.means)}</span></div><div><b>Action</b><span>${esc(x.todo)}</span></div></div>` : '';
 const chart = (title, q, body, nt) => `<section class="ch"><h3>${esc(title)}</h3><p class="q">${esc(q)}</p>${body}${note(nt)}</section>`;
 
-// A ring against a target. parts = the coloured pieces that add up to the value (e.g. GP + STEM = all teams),
-// so a total never borrows the colour of one of its parts.
-function radialGauge(value, max, label, sub, parts) {
-  if (!Array.isArray(parts)) parts = [{ v: value, c: parts || C.all }];
-  const shown = pct(value, max);
-  const r = 34, circ = 2 * Math.PI * r, scale = max ? Math.min(1, max / Math.max(value, 1)) : 0;
-  let off = 0;
-  const live = parts.filter(x => x.v > 0), gap = live.length > 1 ? 1.5 : 0;
-  const arcs = live.map(x => {
-    const len = Math.max(0, x.v / Math.max(max, 1) * scale * circ - gap);
-    const a = len > 0 ? `<circle cx="44" cy="44" r="${r}" fill="none" style="stroke:${x.c}" stroke-width="8" stroke-dasharray="${len.toFixed(1)} ${circ.toFixed(1)}" stroke-dashoffset="${(-off).toFixed(1)}" transform="rotate(-90 44 44)"/>` : '';
-    off += len + gap;
-    return a;
-  }).join('');
-  return `<div class="gauge">
-    <svg width="88" height="88" viewBox="0 0 88 88" role="img" aria-label="${esc(label)}: ${shown}%">
-      <circle class="ig-ring" cx="44" cy="44" r="${r}" fill="none" stroke-width="8"/>
-      ${arcs}
-      <text class="ig-num" x="44" y="49" text-anchor="middle" font-size="15" font-weight="700">${shown}%</text>
-    </svg>
-    <b>${esc(label)}</b>
-    <small>${esc(sub)}</small>
-  </div>`;
-}
-
-/** Girls and boys in one ring: girls in pink, boys in sky blue, each with its own share. */
-function genderGauge(girls, boys, label, sub) {
-  const g = girls || 0, b = boys || 0, tot = g + b;
-  const gp = pct(g, tot), bp = tot ? Math.round((100 - gp) * 10) / 10 : 0;
-  const r = 34, circ = 2 * Math.PI * r, gap = g && b ? 2 : 0;
-  const gLen = Math.max(0, gp / 100 * circ - gap), bLen = Math.max(0, bp / 100 * circ - gap);
-  const arc = (len, off, col) => len > 0 ? `<circle cx="44" cy="44" r="${r}" fill="none" stroke="${col}" stroke-width="8"
-        stroke-dasharray="${len.toFixed(1)} ${circ.toFixed(1)}" stroke-dashoffset="${(-off).toFixed(1)}" transform="rotate(-90 44 44)"/>` : '';
-  return `<div class="gauge">
-    <svg width="88" height="88" viewBox="0 0 88 88" role="img" aria-label="${esc(label)}: girls ${gp}%, boys ${bp}%">
-      <circle class="ig-ring" cx="44" cy="44" r="${r}" fill="none" stroke-width="8"/>
-      ${arc(gLen, gap / 2, C.girl)}
-      ${arc(bLen, gp / 100 * circ + gap / 2, C.boy)}
-      <circle cx="27" cy="38" r="3" fill="${C.girl}"/><text class="ig-num" x="47" y="42" text-anchor="middle" font-size="12.5" font-weight="700">${gp}%</text>
-      <circle cx="27" cy="53" r="3" fill="${C.boy}"/><text class="ig-num" x="47" y="57" text-anchor="middle" font-size="12.5" font-weight="700">${bp}%</text>
-    </svg>
-    <b>${esc(label)}</b>
-    <small>${esc(sub)}</small>
-  </div>`;
-}
-
 function donutChart(parts) {
   const tot = parts.reduce((s, x) => s + x.v, 0) || 1;
   const r = 36, circ = 2 * Math.PI * r;
@@ -156,7 +106,7 @@ function donutChart(parts) {
       ${segs}
       <text class="ig-num" x="48" y="53" text-anchor="middle" font-size="13" font-weight="700">${num(tot)}</text>
     </svg>
-    <div class="donut-leg">${parts.map(x => `<div><span><i style="background:${x.c}"></i>${esc(x.l)}</span><b>${num(x.v)} (${pct(x.v, tot)}%)</b></div>`).join('')}</div>
+    <div class="donut-leg">${(sh => parts.map((x, i) => `<div><span><i style="background:${x.c}"></i>${esc(x.l)}</span><b>${sh[i]}% <small>(${num(x.v)} of ${num(tot)})</small></b></div>`).join(''))(split100(parts.map(x => x.v)))}</div>
   </div>`;
 }
 
@@ -214,7 +164,7 @@ function trendSvg(days) {
   <p class="lg"><span><i style="background:${C.all}"></i>Running total since opening (its own scale: 0 to ${num(cum)})</span></p>`;
 }
 
-// A class keeps the same colour whatever its rank: colours go by class name in A–Z order; past six, "Other".
+// A class keeps the same colour whatever its rank: colours go by class name in A–Z order; past four, "Other".
 function classParts(tr) {
   const names = tr.map(x => x[0]).sort((a, b) => a.localeCompare(b));
   const col = l => CLASS_COLORS[names.indexOf(l)];
@@ -230,26 +180,15 @@ export function infographic(p, data, who = '') {
   out.push(`<div class="hd"><div><span class="mk">M A R S A D · VISUAL ANALYTICS</span><h2>${esc(p.name)}</h2></div><div class="dt">${esc(m.phase)}<br>${esc(when)}</div></div>`);
 
   out.push(`<div class="kpis">
-    <div class="kpi"><div><b>${num(m.v)}</b><span>${esc(m.unit)}</span></div></div>
-    <div class="kpi"><div><b>${m.target ? pct(m.v, m.target) + '%' : '—'}</b><span>Target progress${m.promised ? ` · ${m.coveragePct}% w/ pipeline` : ''}</span></div></div>
-    <div class="kpi"><div><b>${num(m.todayNew)}</b><span>Registered today (${m.perDay}/day avg)</span></div></div>
-    <div class="kpi"><div><b>${m.girlsPct != null ? `${m.girlsPct}% · ${m.boysPct ?? '—'}%` : (m.people ? num(m.people) : '—')}</b><span>${m.girlsPct != null ? `Girls · Boys (${num(m.gendered ?? m.people)} members)` : 'Members'}</span></div></div>
+    <div class="kpi"><div><b>${num(m.v)}</b><span>${esc(m.unit)}${m.last != null ? ` · last year ${num(m.last)}` : ''}</span></div></div>
+    <div class="kpi"><div><b>${m.target ? pct(m.v, m.target) + '%' : '—'}</b><span>${m.target ? `of target (${num(m.v)} of ${num(m.target)})` : 'No target set'}</span></div></div>
+    <div class="kpi"><div><b>${num(m.weekNew)}</b><span>New in the last 7 days · ${num(m.prev || 0)} the 7 days before</span></div></div>
+    <div class="kpi"><div><b>${m.girlsPct != null ? `${m.girlsPct}%` : (m.people ? num(m.people) : '—')}</b><span>${m.girlsPct != null ? `Girls (${num(m.girls)} of ${num(m.gendered ?? m.people)} members)` : 'Members'}</span></div></div>
   </div>`);
 
-  const gauges = [];
   const gpN = m.byLevel?.GP || 0, stN = m.byLevel?.STEM || 0, restN = Math.max(0, m.v - gpN - stN);
   const split = [{ v: gpN, c: C.gp }, { v: stN, c: C.stem }, { v: restN, c: C.all }];
   const range = (a, b) => a === b ? num(a) : `${num(a)}–${num(b)}`;
-  if (m.range) {
-    const P = m.range.parts;
-    gauges.push(radialGauge(m.v, m.range.low, 'All teams vs target', `${num(m.v)} of ${num(m.range.low)} (target ${range(m.range.low, m.range.high)})`, split));
-    gauges.push(radialGauge(gpN, P.GP[0], LEVEL_NAMES.GP, `${num(gpN)} of ${num(P.GP[0])} (target ${range(P.GP[0], P.GP[1])})`, C.gp));
-    gauges.push(radialGauge(stN, P.STEM[0], LEVEL_NAMES.STEM, `${num(stN)} of ${num(P.STEM[0])} (target ${range(P.STEM[0], P.STEM[1])})`, C.stem));
-  } else if (m.target) {
-    gauges.push(radialGauge(m.v, m.target, 'Teams vs target', `${num(m.v)} of ${num(m.target)}`, (gpN || stN) ? split : C.all));
-    if (m.promised) gauges.push(radialGauge(m.v + m.promised, m.target, 'With promised teams', `${num(m.v)} so far + ${num(m.promised)} promised, of ${num(m.target)}`, [{ v: m.v, c: C.all }, { v: m.promised, c: C.all2 }]));
-  }
-  if (m.girlsPct != null) gauges.push(genderGauge(m.girls || 0, m.boys != null ? m.boys : Math.max(0, (m.gendered || m.people || 0) - (m.girls || 0)), 'Girls · Boys', `${num(m.girls)} girls · ${m.boys != null ? num(m.boys) : '—'} boys`));
 
   // Each bar is drawn against ITS OWN target (its own scale), and every row says "now / target" in words.
   const vs = (v, a, b) => `${num(v)} / ${range(a, b)} (${pct(v, a)}%)`;
@@ -257,36 +196,36 @@ export function infographic(p, data, who = '') {
   const marks = (ly) => `<p class="lg"><span><em class="lo"></em>Target low end</span><span><em class="hi"></em>Target high end</span>${ly ? '<span><em class="ly"></em>Last year\'s final count</span>' : ''}</p>`;
   const segLegend = (gpN || stN) ? `<p class="lg"><span><i style="background:${C.gp}"></i>${esc(LEVEL_NAMES.GP)}</span><span><i style="background:${C.stem}"></i>${esc(LEVEL_NAMES.STEM)}</span>${restN ? `<span><i style="background:${C.all}"></i>No track yet (${num(restN)})</span>` : ''}</p>` : '';
   const anyLy = m.last != null || m.lastByLevel?.GP != null || m.lastByLevel?.STEM != null;
+  // One scale for every row (a shorter bar always means fewer teams); each row's lines are its own target.
+  const S = m.range ? scaleOf(m.range.high, m.v, m.last) : 1;
   const targetBars = m.range
-    ? hbar('All teams', m.v, scaleOf(m.range.high, m.v, m.last), { parts: split, lo: m.range.low, hi: m.range.high, ly: m.last, right: vs(m.v, m.range.low, m.range.high) })
-      + hbar(LEVEL_NAMES.GP, gpN, scaleOf(m.range.parts.GP[1], gpN, m.lastByLevel?.GP), { color: C.gp, lo: m.range.parts.GP[0], hi: m.range.parts.GP[1], ly: m.lastByLevel?.GP, right: vs(gpN, m.range.parts.GP[0], m.range.parts.GP[1]) })
-      + hbar(LEVEL_NAMES.STEM, stN, scaleOf(m.range.parts.STEM[1], stN, m.lastByLevel?.STEM), { color: C.stem, lo: m.range.parts.STEM[0], hi: m.range.parts.STEM[1], ly: m.lastByLevel?.STEM, right: vs(stN, m.range.parts.STEM[0], m.range.parts.STEM[1]) })
+    ? hbar('All teams', m.v, S, { parts: split, lo: m.range.low, hi: m.range.high, ly: m.last, right: vs(m.v, m.range.low, m.range.high) })
+      + hbar(LEVEL_NAMES.GP, gpN, S, { color: C.gp, lo: m.range.parts.GP[0], hi: m.range.parts.GP[1], ly: m.lastByLevel?.GP, right: vs(gpN, m.range.parts.GP[0], m.range.parts.GP[1]) })
+      + hbar(LEVEL_NAMES.STEM, stN, S, { color: C.stem, lo: m.range.parts.STEM[0], hi: m.range.parts.STEM[1], ly: m.lastByLevel?.STEM, right: vs(stN, m.range.parts.STEM[0], m.range.parts.STEM[1]) })
       + segLegend + marks(anyLy)
     : (m.target ? hbar('Teams so far', m.v, scaleOf(m.target, m.v, m.last), { parts: (gpN || stN) ? split : null, hi: m.target, ly: m.last, right: `${num(m.v)} / ${num(m.target)} (${pct(m.v, m.target)}%)` })
       + (m.promised ? hbar('With promised', m.v + m.promised, scaleOf(m.target, m.v + m.promised, m.last), { parts: [{ v: m.v, c: C.all }, { v: m.promised, c: C.all2 }], hi: m.target, right: `${num(m.v + m.promised)} / ${num(m.target)} (${pct(m.v + m.promised, m.target)}%)` }) : '')
       + segLegend + `<p class="lg"><span><em class="hi"></em>Target</span>${m.last != null ? '<span><em class="ly"></em>Last year\'s final count</span>' : ''}${m.promised ? `<span><i style="background:${C.all2}"></i>Promised, not registered yet</span>` : ''}</p>` : '<p class="q">No target configured.</p>');
 
-  out.push(chart('Target Achievement & Outlook', `Rings: % = teams so far ÷ the low end of the target${m.range ? '' : ''}. Bars: each row is measured against its own target, so read a bar against its own lines, not against the other rows${m.weeksLeft != null ? ` · ${num(m.weeksLeft)} weeks left` : ''}.`,
-    `<div class="gauges">${gauges.join('')}</div><div style="margin-top:12px">${targetBars}</div>`,
+  const tgtLow = m.range ? m.range.low : m.target;
+  out.push(chart(tgtLow ? `${pct(m.v, tgtLow)}% of the target so far` : 'Teams against target', `% = teams so far ÷ ${m.range ? 'the low end of the target' : 'the target'}. All bars share one scale; the lines on each row are that row's own target${m.weeksLeft != null ? ` · ${num(m.weeksLeft)} weeks left` : ''}.`,
+    targetBars,
     NOTES.target(m)));
 
-  out.push(chart('Teams per day since opening', `Each day's new teams, and the running total since ${days[0] ? new Date(days[0][0] + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'opening'}. Last 7 days: ${num(m.weekNew)}${m.prev ? ` (the 7 days before: ${num(m.prev)})` : ''}.`,
+  out.push(chart(m.prev ? `${num(m.weekNew)} new teams this week, ${m.weekNew >= m.prev ? 'up' : 'down'} from ${num(m.prev)}` : `${num(m.weekNew)} new teams in the last 7 days`, `Each day's new teams, and the running total since ${days[0] ? new Date(days[0][0] + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'opening'}. Last 7 days: ${num(m.weekNew)}${m.prev ? ` (the 7 days before: ${num(m.prev)})` : ''}.`,
     trendSvg(days), NOTES.speed(m)));
 
   const halves = [];
-  if (m.byLevel && (m.byLevel.GP || m.byLevel.STEM)) {
-    halves.push(chart('Segment Distribution (STEM vs GP)', 'Share of registered teams by track.',
-      donutChart([{ l: 'GP (University)', v: m.byLevel.GP || 0, c: C.gp }, { l: 'STEM (School)', v: m.byLevel.STEM || 0, c: C.stem }]), NOTES.levels(m)));
-  } else if (Object.keys(data.byTrack || {}).length) {
+  if (!(m.byLevel && (m.byLevel.GP || m.byLevel.STEM)) && Object.keys(data.byTrack || {}).length) {
     const tr = Object.entries(data.byTrack).sort((a, b) => b[1] - a[1]);
-    halves.push(chart('Class / Track Breakdown', 'Share across competition classes.',
+    halves.push(chart(tr[1] && tr[1][1] === tr[0][1] ? `${tr[0][0]} and ${tr[1][0]} are the biggest classes` : `${tr[0][0]} is the biggest class`, 'Share of teams across competition classes.',
       donutChart(classParts(tr)), null));
   }
   if (m.girlsPct != null) {
-    halves.push(chart('Girls and boys', `${num(m.girls)} girls (${m.girlsPct}%) · ${m.boys != null ? num(m.boys) : '—'} boys (${m.boysPct ?? '—'}%).`,
+    halves.push(chart(`Girls are ${m.girlsPct}% of members`, `${num(m.girls)} girls and ${m.boys != null ? num(m.boys) : '—'} boys, of ${num(m.gendered ?? m.people)} members with gender filled.`,
       donutChart([{ l: 'Girls', v: m.girls || 0, c: C.girl }, { l: 'Boys', v: m.boys || 0, c: C.boy }]), NOTES.girls(m)));
   } else if (p.kind === 'robotics' && data.pending != null) {
-    halves.push(chart('Conversion Funnel (Paid vs Pending)', 'Teams with numeric Order ID vs awaiting payment.',
+    halves.push(chart(`${pct(m.v, m.v + data.pending)}% of registered teams have paid`, 'Paid teams (numeric Order ID) and teams still waiting to pay.',
       donutChart([{ l: 'Paid teams', v: m.v, c: C.all }, { l: 'Pending payment', v: data.pending, c: C.warn }]), null));
   }
   if (halves.length === 2) out.push(`<div class="grid2">${halves[0]}${halves[1]}</div>`); else out.push(...halves);
@@ -303,19 +242,19 @@ export function infographic(p, data, who = '') {
           return `<div class="row"><span class="k">${esc(k)}</span><div class="trk"><i style="width:${w(o.GP + o.STEM)}%;background:${C.stem}"></i><i style="width:${w(o.GP)}%;background:${C.gp}"></i></div><span class="n">${num(v)} <small>teams · GP ${num(o.GP)} · STEM ${num(o.STEM)}</small></span></div>`; }).join('')
         + `<p class="lg"><span><i style="background:${C.gp}"></i>GP (university)</span><span><i style="background:${C.stem}"></i>STEM (school)</span></p>`
       : g.map(([k, v]) => hbar(k, v, max)).join('');
-    row4.push(chart('Geographic Distribution (Top Governorates)', `${num(m.govs.length)} governorate(s) represented${split ? ' — total, GP and STEM' : ''}.`, bars, NOTES.govs(m)));
+    row4.push(chart(g[1] && g[1][1] === g[0][1] ? `${g[0][0]} and ${g[1][0]} lead with ${pct(g[0][1], m.v)}% of teams each` : `${g[0][0]} leads with ${pct(g[0][1], m.v)}% of teams`, `Top governorates · ${num(m.govs.length)} governorate(s) so far${split ? ' — total, GP and STEM' : ''}.`, bars, NOTES.govs(m)));
   } else if (Object.keys(data.byEmirate || {}).length) {
     const em = Object.entries(data.byEmirate).sort((a, b) => b[1] - a[1]);
     const max = em[0]?.[1] || 1;
-    row4.push(chart('Emirates Breakdown', 'Teams by emirate.', em.map(([k, v]) => hbar(k, v, max)).join(''), null));
+    row4.push(chart(`${em[0][0]} leads the emirates`, 'Teams by emirate.', em.map(([k, v]) => hbar(k, v, max)).join(''), null));
   }
   if (m.approved != null) {
     const ba = beforeAfter(data), max = Math.max(1, ba.before.teams);
-    row4.push(chart('Filtration Funnel', 'Registered vs approved teams passing quality rules.',
+    row4.push(chart(`${pct(m.approved, ba.before.teams)}% of registered teams passed filtration`, 'Registered teams and the teams approved after filtration.',
       hbar('Registered', ba.before.teams, max, { color: C.all2 }) + hbar('Approved', m.approved, max, { color: C.all, right: `${num(m.approved)} (${pct(m.approved, ba.before.teams)}% of registered)` }),
       NOTES.filtration(m)));
   }
-  if (row4.length === 2) out.push(`<div class="grid2">${row4[0]}${row4[1]}</div>`); else out.push(...row4);
+  out.push(...row4); // full width: half-width rows squeezed the bars to a few pixels
 
   out.push(`<div class="ft"><span>Prepared by ${esc(who || 'MARSAD')}</span><span>MARSAD · GIE Management Analytics · ${esc(when)}</span></div>`);
   return `<div class="ig">${out.join('')}</div>`;
@@ -323,4 +262,5 @@ export function infographic(p, data, who = '') {
 
 export const IG_CSS = IG_SCREEN_CSS;
 /** The infographic as a printable light-background page (for PDF export). */
-export const infographicDoc = (p, data, who) => `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:10mm}body{margin:0;background:#fff}${IG_PDF_CSS}</style></head><body>${infographic(p, data, who)}</body></html>`;
+// PDF makers do not all read CSS variables inside SVG, so the PDF gets the real colours.
+export const infographicDoc = (p, data, who) => `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:10mm}body{margin:0;background:#fff}${IG_PDF_CSS}</style></head><body>${infographic(p, data, who).replaceAll('var(--ig-all2)', '#cbd5e1').replaceAll('var(--ig-all)', '#475569')}</body></html>`;

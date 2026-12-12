@@ -36,7 +36,7 @@ ok(F.overview.governorates.rows['Not clear yet (needs review)'].total === 2, 'Ne
 ok(F.overview.governorates.governorates_count === govRows(teams).filter(([k]) => k !== 'Needs review').length, 'governorates count = screen');
 const days = daysSinceOpen(P, iot), ps = Object.values(F.overview.speed.per_day).reduce((a, b) => a + b, 0);
 ok(ps === days.reduce((a, d) => a + d[1], 0), 'pace per day = screen bars');
-ok(F.overview.passed_filtration.passed === 5 && F.overview.passed_filtration.percent === 62.5, 'passed filtration 5 of 8 (62.5%)');
+ok(F.overview.passed_filtration.passed === 5 && F.overview.passed_filtration.percent === 63, 'passed filtration 5 of 8 (63%)');
 ok(F.after_filtration.summary.passed === approvedOf(iot).length, 'After filtration passed = screen');
 const ba = beforeAfter(iot);
 ok(F.after_filtration.before_after.teams.before === ba.before.teams && F.after_filtration.before_after.teams.after === ba.after.teams, 'before/after = screen');

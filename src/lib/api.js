@@ -262,7 +262,7 @@ function demoIdeas(n, seed) {
   const count = (list, f) => list.reduce((m, t) => { const k = f(t); if (k) m[k] = (m[k] || 0) + 1; return m; }, {});
   const people = teams.reduce((s, t) => s + t.people, 0), girls = teams.reduce((s, t) => s + t.girls, 0), boys = people - girls;
   const wk = Date.now() - 7 * 864e5, wk2 = Date.now() - 14 * 864e5, day = t => new Date(t.date + 'T00:00').getTime();
-  return { teams: n, people, girls, boys, girlsPct: Math.round(girls / people * 1000) / 10, boysPct: Math.round((100 - girls / people * 100) * 10) / 10, byLevel: count(teams, t => t.level), byTrack: count(teams, t => t.track), byGovernorate: count(teams, t => t.governorate), byDay: count(teams, t => t.date),
+  return { teams: n, people, girls, boys, girlsPct: Math.round(girls / people * 100), boysPct: 100 - Math.round(girls / people * 100), byLevel: count(teams, t => t.level), byTrack: count(teams, t => t.track), byGovernorate: count(teams, t => t.governorate), byDay: count(teams, t => t.date),
     weekNew: teams.filter(t => day(t) >= wk).length, prevWeekNew: teams.filter(t => day(t) >= wk2 && day(t) < wk).length, duplicates: Math.round(n * .04), hiddenTests: 0,
     funnel: [{ stage: 'Registered', n }, { stage: 'Approved', n: teams.filter(t => t.stage === 'Approved').length }],
     lists: { teams, questions: [] }, updated: new Date().toISOString() };
