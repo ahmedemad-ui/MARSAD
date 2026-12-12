@@ -62,7 +62,7 @@ const BASE_IG = `
 .ig .tgr .trk{position:relative;border-radius:99px;overflow:hidden}
 .ig .tgr .trk i{position:absolute;inset:0 auto 0 0;border-radius:99px}
 .ig .tg1{height:14px}.ig .tg2{height:8px;margin-top:6px}.ig .tg2 i{background:#7c84a8}
-.ig .tgl{margin:4px 0 0;font-size:12px;line-height:1.45}.ig .tgl.sm{margin-top:6px;font-size:11.5px}.ig .tgl.lead{margin:0 0 2px}
+.ig .tgl{margin:4px 0 0;font-size:12px;line-height:1.45}.ig .tgl.tsm{margin-top:6px;font-size:11.5px}.ig .tgl.lead{margin:0 0 2px}
 .ig .sub{margin:0 0 10px 148px;font-size:11.5px}
 .ig .lyl i{border-radius:2px}
 .ig .ft{font-size:10.5px;padding-top:10px;margin-top:8px;display:flex;justify-content:space-between}
@@ -249,7 +249,7 @@ export function infographic(p, data, who = '') {
       return `<div class="tgr"><div class="tgh"><b>${esc(label)}</b></div>
         <div class="trk tg1"><i style="width:${w(v)}%;background:${color}"></i></div><p class="tgl now">This year (first ${dd} days): <b>${num(v)} ${u} · ${pct(v, lo)}% of target</b></p>
         <div class="trk tg2"><i style="width:${w(ly)}%"></i></div><p class="tgl">Last year (first ${dd} days): <b>${num(ly)} ${u} · ${pct(ly, lo)}% of target</b></p>
-        <p class="tgl sm">Target ${num(lo)}–${num(hi)} ${u} · ${v < lo ? `${num(lo - v)} ${u} still needed` : 'target reached'}</p></div>`;
+        <p class="tgl tsm">Target ${num(lo)}–${num(hi)} ${u} · ${v < lo ? `${num(lo - v)} ${u} still needed` : 'target reached'}</p></div>`;
     };
     const P = m.range.parts;
     out.push(chart('How close are we to the target?',
