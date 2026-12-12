@@ -7,7 +7,7 @@ import { reportMessage } from '../lib/report.js';
 import { session } from '../lib/auth.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num, loader } from './ui.js';
 import { logoImg } from '../lib/logos.js';
-import { decisionsOf, sameDay, pct } from '../lib/insight.js';
+import { decisionsOf, sameDay, pct, daysSinceOpen } from '../lib/insight.js';
 
 export function renderHome(root) {
   root.innerHTML = topbar('home') + `<main class="page home">${loader()}</main>`;
@@ -45,7 +45,7 @@ export function renderHome(root) {
         ${r.sd ? `<span class="of ex">${num(r.v)} teams registered in the first ${num(r.sd.day)} days of registration. Last year's first ${num(r.sd.day)} days: ${num(r.sd.at.all)} teams, so ${r.v - r.sd.at.all >= 0 ? `${num(r.v - r.sd.at.all)} teams more` : `${num(r.sd.at.all - r.v)} teams fewer`} this year. The bar is full at the minimum target (${num(r.target)} teams).</span>` : ''}
         ${r.p.kind === 'robotics' && r.s.pending ? `<span class="wk warnt">+${num(r.s.pending)} ${r.s.pending === 1 ? 'team' : 'teams'} registered but not paid yet</span>` : ''}` : `<span class="big dim">—</span>
         <span class="of">Registration sheet not connected yet</span>`}
-        ${r.s.weekNew ? `<span class="wk">+${num(r.s.weekNew)} ${r.s.weekNew === 1 ? 'team' : 'teams'} in the last 7 days</span>` : ''}
+        ${(w => w ? `<span class="wk">+${num(w)} ${w === 1 ? 'team' : 'teams'} in the last 7 days</span>` : '')(r.s.byDay ? daysSinceOpen(r.p, r.s).slice(-7).reduce((t, d) => t + d[1], 0) : (r.s.weekNew || 0))}
       </a>`;
     const smallCard = (r, line) => `<a class="pcard small" href="#/p/${r.p.id}">
         <span class="logo">${logoImg(r.p)}</span>
