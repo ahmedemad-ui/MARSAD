@@ -1469,18 +1469,18 @@ function pmpFallbackAnalysis_(facts) {
     govs.length ? ('Active reach across ' + govs.length + ' governorate(s), expanding regional STEM & innovation footprint.') : 'Creates reusable outreach contacts across schools and centers.'
   ];
   var weaknesses = [];
-  if (pending > 0) weaknesses.push(pending + ' team(s) started registration but have not completed payment yet — immediate conversion opportunity.');
+  if (pending > 0) weaknesses.push(pending + (pending === 1 ? ' team registered but has' : ' teams registered but have') + ' not paid yet. Each one is a warm lead to convert.');
   if (govs.length > 0 && govs.length < 10) weaknesses.push('Geographic concentration in ' + govs.length + ' governorate(s); other governorates remain under-penetrated.');
   if (facts.websiteMessages && facts.websiteMessages.waiting > 0) weaknesses.push(facts.websiteMessages.waiting + ' website inquiry(ies) are still waiting for a reply.');
   if (!weaknesses.length) weaknesses.push('Early-phase S-curve volume: student competitions typically concentrate sign-ups near the closing deadline, requiring proactive pipeline tracking.');
   var fix = [];
-  if (pending > 0) fix.push('Run direct phone/WhatsApp follow-up on all ' + pending + ' unpaid registrations to convert warm leads.');
+  if (pending > 0) fix.push('Call or WhatsApp ' + (pending === 1 ? 'the unpaid team' : 'all ' + pending + ' unpaid teams') + ' this week to convert them.');
   if (facts.websiteMessages && facts.websiteMessages.waiting > 0) fix.push('Clear the ' + facts.websiteMessages.waiting + ' pending website inquiries using verified competition facts.');
   fix.push('Track weekly school/university outreach commitments in the pipeline rather than relying solely on linear daily averages.');
   var grow = [
     'Leverage top-performing ' + (topTrack ? topTrack[0] : 'active') + ' supervisors and alumni ambassadors for peer referrals.',
     'Target under-represented governorates with focused info sessions and ready-to-share competition handbooks.',
-    'Package early traction metrics and female participation (' + (facts.girlsPct != null ? facts.girlsPct + '%' : 'tracked') + ') for sponsor outreach.'
+    (facts.girlsPct != null ? 'Package early traction and female participation (' + facts.girlsPct + '%) for sponsor outreach.' : 'Package early traction numbers for sponsor outreach.')
   ];
   return {
     headline: facts.project + ' — ' + v + ' teams' + (tgt ? ' (' + pct + '% of target)' : '') + ' · Executive Data Analysis',
