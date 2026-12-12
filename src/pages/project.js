@@ -434,7 +434,7 @@ export function renderProject(root, id) {
       // Same look as the other lists (governorates, classes): one row per day, tap it to see that day's teams.
       const dayRows = list => { const top = Math.max(...list.map(d => d.n), hd.need, 1);
         return `<ul class="hbars hd-rows">${list.map(d => `<li class="drill" tabindex="0" role="button" data-drill="day" data-v="${d.date}" aria-label="Show the ${tu} of ${fmtDay(d.date)}"><span class="k">${fmtDay(d.date)}</span><span class="t"><i style="width:${d.n / top * 100}%"></i></span><b>${num(d.n)}</b><span class="r">${why(d)}</span></li>`).join('')}</ul>`; };
-      const rule = hd.fromSettings ? `${num(hd.need)} ${tu} or more (the number in Settings)` : `${num(hd.need)} ${tu} or more: double the daily average (${hd.avg} a day). You can set your own number in Settings`;
+      const rule = hd.fromSettings ? `${num(hd.need)} ${tu} or more a day` : `${num(hd.need)} ${tu} or more: double the daily average (${hd.avg} a day). You can set your own number in Settings`;
       cards.push(qcard({ q: 'Which days brought the most teams, and why?',
         desc: `A high day = ${rule}. Under each day: what its ${tu} have in common. Tap a day to see its ${tu}.`,
         body: hd.list.length ? dayRows(hd.list)

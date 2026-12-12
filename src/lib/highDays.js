@@ -28,9 +28,14 @@ function groups(list, keyOf, labelOf = keyOf) {
  * @param p project · @param data project data (lists.teams with date, org, supervisor, governorate, level, source)
  * @param days [[yyyy-mm-dd, n], …] since opening (daysSinceOpen) · @param m metrics (opens, closes)
  */
+// Ahmed's numbers (Dec 13): a high day from 10 teams for these idea projects, 3 paid teams for robotics.
+// The rest have no number yet (double the daily average). A number written in Settings wins.
+export const HIGH_DAY = { 'safe-ai': 10, deeptech: 10, 'iot-eg': 10, 'iot-ae': 10, 'seaperch-na': 3, minesweepers: 3, 'metal-monsters': 3 };
+
 export function highDays(p, data, days, m = {}, setNum = null) {
   const robo = p.kind === 'robotics';
   const floor = robo ? 2 : 3; // never call a 1-team day busy
+  if (!(+setNum > 0)) setNum = HIGH_DAY[p.id];
   const fromSettings = +setNum > 0;
   const total = days.reduce((s, d) => s + d[1], 0);
   const avg = days.length ? total / days.length : 0;

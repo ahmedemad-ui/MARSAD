@@ -5,6 +5,7 @@ import { saveProjectSettings, getMe, isDemo } from '../lib/api.js';
 import { topbar, wireTopbar, esc } from './ui.js';
 import { statusOf } from '../lib/status.js';
 import { logoImg, logoSrc, shapeLogo, uploadLogo, resetLogo, hasCustomLogo } from '../lib/logos.js';
+import { HIGH_DAY } from '../lib/highDays.js';
 
 export function renderSettings(root) {
   getMe().then(m => { const canSet = isDemo() ? !!m.admin : !!(m.owner ?? (m.superAdmin && m.view === 'admin')); if (!canSet) location.hash = '/home'; else if (m.open?.length) root.querySelectorAll('#open input').forEach(c => { c.checked = m.open.includes(c.value); }); }).catch(() => {});
@@ -57,7 +58,7 @@ export function renderSettings(root) {
           <fieldset class="set-sec"><legend>Targets, Dates${p.kind === 'robotics' ? ' &amp; Kits' : ''}</legend>
             <div class="set-grid">
               <label>Target (teams)<input type="number" name="target" value="${esc(s.target || '')}" placeholder="${p.target?.total || (p.lastYear?.total ? Math.round(p.lastYear.total * 1.1) : '')}"></label>
-              <label>High day from (teams)<input type="number" min="1" name="highDay" value="${esc(s.highDay || '')}" placeholder="Auto: double the daily average"></label>
+              <label>High day from (teams)<input type="number" min="1" name="highDay" value="${esc(s.highDay || '')}" placeholder="${HIGH_DAY[p.id] || 'Auto: double the daily average'}"></label>
               <label>Opens<input type="date" name="opens" value="${esc(d.opens || '')}"></label>
               <label>Closes<input type="date" name="closes" value="${esc(d.closes || '')}"></label>
               <label>Event / done<input type="date" name="done" value="${esc(d.done || '')}"></label>
