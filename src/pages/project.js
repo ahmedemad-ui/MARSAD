@@ -186,10 +186,14 @@ export function renderProject(root, id) {
     const list = visibleProjects(me);
     swMenu.innerHTML = list.map(x => `<a role="menuitem" href="#/p/${x.id}" class="${x.id === id ? 'cur' : ''}">${logoImg(x).slice(0, -1)}><span>${esc(x.name)}</span></a>`).join('');
     swMenu.hidden = false;
+    // Phones: the menu spans the screen width just under the button, so no project name is cut off.
+    if (innerWidth <= 720) { const b = swBtn.getBoundingClientRect().bottom; swMenu.style.top = b + 'px'; swMenu.style.maxHeight = Math.max(240, innerHeight - b - 24) + 'px'; }
+    else { swMenu.style.top = ''; swMenu.style.maxHeight = ''; }
     swBtn.setAttribute('aria-expanded', 'true');
   };
   const onDocClick = e => { if (!e.target.closest('#pswitch-wrap')) closeMenu(); };
   document.addEventListener('click', onDocClick);
+  addEventListener('scroll', () => { if (!swMenu.hidden && innerWidth <= 720) closeMenu(); }, { passive: true });
 
   root.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
     tab = b.dataset.tab;

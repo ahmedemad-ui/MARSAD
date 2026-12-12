@@ -46,7 +46,8 @@ function route() {
   window.scrollTo(0, 0);
 }
 
-addEventListener('hashchange', route);
+// Moving to another page closes any open list or email panel, so it never stays over the new page.
+addEventListener('hashchange', () => { document.querySelectorAll('.drawer,.compose').forEach(e => e.remove()); document.body.style.overflow = ''; route(); });
 addEventListener('marsad:reload', route);
 // Desktop: read the saved sign-in and the backend address first, then show the first screen.
 initDesktop().catch(() => {}).finally(route);
