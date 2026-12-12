@@ -763,7 +763,13 @@ export function renderProject(root, id) {
 
   function draw() {
     const view = root.querySelector('#view');
-    if (noSheet) { view.innerHTML = '<div class="grid q-grid"><section class="qcard wide"><header><h3>No registration sheet linked yet</h3></header><p class="ph">This project has no numbers to show. Add its sheet link in Settings and the numbers, charts and infographic appear here.</p></section></div>'; return; }
+    if (noSheet) {
+      const ended = ['closed', 'done'].includes(st.key), fin = p.lastYear?.total;
+      view.innerHTML = ended && fin
+        ? `<div class="grid q-grid"><section class="qcard wide"><header><h3>${esc(st.label)} with ${num(fin)} teams</h3></header><p class="ph">This project has ended. Its final count was ${num(fin)} teams. Its registration sheet is not linked in Settings, so there are no charts for it. Add the sheet link in Settings to see them.</p></section></div>`
+        : '<div class="grid q-grid"><section class="qcard wide"><header><h3>No registration sheet linked yet</h3></header><p class="ph">This project has no numbers to show. Add its sheet link in Settings and the numbers, charts and infographic appear here.</p></section></div>';
+      return;
+    }
     if (me.viewer && tab === 'details') tab = 'overview';
     view.innerHTML = tab === 'details' ? details()
       : tab === 'filtration' ? filtration()

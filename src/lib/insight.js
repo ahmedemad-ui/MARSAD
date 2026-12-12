@@ -207,8 +207,8 @@ export function speedOf(days, unit = 'teams') {
   if (w < 1) return { key: 'early', label: 'Too early to tell', line: `Registration opened ${days.length === 1 ? 'today' : 'yesterday'}. We need two full days to compare.` };
   const sum = a => a.reduce((t, d) => t + d[1], 0);
   const recent = sum(full.slice(-w)), before = sum(full.slice(-2 * w, -w));
-  const span = w === 1 ? ['Yesterday', 'the day before'] : [`Last ${w} days`, `the ${w} days before`];
-  const vs = `${span[0]}: ${n(recent)} ${recent === 1 ? 'team' : 'teams'} · ${span[1]}: ${n(before)}.`;
+  const span = w === 1 ? ['Yesterday', 'the day before'] : [`Last ${w} full days`, `the ${w} days before`];
+  const vs = `${span[0]}: ${n(recent)} ${recent === 1 ? 'team' : 'teams'} · ${span[1]}: ${n(before)}. Today is not counted until it ends.`;
   const pctTxt = before ? ` (${recent > before ? '+' : '−'}${Math.round(Math.abs(recent - before) / before * 100)}%)` : '';
   // A change under 10% (or of one or two teams) is normal day-to-day noise, not a trend.
   if (recent === before || (before && (Math.abs(recent - before) / before < 0.1 || Math.abs(recent - before) <= 2))) return { key: 'flat', label: 'About the same pace' + (recent === before ? '' : pctTxt), line: vs };
