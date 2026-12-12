@@ -24,7 +24,8 @@ const BASE_IG = `
 .ig .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
 .ig .kpi{border-radius:16px;padding:14px 16px;display:flex;align-items:center;gap:10px}
 .ig .kpi b{display:block;font-size:24px;font-weight:700;line-height:1.1}
-.ig .kpi span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.7px;margin-top:4px}
+.ig .kpi span{display:block;font-size:12px;line-height:1.35;margin-top:4px}
+.ig .kpis.k3{grid-template-columns:repeat(3,1fr)}
 .ig .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
 .ig .ch{border-radius:20px;padding:18px 20px;margin:0 0 16px;page-break-inside:avoid}
 .ig .grid2 .ch{margin:0}
@@ -66,7 +67,7 @@ const BASE_IG = `
 .ig .sub{margin:0 0 10px 148px;font-size:11.5px}
 .ig .lyl i{border-radius:2px}
 .ig .ft{font-size:10.5px;padding-top:10px;margin-top:8px;display:flex;justify-content:space-between}
-@media(max-width:760px){.ig .kpis,.ig .grid2,.ig .note{grid-template-columns:1fr}.ig .sub{margin-left:0}}
+@media(max-width:760px){.ig .kpis,.ig .kpis.k3,.ig .grid2,.ig .note{grid-template-columns:1fr}.ig .sub{margin-left:0}}
 `;
 
 export const IG_SCREEN_CSS = BASE_IG + `
@@ -209,11 +210,11 @@ export function infographic(p, data, who = '') {
 
   const sd = m.sd, dly = sd ? m.v - sd.at.all : 0;
   const d7 = sd ? `${num(Math.max(1, sd.day - 6))}–${num(sd.day)}` : '';
-  out.push(`<div class="kpis">
+  out.push(`<div class="kpis${sd && sd.day <= 7 ? ' k3' : ''}">
     <div class="kpi"><div><b>${num(m.v)}</b><span>${sd ? `${esc(m.unit)} registered so far` : `${esc(m.unit)}${m.last != null ? ` · last year ${num(m.last)}` : ''}`}</span></div></div>
     <div class="kpi"><div><b>${m.target ? pct(m.v, m.target) + '%' : '—'}</b><span>${m.target ? `of the ${m.range ? 'minimum ' : ''}target (${num(m.target)} ${esc(m.unit)})${m.v < m.target ? ` · ${num(m.target - m.v)} ${esc(m.unit)} still needed` : ''}` : 'No target set'}</span></div></div>
-    <div class="kpi"><div><b>${num(sd ? sd.thisWeek : m.weekNew)}</b><span>${sd ? `new ${esc(m.unit)} in days ${d7} of registration · last year's days ${d7}: ${num(sd.week.all)} ${esc(m.unit)}` : `New in the last 7 days · ${m.daysOpen != null && m.daysOpen < 14 ? `opened ${num(m.daysOpen)} day${m.daysOpen === 1 ? '' : 's'} ago` : `${num(m.prev || 0)} the 7 days before`}`}</span></div></div>
-    ${sd ? `<div class="kpi"><div><b>${dly >= 0 ? '+' : '−'}${num(Math.abs(dly))}</b><span>${esc(m.unit)} ${dly >= 0 ? 'more' : 'fewer'} than last year's first ${num(sd.day)} days (${num(m.v)} ${esc(m.unit)} vs ${num(sd.at.all)} ${esc(m.unit)})</span></div></div>`
+    ${sd && sd.day <= 7 ? '' : `<div class="kpi"><div><b>${num(sd ? sd.thisWeek : m.weekNew)}</b><span>${sd ? `new ${esc(m.unit)} in days ${d7} of registration · last year's days ${d7}: ${num(sd.week.all)} ${esc(m.unit)}` : `New in the last 7 days · ${m.daysOpen != null && m.daysOpen < 14 ? `opened ${num(m.daysOpen)} day${m.daysOpen === 1 ? '' : 's'} ago` : `${num(m.prev || 0)} the 7 days before`}`}</span></div></div>`}
+    ${sd ? `<div class="kpi"><div><b>${dly >= 0 ? '+' : '−'}${num(Math.abs(dly))}</b><span>${num(m.v)} ${esc(m.unit)} in the first ${num(sd.day)} days · last year's first ${num(sd.day)} days: ${num(sd.at.all)} ${esc(m.unit)}</span></div></div>`
       : `<div class="kpi"><div><b>${m.girlsPct != null ? `${m.girlsPct}%` : (m.people ? num(m.people) : '—')}</b><span>${m.girlsPct != null ? `Girls (${num(m.girls)} of ${num(m.gendered ?? m.people)} members)` : 'Members'}</span></div></div>`}
   </div>
   ${fold(`<p class="kx">Teams = unique teams registered, with test rows and repeated teams removed. % of target = teams ÷ ${m.range ? 'the minimum target' : 'the target'}${m.target ? ` (${num(m.target)} teams)` : ''}. ${sd ? `Days ${d7} = the ${num(Math.min(7, sd.day))} days up to today since registration opened, today included. Last year is compared over its own first ${num(sd.day)} days of registration (the total of those days).` : 'Last 7 days = the last 7 days, today included.'}</p>`, 'How these numbers are counted').replace('class="ex"', 'class="ex kxd"')}`);

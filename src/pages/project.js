@@ -419,7 +419,7 @@ export function renderProject(root, id) {
         info: 'Each line adds up the teams day by day from the opening day. The dotted line is today. One scale for both lines.' }));
     }
 
-    cards.push(qcard({ q: filtered ? 'Are approvals coming faster?' : 'Are we speeding up?',
+    cards.push(qcard({ q: filtered ? 'Approved teams per day' : 'Are we speeding up?',
       desc: filtered ? 'Approved teams, by the day they registered. Tap a bar to see the teams.' : robo ? 'Paid teams, by the day they registered. Tap a bar to see the teams.' : 'Teams that registered each day since opening. Tap a bar to see the teams.',
       body: daily(p, srcData, filtered ? 'approved teams' : U),
       take: sd ? `Days ${num(Math.max(1, sd.day - 6))}–${num(sd.day)} of registration brought ${num(sd.thisWeek)} teams in total. Days ${num(Math.max(1, sd.day - 6))}–${num(sd.day)} of last year's registration brought ${num(sd.week.all)} teams.` : '',
