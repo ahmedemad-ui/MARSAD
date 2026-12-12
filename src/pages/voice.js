@@ -533,15 +533,22 @@ export function mountVoice() {
   });
   $('#vForm').addEventListener('submit', e => { e.preventDefault(); const i = $('#vText'), t = i.value.trim(); if (t) { i.value = ''; typed(t); } });
   $('#vText').addEventListener('keydown', e => e.stopPropagation());
-  // The round button floats over the page. It slides away while you scroll down (so it never covers what you read)
-  // and comes back when you scroll up, reach the end of the page, or the voice panel is open.
-  let lastY = scrollY;
-  const onScroll = () => {
-    const y = scrollY, atEnd = innerHeight + y >= document.documentElement.scrollHeight - 140;
-    if (VO.open || atEnd || y < 80 || y < lastY - 6) btn.classList.remove('v-hide');
-    else if (y > lastY + 6) btn.classList.add('v-hide');
-    lastY = y;
+  // The round button floats over the page. It shows only where nothing of the page is under it
+  // (e.g. the empty space at the end of each page) or while the voice panel is open, so it never covers content.
+  const covered = () => {
+    const x0 = btn.offsetLeft, y0 = btn.offsetTop, w = btn.offsetWidth, h = btn.offsetHeight; // ignores the slide-away transform
+    const pts = [[.5, .5], [.15, .15], [.85, .15], [.15, .85], [.85, .85]];
+    return pts.some(([fx, fy]) => {
+      const hit = document.elementsFromPoint(x0 + w * fx, y0 + h * fy).find(el => !btn.contains(el) && !dock.contains(el));
+      return hit && hit !== document.body && hit !== document.documentElement && !hit.matches('main.page, #app');
+    });
   };
+  let raf = 0;
+  const check = () => { raf = 0; btn.classList.toggle('v-hide', !VO.open && covered()); };
+  const onScroll = () => { if (!raf) raf = requestAnimationFrame(check); };
   addEventListener('scroll', onScroll, { passive: true });
-  return () => { removeEventListener('scroll', onScroll); closePanel(); stopGlobe(); btn.remove(); dock.remove(); };
+  addEventListener('resize', onScroll);
+  const tick = setInterval(onScroll, 700); // pages and cards render after load
+  onScroll();
+  return () => { clearInterval(tick); removeEventListener('resize', onScroll); removeEventListener('scroll', onScroll); closePanel(); stopGlobe(); btn.remove(); dock.remove(); };
 }
