@@ -40,6 +40,12 @@ What was built is in §17. Ahmed, Dec 13: «الساعه مش هتفرق», so t
 - Any reason not confirmed by a record is labelled **"possible reason"** («سبب محتمل»).
 - Searching Facebook automatically is not reliable. Better: a log of posts / paid ads with date and link that the app matches to the day.
 
+### 0.4b High days — IN PROGRESS on branch `claude/high-days-wip` (NOT released; Ahmed, Dec 13: «متنزلش الا لما نخلص»)
+- Ahmed: his busiest day had 14 teams, so 0.2.18's card showed nothing; if 10–15 days are high he needs to see them all; a number per project in Settings.
+- Built on the branch: Settings → Targets, Dates → **"High day from (teams)"** (`highDay`, per project). Every day at or above it is listed, biggest first, in the same row style as the governorates list (`hbars`): date, bar, count, and under it a short line with that day's reasons; tap a day to open its teams. No number = double the daily average (at least 3, 2 for robotics). When no day reaches the number, "No day has reached N yet. The busiest day so far:" with that day's row.
+- Reason minimums now depend on the day: a school, supervisor, governorate or track counts with 3+ teams, or 2 that are a quarter of the day.
+- Merge to `main` and release only when Ahmed says they're done.
+
 ### 0.5 How a release goes out and how Ahmed gets the links (only on his go, e.g. «نزّل مرصاد» / «ارفع»)
 1. Web: push to `main` (Pages). Backend: paste `apps-script/Code.gs` into **MARSAD Backend**, Deploy → Manage deployments → edit → **New version** (same URL). Never touch `verify_()` / `CLIENT_ID` / `Session.gs`.
 2. Desktop: bump `package.json` → Windows builds (`release.yml`); Mac: Actions → Release → Run workflow with "mac" ticked. Check the assets on `ahmedemad-ui/MARSAD-downloads` tag `v<version>`.

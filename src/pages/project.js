@@ -427,19 +427,20 @@ export function renderProject(root, id) {
 
     if (!filtered) {
       // High-registration days and what that day's teams show (Handoff §0.4, Ahmed's go Dec 13).
-      const hd = highDays(p, data, daysSinceOpen(p, data), full), tu = robo ? 'paid teams' : 'teams';
+      const hd = highDays(p, data, daysSinceOpen(p, data), full, getSettings(p.id).highDay), tu = robo ? 'paid teams' : 'teams';
       const why = d => d.reasons.length
-        ? `<ul class="hd-why">${d.reasons.map(r => `<li>${r.possible ? '<em>Possible reason</em> ' : ''}${esc(r.text)}.</li>`).join('')}</ul>`
-        : `<p class="hd-none">${hd.hasDetails ? `The ${tu} of this day came from many places: no single school, supervisor, governorate or track stands out.` : 'The details behind this day show for the project team only.'}</p>`;
-      const top = hd.list[0];
-      cards.push(qcard({ q: 'Which day brought the most teams, and why?',
-        desc: `A high day has at least ${num(hd.need)} ${tu}: double the daily average since opening (${hd.avg} a day), and never under ${num(hd.floor)}.`,
-        body: top ? `<div class="hd-top"><span class="big">${num(top.n)}</span><span class="of">${tu} on ${fmtDay(top.date)}${top.times ? ` · ${top.times}× the daily average` : ''}</span></div>
-            ${why(top)}
-            <button type="button" class="hd-link drill" data-drill="day" data-v="${top.date}">See the ${num(top.n)} ${tu}</button>
-            ${hd.list.length > 1 ? `<details class="hd-more"><summary>Show all high days (${num(hd.list.length)})</summary>${hd.list.slice(1).map(d => `<div class="hd-day"><b>${fmtDay(d.date)} · ${num(d.n)} ${tu}</b>${why(d)}</div>`).join('')}</details>` : ''}`
-          : `<p class="ph">No high day yet: no day has reached ${num(hd.need)} ${tu}.</p>`,
-        info: 'Reasons are read from the teams of that day: their school or university, supervisor, governorate, track, and the "How did you know about us?" answer when the form has it. "Possible reason" = not confirmed by a record (for example, a day off). Days start from the opening date in Settings, or the first registration.' }));
+        ? d.reasons.map(r => `${r.possible ? 'Possible: ' : ''}${esc(r.short)}`).join(' · ')
+        : (hd.hasDetails ? 'From many places: no school, supervisor, governorate or track stands out' : 'The details show for the project team only');
+      // Same look as the other lists (governorates, classes): one row per day, tap it to see that day's teams.
+      const dayRows = list => { const top = Math.max(...list.map(d => d.n), hd.need, 1);
+        return `<ul class="hbars hd-rows">${list.map(d => `<li class="drill" tabindex="0" role="button" data-drill="day" data-v="${d.date}" aria-label="Show the ${tu} of ${fmtDay(d.date)}"><span class="k">${fmtDay(d.date)}</span><span class="t"><i style="width:${d.n / top * 100}%"></i></span><b>${num(d.n)}</b><span class="r">${why(d)}</span></li>`).join('')}</ul>`; };
+      const rule = hd.fromSettings ? `${num(hd.need)} ${tu} or more (the number in Settings)` : `${num(hd.need)} ${tu} or more: double the daily average (${hd.avg} a day). You can set your own number in Settings`;
+      cards.push(qcard({ q: 'Which days brought the most teams, and why?',
+        desc: `A high day = ${rule}. Under each day: what its ${tu} have in common. Tap a day to see its ${tu}.`,
+        body: hd.list.length ? dayRows(hd.list)
+          : hd.busiest ? `<p class="hd-none">No day has reached ${num(hd.need)} ${tu} yet. The busiest day so far:</p>${dayRows([hd.busiest])}`
+          : `<p class="ph">No busy day yet.</p>`,
+        info: 'Reasons are read from the teams of that day: their school or university, supervisor, governorate, track, and the "How did you know about us?" answer when the form has it. A school, supervisor, governorate or track shows when it brought 3 or more teams, or 2 that are a quarter of the day. "Possible" = not confirmed by a record (a day off). Days start from the opening date in Settings, or the first registration.' }));
     }
 
     if (m.range && !filtered && data.funnel?.[1]) {
