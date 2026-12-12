@@ -45,6 +45,26 @@ export function daysSinceOpen(p, data = {}, maxDays = 90) {
   return out;
 }
 
+const fmtD = iso => new Date(iso + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+/** This season against last season ON THE SAME DAY since registration opened (day 1 = opening day).
+ *  Last season is read from its own tab by the backend, cleaned the same way, before filtering. */
+export function sameDay(p, data = {}) {
+  const ly = data.lastYearLive, cum = ly?.cum;
+  if (!cum?.all?.length) return null;
+  const days = daysSinceOpen(p, data, 400), day = Math.max(1, days.length);
+  const at = (arr, d) => (d < 1 ? 0 : arr[Math.min(d, arr.length) - 1] || 0);
+  const lvl = k => ({ all: at(cum.all, k), GP: at(cum.GP, k), STEM: at(cum.STEM, k) });
+  const now = lvl(day), wkStart = lvl(day - 7);
+  const thisWeek = days.slice(-7).reduce((s, d) => s + d[1], 0);
+  let peak = { n: 0, end: 0 };
+  for (let i = 0; i < cum.all.length; i++) { const w = cum.all[i] - (i >= 7 ? cum.all[i - 7] : 0); if (w > peak.n) peak = { n: w, end: i + 1 }; }
+  const dayDate = d => { const t = new Date(ly.opened + 'T00:00'); t.setDate(t.getDate() + d - 1); return fmtD(`${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`); };
+  return { day, days, at: now, week: { all: now.all - wkStart.all, GP: now.GP - wkStart.GP, STEM: now.STEM - wkStart.STEM }, thisWeek,
+    total: ly.total, byLevel: ly.byLevel, seasonDays: ly.days, opened: ly.opened, closed: ly.closed, openedText: fmtD(ly.opened), closedText: fmtD(ly.closed),
+    after: ly.total - now.all, afterPct: pct(ly.total - now.all, ly.total), peak: { n: peak.n, from: Math.max(1, peak.end - 6), to: peak.end, fromText: dayDate(Math.max(1, peak.end - 6)), toText: dayDate(peak.end) },
+    cum, laterRows: ly.laterRows || 0 };
+}
+
 /** Girls and boys among members whose gender is filled. Older backends sent girls only: boys are then
  *  worked out from the girls' share (girls ÷ gendered), never from all members. */
 export function genderOf(d = {}) {
@@ -77,7 +97,8 @@ export function metrics(p, data = {}) {
   const byLevel = data.byLevel || null;
   const govs = Object.entries(data.byGovernorate || {}).filter(([k]) => k && k !== 'Needs review').sort((a, b) => b[1] - a[1]);
   const approved = data.funnel?.[1]?.n ?? data.autoFiltration?.counts?.passed ?? null;
-  return { st, target, range, v, last: p.lastYear?.total || null, lastByLevel: p.lastYear?.byLevel || null, opens, closes,
+  const ly = data.lastYearLive || null;
+  return { st, target, range, v, last: ly ? ly.total : (p.lastYear?.total || null), lastByLevel: ly ? ly.byLevel : (p.lastYear?.byLevel || null), sd: sameDay(p, data), opens, closes,
     todayNew, activeDays, daysOpen, weekNew, prev, perDay, change, changePct, elapsedPct, phase,
     weeksLeft, gap, promised, coveragePct, byLevel, govs, unit: unitOf(p),
     people: data.people || null, girls: data.girls ?? null, girlsPct: data.girlsPct ?? null, ...genderOf(data), approved,
@@ -93,7 +114,7 @@ export const NOTES = {
     const left = Math.max(0, m.target - m.v);
     return left
       ? { miss: `${n(left)} ${m.unit} to reach ${m.range ? 'the low end of the target' : 'the target'}${m.range ? ` (${n(m.range.high - m.v)} to the high end)` : ''}.`,
-        means: 'Most teams usually register in the last weeks, so early numbers look small.',
+        means: m.sd ? `Last year, before filtering, had ${n(m.sd.at.all)} teams on day ${n(m.sd.day)} and ended with ${n(m.sd.total)}: ${m.sd.afterPct}% of its teams came after day ${n(m.sd.day)}. Its busiest 7 days were ${m.sd.peak.fromText} to ${m.sd.peak.toText} (${n(m.sd.peak.n)} teams).` : 'Most teams usually register in the last weeks, so early numbers look small.',
         todo: m.promised ? `Follow up the ${n(m.promised)} promised teams in the pipeline, and keep outreach going.` : 'Keep outreach going every week — do not wait for the last-minute rush.' }
       : { miss: 'Nothing — the target is reached.', means: m.range && m.v < m.range.high ? `${n(m.range.high - m.v)} more reach the high end of the range.` : 'We are above target.', todo: 'Keep the quality high and watch duplicates.' };
   },
@@ -146,6 +167,13 @@ export const NOTES = {
       todo: m.girlsPct < 40 ? 'Reach girls’ schools and women-in-tech groups.' : m.boysPct != null && m.boysPct < 40 ? 'Reach boys’ schools and tech clubs.' : 'Keep the balance in the next outreach.' };
   },
 
+  vsLast(m) {
+    const sd = m.sd; if (!sd) return null;
+    const d = m.v - sd.at.all, w = sd.thisWeek - sd.week.all;
+    return { miss: d >= 0 ? `Nothing on the same day: ${n(d)} more teams than last year on day ${n(sd.day)}.` : `${n(-d)} teams fewer than last year on day ${n(sd.day)}.`,
+      means: `Last year ${n(sd.at.all)} of its ${n(sd.total)} teams (${pct(sd.at.all, sd.total)}%) had registered by day ${n(sd.day)}, so being ahead now does not yet mean the target is safe.`,
+      todo: w < 0 ? `This week is ${n(-w)} behind the same week last year: push the outreach this week.` : 'Keep the weekly outreach going; last year most teams came in the late weeks.' };
+  },
   filtration(m) {
     if (m.approved == null) return { miss: 'The after-filtration sheet is not linked.', means: 'We cannot compare before and after.', todo: 'Add its link in Settings.' };
     return { miss: `${n(m.v - m.approved)} teams did not pass.`, means: `${m.passRate}% of registered teams passed filtration.`, todo: 'Tell the teams that did not pass, and keep them for next year.' };
@@ -199,6 +227,7 @@ export function afterData(data = {}) {
   const tms = t => new Date((t.date || '') + 'T00:00').getTime();
   return {
     ...data,
+    lastYearLive: null, // last year has no filtering record: it is compared before filtering only
     teams: ok.length,
     byLevel: data.byLevel ? countMap(t => t.level) : null,
     byTrack: countMap(t => t.track),

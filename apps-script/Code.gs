@@ -50,18 +50,22 @@ PRESETS['metal-monsters'] = { kind: 'robotics', paidId: 'Order ID', amount: 'Amo
 PRESETS['fanni'] = { kind: 'ideas', stages: ['Registered', 'Approved', 'Semi-final', 'Final', 'Winner'], approvedStage: 'Approved', kitFor: 'approved', target: 3300, lastYear: 3000 };
 // Open now (Dec 2026). Super admins see every project; management and the team see only the open ones.
 // Settings → "Open now" can change this list.
+// Last season's registrations sit in a "2025-2026" tab of the same sheets (before filtering, no accepted column).
+var LAST_TAB_ = /2025\s*[-–\/]\s*2026|٢٠٢٥\s*[-–\/]\s*٢٠٢٦/;
 // Egypt Deep Tech + Egypt AI & IoT: idea competitions in two levels — STEM (school) and GP (university, graduation projects).
 // A column in the sheet says school or university (Settings → "School / university column"; found by name otherwise).
 // Targets this year: GP 250–300 · STEM 200–250 (a range). No payment, no Order ID. Kits are free (Kits plan in More details).
 PRESETS['deeptech'] = { kind: 'ideas', stages: ['Registered', 'Approved'], approvedStage: 'Approved', dedupe: true, dedupeKeep: 'last', filterMode: 'egypt', levels: true,
   teamsTab: /2026\s*[-–\/]\s*2027|٢٠٢٦\s*[-–\/]\s*٢٠٢٧/,
   gpTab: /2026\s*[-–\/]\s*2027|٢٠٢٦\s*[-–\/]\s*٢٠٢٧/,
+  lastTab: LAST_TAB_,
   targetRange: { GP: [250, 300], STEM: [200, 250] }, lastYear: 473, ideaLabel: 'AI / Deep Tech' };
 PRESETS['iot-eg'] = { kind: 'ideas', stages: ['Registered', 'Approved'], approvedStage: 'Approved', dedupe: true, dedupeKeep: 'last', filterMode: 'egypt', levels: true,
   sheet: 'https://docs.google.com/spreadsheets/d/1nrKhhC-NO95w2NK32NK0nozjLRQJP3EXLXPiZTv-9iY',
   teamsTab: /2026\s*[-–\/]\s*2027|٢٠٢٦\s*[-–\/]\s*٢٠٢٧/,
   gpSheet: 'https://docs.google.com/spreadsheets/d/1GPMIcgiKsWZ_Z2qU8fO6AdbAwWtFAJ-2PjMoiueMt9Q',
   gpTab: /2026\s*[-–\/]\s*2027|٢٠٢٦\s*[-–\/]\s*٢٠٢٧/,
+  lastTab: LAST_TAB_,
   targetRange: { GP: [250, 300], STEM: [200, 250] }, lastYear: 757, ideaLabel: 'AI / IoT' };
 PRESETS['iot-ae'] = { kind: 'ideas', dedupe: true, dedupeKeep: 'last', filterMode: 'uae', lastYear: 524, target: 576, ideaLabel: 'AI / smart tech' };
 var OPEN_NOW = ['seaperch-na', 'deeptech', 'iot-eg'];
@@ -361,6 +365,8 @@ function project_(id, rebuild) {
       try { var fGp = readTab_(c.filSheetGp, c.filTabGp || c.filTab); filtered = (filtered || []).concat(fGp); } catch (e) { /* optional */ }
     }
     out = summarize_(teams, members, c, new Date(), contacts, filtered);
+    try { out.lastYearLive = lastYearLive_(id, c); } catch (e) { out.lastYearLive = null; }
+    if (out.lastYearLive) out.lastYear = out.lastYearLive.total; // read from last year's tab, not typed
     if (filtered) out.ideaToCheck = filtered.filter(function (f) { var v = String(f['MARSAD check'] || f['Review Flag'] || '').trim(); return v && v !== 'Ready'; }).length;
     cachePut_('proj:' + id, out, 2100); // the automatic update (every 15 min, 30 when slowed) rewrites it before it runs out: opening is always instant
   }
@@ -373,6 +379,49 @@ function project_(id, rebuild) {
     applyPipeline_(out, tabs.pipeline);
     applyInterested_(out, tabs.interested);
   }
+  return out;
+}
+
+// ---------- last season, read from its own tab (before filtering) ----------
+// Same cleaning as this season: test rows out, same team sent twice counted once (latest kept).
+// Only rows dated within a year of last season's first registration count: a few teams used last year's form by
+// mistake this season, and they belong to no season until Ahmed decides (they are reported as laterRows).
+// cum.all[i] = teams registered from the first day up to day i+1 (day 1 = the first registration day).
+function lastYearLive_(id, c) {
+  if (!c.lastTab) return null;
+  var key = 'ly1:' + id, hit = cacheGet_(key);
+  if (hit) return hit;
+  var rows = [];
+  var hasTab = function (url) { try { return openSheet_(url).getSheets().some(function (x) { return c.lastTab.test(x.getName()); }); } catch (e) { return false; } };
+  if (c.sheet && !hasTab(c.sheet)) c = Object.assign({}, c, { sheet: null });
+  if (c.gpSheet && !hasTab(c.gpSheet)) c = Object.assign({}, c, { gpSheet: null });
+  if (c.sheet) { try { rows = rows.concat(readTab_(c.sheet, c.lastTab).map(function (r) { r._srcLevel = 'STEM'; return r; })); } catch (e) { /* no tab */ } }
+  if (c.gpSheet) { try { rows = rows.concat(readTab_(c.gpSheet, c.lastTab).map(function (r) { r._srcLevel = 'GP'; return r; })); } catch (e) { /* no tab */ } }
+  if (!rows.length) return null;
+  var tests = 0;
+  rows = rows.filter(function (r) { if (isTest_(r, c)) { tests++; return false; } return true; });
+  var dups = 0;
+  if (c.dedupe) { var dd = dedupeRows_(rows, c); rows = dd.rows; dups = dd.duplicates; }
+  var dates = rows.map(function (r) { return parseDate_(r[c.date]); });
+  var first = null;
+  dates.forEach(function (d) { if (d && (!first || d < first)) first = d; });
+  if (!first) return null;
+  var limit = first.getTime() + 365 * 864e5, later = 0, noDate = 0, last = first;
+  var per = { GP: [], STEM: [] }, kept = { GP: 0, STEM: 0 };
+  rows.forEach(function (r, i) {
+    var d = dates[i], lv = levelOf_(r, c) === 'GP' ? 'GP' : 'STEM';
+    if (!d) { noDate++; kept[lv]++; return; }
+    if (d.getTime() >= limit) { later++; return; }
+    if (d > last) last = d;
+    var k = Math.round((d.getTime() - first.getTime()) / 864e5);
+    per[lv][k] = (per[lv][k] || 0) + 1; kept[lv]++;
+  });
+  var len = Math.round((last.getTime() - first.getTime()) / 864e5) + 1;
+  var cum = { all: [], GP: [], STEM: [] }, g = 0, s = 0;
+  for (var k = 0; k < len; k++) { g += per.GP[k] || 0; s += per.STEM[k] || 0; cum.GP.push(g); cum.STEM.push(s); cum.all.push(g + s); }
+  var out = { opened: iso_(first), closed: iso_(last), days: len, total: kept.GP + kept.STEM, byLevel: { GP: kept.GP, STEM: kept.STEM },
+    tests: tests, duplicates: dups, laterRows: later, noDate: noDate, cum: cum, before: 'filtering' };
+  cachePut_(key, out, 21600); // last season does not change: read it again every 6 hours at most
   return out;
 }
 
@@ -394,7 +443,7 @@ function summary_(rebuild) {
   allIds_().forEach(function (id) {
     var c = config_(id);
     if (!c.sheet) return;
-    try { var p = project_(id); if (p) out[id] = { teams: p.teams, people: p.people, girlsPct: p.girlsPct, boysPct: p.boysPct, byTrack: p.byTrack, byLevel: p.byLevel, weekNew: p.weekNew, prevWeekNew: p.prevWeekNew, pending: p.pending, promised: p.promised, questions: p.questions || null, updated: p.updated,
+    try { var p = project_(id); if (p) out[id] = { teams: p.teams, people: p.people, girlsPct: p.girlsPct, boysPct: p.boysPct, byTrack: p.byTrack, byLevel: p.byLevel, weekNew: p.weekNew, prevWeekNew: p.prevWeekNew, pending: p.pending, promised: p.promised, questions: p.questions || null, updated: p.updated, lastYearLive: p.lastYearLive || null, byDay: p.byDay,
       approved: p.matching ? p.matching.sure : null, toCheck: p.matching ? p.matching.review + p.matching.notFound : 0, ideaToCheck: p.ideaToCheck || 0, linked: true }; }
     catch (e) { out[id] = { error: 'Could not read the sheet.' }; }
   });

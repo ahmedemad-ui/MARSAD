@@ -7,7 +7,7 @@ import { reportMessage } from '../lib/report.js';
 import { session } from '../lib/auth.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num, loader } from './ui.js';
 import { logoImg } from '../lib/logos.js';
-import { decisionsOf } from '../lib/insight.js';
+import { decisionsOf, sameDay, pct } from '../lib/insight.js';
 
 export function renderHome(root) {
   root.innerHTML = topbar('home') + `<main class="page home">${loader()}</main>`;
@@ -21,7 +21,7 @@ export function renderHome(root) {
     const rows = visibleProjects(m).map(p => {
       const st = statusOf(p), s = sum[p.id] || {}, target = targetOf(p), v = s.teams || 0;
       // A project with no sheet yet has no entry in the summary: it is "not connected", never "0 teams".
-      return { p, st, s, v, target, linked: !!sum[p.id], pct: target && sum[p.id] ? v / target : null };
+      return { p, st, s, v, target, linked: !!sum[p.id], pct: target && sum[p.id] ? v / target : null, sd: sum[p.id] ? sameDay(p, s) : null };
     });
     const live = rows.filter(r => r.st.key === 'live');
     const soon = rows.filter(r => r.st.key === 'soon').sort((a, b) => a.st.opens.localeCompare(b.st.opens))
@@ -38,9 +38,11 @@ export function renderHome(root) {
         <span class="logo">${logoImg(r.p)}</span>
         <span class="nm">${esc(r.p.name)}</span>
         ${r.linked ? `<span class="big">${num(r.v)}</span>
-        <span class="of">${r.p.kind === 'robotics' ? 'paid teams' : 'teams'}${r.target ? ' · of ' + num(r.target) + ' target · ' + Math.round(r.v / r.target * 100) + '%' : ' registered'}</span>
-        ${r.target ? bar(r.v, r.target, r.p.lastYear?.total) : ''}
-        ${r.target && r.p.lastYear?.total ? `<span class="of">White mark = last year (${num(r.p.lastYear.total)})</span>` : ''}
+        <span class="of">${r.p.kind === 'robotics' ? 'paid teams' : 'teams'}${r.target ? ' · of ' + num(r.target) + ' target · ' + pct(r.v, r.target) + '%' : ' registered'}</span>
+        ${r.target ? bar(r.v, r.target, r.sd ? null : r.p.lastYear?.total) : ''}
+        ${r.sd ? `<span class="of">Last year on the same day (day ${num(r.sd.day)}): <b>${num(r.sd.at.all)}</b> · before filtering</span>
+        <span class="of ex">${r.v - r.sd.at.all >= 0 ? `${num(r.v - r.sd.at.all)} more` : `${num(r.sd.at.all - r.v)} fewer`} than last year after ${num(r.sd.day)} days of registration. The bar is filled up to the low end of the target (${num(r.target)}).</span>`
+          : r.target && r.p.lastYear?.total ? `<span class="of">White mark = last year (${num(r.p.lastYear.total)})</span>` : ''}
         ${r.p.kind === 'robotics' && r.s.pending ? `<span class="wk warnt">+${num(r.s.pending)} registered, not paid yet</span>` : ''}` : `<span class="big dim">—</span>
         <span class="of">Registration sheet not connected yet</span>`}
         ${r.s.weekNew ? `<span class="wk">+${num(r.s.weekNew)} this week</span>` : ''}

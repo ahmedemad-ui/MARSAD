@@ -15,6 +15,7 @@ import {
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num, loader } from './ui.js';
 import { metrics, NOTES, beforeAfter, daysSinceOpen, todayIso, approvedOf, LEVEL_NAMES, speedOf, afterData, govRows, kitPlanRows, pct, genderPcts } from '../lib/insight.js';
 import { infographic, infographicDoc, IG_CSS } from './infographic.js';
+import { lyLines, lyLinesText } from './lyChart.js';
 import { openDrawer, col, copyText, telLink } from './drawer.js';
 import { openCompose } from './mail.js';
 import { reportDoc, reportMessage, today } from '../lib/report.js';
@@ -386,7 +387,10 @@ export function renderProject(root, id) {
   root.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('li[data-drill]')) { e.preventDefault(); e.target.click(); } });
 
   function overviewCards(srcData, { filtered = false } = {}) {
-    const m = metrics(p, srcData), v = m.v, last = m.last;
+    const m = metrics(p, srcData), v = m.v, sd = !filtered ? metrics(p, data).sd : null;
+    // Last year is compared on the same day since opening and before filtering only (its own card below),
+    // so no "last year's final count" mark on the target bars when last year is read from its tab.
+    const last = data.lastYearLive ? null : m.last;
     const topTrack = Object.entries(srcData.byTrack || {}).sort((a, b) => b[1] - a[1])[0];
     const cards = [];
 
@@ -394,13 +398,13 @@ export function renderProject(root, id) {
       const R = m.range, P = R.parts;
       cards.push(qcard({ q: filtered ? 'Approved total vs target' : 'Total target', desc: `${filtered ? 'Approved teams' : 'All teams'} against this year’s range: ${num(R.low)}–${num(R.high)} (GP ${P.GP[0]}–${P.GP[1]} + STEM ${P.STEM[0]}–${P.STEM[1]}).`,
         body: `${big(num(v), 'teams')}<span class="of">of ${num(R.low)}–${num(R.high)} · ${pct(v, R.low)}% of the low end${v < R.low ? ` · ${num(R.low - v)} to go` : ''}</span>${rbar(v, R.low, R.high, last)}`,
-        info: `Total target = GP target + STEM target (${num(R.low)}–${num(R.high)}). Grey mark = last year (${num(last)}).`,
+        info: `Total target = GP target + STEM target (${num(R.low)}–${num(R.high)}). % = teams so far ÷ the low end (${num(R.low)}).${last ? ` Grey mark = last year (${num(last)}).` : ''}`,
         note: NOTES.target(m) }));
       ['GP', 'STEM'].forEach(k => {
-        const r = P[k], lv = m.byLevel?.[k] || 0, ly = m.lastByLevel?.[k];
+        const r = P[k], lv = m.byLevel?.[k] || 0, ly = last ? m.lastByLevel?.[k] : null;
         cards.push(qcard({ q: filtered ? `${k} approved vs target` : `${k} target`, desc: k === 'GP' ? 'University teams (graduation projects).' : 'School teams (STEM).',
           body: `${big(num(lv), 'level', lv >= r[0] ? 'good' : '', k)}<span class="of">of ${r[0]}–${r[1]} · ${pct(lv, r[0])}% of the low end</span>${rbar(lv, r[0], r[1], ly)}`,
-          info: `Teams whose school/university track is ${k}. Target: ${r[0]}–${r[1]}.${ly ? ` Last year: ${num(ly)}.` : ''}`,
+          info: `Teams whose school/university track is ${k}. Target: ${r[0]}–${r[1]}. % = ${k} teams ÷ ${r[0]}.${ly && last ? ` Last year: ${num(ly)}.` : ''}`,
           note: NOTES.level(m, k) }));
       });
     } else {
@@ -410,9 +414,25 @@ export function renderProject(root, id) {
         note: NOTES.target(m) }));
     }
 
+    if (sd) {
+      const row = (lbl, now, then) => { const d = now - then; return `<tr><td>${esc(lbl)}</td><td><b>${num(now)}</b></td><td>${num(then)}</td><td class="${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? '+' : '−'}${num(Math.abs(d))}</td></tr>`; };
+      const gp = m.byLevel?.GP || 0, st = m.byLevel?.STEM || 0;
+      cards.push(qcard({ q: 'This year vs last year, same day', desc: `After ${num(sd.day)} days of registration. Both years before filtering.`,
+        body: `<table class="lyt"><thead><tr><th></th><th>This year</th><th>Last year, day ${num(sd.day)}</th><th>Difference</th></tr></thead><tbody>
+          ${row('All teams', v, sd.at.all)}${m.byLevel ? row(LEVEL_NAMES.GP, gp, sd.at.GP) + row(LEVEL_NAMES.STEM, st, sd.at.STEM) : ''}</tbody></table>
+          <p class="ex-line">Last year ended with <b>${num(sd.total)}</b> teams (GP ${num(sd.byLevel.GP)} · STEM ${num(sd.byLevel.STEM)}), against the same target of ${m.range ? `${num(m.range.low)}–${num(m.range.high)}` : num(m.target)}.</p>`,
+        take: `On day ${num(sd.day)} we have ${num(v)} teams; last year had ${num(sd.at.all)} on the same day. Last year only ${pct(sd.at.all, sd.total)}% of its final teams had registered by day ${num(sd.day)}.`,
+        info: `Day 1 = the day registration opened (Settings, or the first registration). Last year = the 2025-2026 tab of the same sheets, from its first registration (${sd.openedText}) to its last (${sd.closedText}), with test rows and repeated teams removed the same way as this year. Neither year is filtered.${sd.laterRows ? ` ${num(sd.laterRows)} rows sent on last year's form this season are not counted.` : ''}`,
+        note: NOTES.vsLast(m) }));
+      cards.push(qcard({ q: 'Running total: this year vs last year', desc: 'Teams registered so far, day by day since opening. Both years before filtering.', cls: 'wide',
+        body: lyLines(sd) + `<p class="ex-line">${esc(lyLinesText(sd, v))}</p>`,
+        info: 'Each line adds up the teams day by day from the opening day. The dotted line is today. One scale for both lines.' }));
+    }
+
     cards.push(qcard({ q: filtered ? 'Are approvals coming faster?' : 'Are we speeding up?',
       desc: filtered ? 'Approved teams, by the day they registered. Tap a bar to see the teams.' : robo ? 'Paid teams, by the day they registered. Tap a bar to see the teams.' : 'Teams that registered each day since opening. Tap a bar to see the teams.',
       body: daily(p, srcData, filtered ? 'approved teams' : U),
+      take: sd ? `Last 7 days (days ${num(Math.max(1, sd.day - 6))}–${num(sd.day)}): ${num(sd.thisWeek)} teams. The same days last year: ${num(sd.week.all)}. Both before filtering.` : '',
       info: 'Compares the last full days with the same number of days just before them (up to 7 + 7). Today is left out of the comparison because it is still being counted. Days start from the opening date in Settings, or the first registration in the sheet.',
       note: NOTES.speed(m) }));
 
