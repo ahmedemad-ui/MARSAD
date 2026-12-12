@@ -4,10 +4,55 @@
 
 ---
 
+## 0. READ FIRST — where we stopped (Dec 12, 2026, ~23:30 Cairo)
+
+### 0.1 Ahmed's rule for every change (his words, Dec 12)
+> «تعليمات عدم تغير اي شي تاني ابدا او المساس بشيء واحنا بنغير التعديلات دي»
+
+Change **only** what Ahmed asked for. Never remove, alter, restyle or "tidy" anything else while you apply a change: no other text, chart, number, page, setting, sheet, trigger or file. When he says «قولي قبل ما تنفذ», explain the plan and change nothing until he says go. Every number on screen must say what it counts, over what days and compared with what; sentences management reads stay gentle and positive (never "behind", "slowed", "fewer", "only").
+
+### 0.2 Live state right now
+- **Desktop app released:** `0.2.16` (Windows + Mac in `MARSAD-downloads`). Do not bump `package.json` without Ahmed's yes (the bump builds Windows).
+- **Web app:** `https://ahmedemad-ui.github.io/MARSAD/`, live from commit `939d8d7` (pushes to `main` that touch `src/`, `public/`, `index.html`, `vite.config.js` or `package.json` redeploy the web; `.md` files do not).
+- **Apps Script backend:** deployment **Version 32** "MARSAD 0.2.18 - governorate auto-fix (spellings, other members, school/university)", same `/exec` deployment. Rollback = **Version 31**. `verify_()`, `CLIENT_ID`, `Session.gs` (30-day sign-in) untouched — keep it that way.
+- **Web-only rounds after 0.2.16** (all live, no new installers): `53267ea` → `939d8d7` — gentle wording everywhere, first-N-days comparison with last year (no last-year final count anywhere), infographic fixes, After filtration before → after cards, orange review dot on anything still needing review, governorates fix themselves (spellings, other members' city, school/university name; `governorate_()` / `GOV_PLACES` in `Code.gs`), governorates after filtration sorted by pass rate.
+- Windows/Mac users get these web-side changes in the next desktop release only (0.2.17 when Ahmed says).
+
+### 0.3 Agreed changes — NOT APPLIED YET (wait for Ahmed's go)
+Ahmed asked Dec 12 22:46 and 23:02 (screenshots of the project page and Infographic). Apply all four together, on the web only, and change nothing else:
+1. **One "+50" card only.** The project page and the Infographic each show two cards with the same meaning (this year's first days vs last year's same days). Keep **one** card in each place. His words: «انا عايز كارت واحد من الاتنين لانهم نفس المعنى عندي».
+2. **Always count from day 1.** Ranges read `Day 1-8`, never `Day 2-8` (or any range that starts after day 1). His words: «ودايما خليها Day 1-8 … ليه من تاني يوم».
+3. **Remove every "days 2-8" repeat**, including the line in the Takeaway.
+4. **Reword the orange "Fewer than the days before (-32%)" title positively, in EVERY place it repeats** (it appears in more than one card/page — search the whole of `src/` and `Code.gs` for the string and its generator). His words: «العنوان متكرر هنا ومتكرر في حتة تانية خلي بالك برضه». Keep the number, say it gently (for example, what the recent days added), never "fewer".
+
+### 0.4 Idea — UNDECIDED (do not build until Ahmed approves)
+**High-registration days and why they happened.** Ahmed asked: «ونقدر نعرف سبب ليه التسجيل مرتفع في اليوم ده إزاي».
+- **Which day counts as high:** at least **double the project's own daily average** (registered teams per day since opening), with a **floor**: 10 teams for the big projects (IoT & Deep Tech Egypt, UAE, Safe AI Cup) and 3 for the robotics projects. Example: IoT averages about 8 a day → double is 16 → only 8 Dec (17 teams) counts. Robotics averages about 1 a day → the floor of 3 decides. Ahmed asked «يعني هنثبت ١٠ و ٣ صح؟» — confirm the two floors with him before building.
+- **What to show:** only the top day, plus a small collapsible arrow "Show all high days".
+- **Reasons we can read from the data** (each shown only when the data supports it):
+  1. One school or university registered several teams that day.
+  2. Most teams that day came from one governorate.
+  3. Registrations came in a bunch within 1–2 hours (likely a post or a message went out).
+  4. The same teacher or supervisor registered several teams.
+  5. The day itself is special: first day, last days before the deadline, a holiday.
+  6. Optional, needs a form change Ahmed approves: a question «عرفت بالمسابقة منين؟».
+- Any reason not confirmed by a record is labelled **"possible reason"** («سبب محتمل»).
+- Searching Facebook automatically is not reliable. Better: a log of posts / paid ads with date and link that the app matches to the day.
+
+### 0.5 How a release goes out and how Ahmed gets the links (only on his go, e.g. «نزّل مرصاد» / «ارفع»)
+1. Web: push to `main` (Pages). Backend: paste `apps-script/Code.gs` into **MARSAD Backend**, Deploy → Manage deployments → edit → **New version** (same URL). Never touch `verify_()` / `CLIENT_ID` / `Session.gs`.
+2. Desktop: bump `package.json` → Windows builds (`release.yml`); Mac: Actions → Release → Run workflow with "mac" ticked. Check the assets on `ahmedemad-ui/MARSAD-downloads` tag `v<version>`.
+3. **Drive copy** (account `ahmed.emad@gie.xyz`, folder **"MARSAD - GIE"**, id `1dmmy5Avyn0S55pyOAJjt-wOYTTM8S9Hj`): upload `MARSAD-Setup-<version>.exe` and `MARSAD-mac-<version>.dmg` with **Composio `GOOGLEDRIVE_UPLOAD_FROM_URL`** from the public GitHub release URLs (the Drive connector refuses files over about 7 MB). Check the sizes match. Trash the previous version's exe/dmg in that folder via Composio only after the new ones are there; leave anything else in the folder alone. Sharing comes from the folder (anyone with the link can view) — add no new shares.
+   - Now in the folder: `MARSAD-Setup-0.2.15.exe`, `MARSAD-mac-0.2.15.dmg` (0.2.16 not copied to Drive yet), plus old `MARSAD-Setup-2.exe` / `MARSAD-mac-2.dmg` (Dec 10).
+   - Other apps' folders (same account): Wasel → "Wasl-GIE/Windows" (`10W2MbQpHK4WDEFpcuuMOC3PbCZBB7-bS`) and "Wasl-GIE/Macbook" (`1zqwKyC9imq_1cUaSq1lSrxNdg344TPxN`); Pulse → "GIE Pulse" (`1N0uc4VQQRer4eNLtzcCQghhy1i4SbRWv`).
+4. **Give Ahmed the links**, short, in Egyptian Arabic: the Drive file view links (`https://drive.google.com/file/d/<id>/view`) for Windows and Mac, plus the always-latest GitHub links `…/MARSAD-downloads/releases/latest/download/MARSAD-Setup.exe` and `…/MARSAD-mac.dmg`, and the web `https://ahmedemad-ui.github.io/MARSAD/`.
+
+---
+
 ## 1. Current Version & Sync Status
 
-- **Latest released version on `origin/main`:** `0.2.14`
-- **Previous version:** `0.2.13` (commit `79811e8`)
+- **Latest released version on `origin/main`:** `0.2.16` (web live from `939d8d7`, backend Version 32 — see §0.2)
+- **Previous version:** `0.2.15`
 - **Web app (phones + browsers):** `https://ahmedemad-ui.github.io/MARSAD/` — built by `.github/workflows/pages.yml` on every push to `main`.
 - **Downloads (always the latest):** Windows `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-Setup.exe` · Mac `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-mac.dmg`. The repo is public, so Actions minutes are free: Mac is built on GitHub (Actions → Release → Run workflow, "mac" ticked).
 - **Latest backend-only commits after `0.2.10`:** `7a51737`, `5245a22` (owner / Settings fix in `roles_()` — see §10 "Backend hotfixes").

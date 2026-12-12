@@ -2,6 +2,8 @@
 
 Every AI assistant / editor working on this repository MUST follow these rules strictly:
 
+0. **Change only what Ahmed asked for — never touch anything else** while applying a change (his rule, Dec 12). Read `HANDOFF.md` §0 first: where we stopped, the 4 agreed changes not applied yet, and how releases go to Drive.
+
 1. **Read & Update `HANDOFF.md`:** Before starting any task, read [HANDOFF.md](./HANDOFF.md) to know the exact current version, latest commits, and what has already been implemented. Before finishing any session or push, update [HANDOFF.md](./HANDOFF.md) with every change made and the new version.
 2. **Verify Before Re-implementing:** Always inspect the codebase and recent git commits first so you never overwrite or redo features that are already implemented and working.
 3. **Edit & Show First — Push Only After Approval:** Make all code edits locally first, run tests (`npm test`), and present a clear summary to the user for review. **Do not commit, bump version, or push to GitHub until the user approves.**
