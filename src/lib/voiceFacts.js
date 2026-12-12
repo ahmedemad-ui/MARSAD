@@ -12,11 +12,11 @@ function overview(p, d, filtered, full) {
   const o = { teams: m.v };
   if (m.range) {
     const R = m.range;
-    o.target = { low: R.low, high: R.high, percent_of_low_end: pct(m.v, R.low), last_year: m.last, note: note(NOTES.target(m)) };
+    o.target = { low: R.low, high: R.high, percent_of_low_end: pct(m.v, R.low), note: note(NOTES.target(m)) };
     o.levels = Object.fromEntries(['GP', 'STEM'].map(k => { const r = R.parts[k], lv = m.byLevel?.[k] || 0;
-      return [k, { teams: lv, target_low: r[0], target_high: r[1], percent_of_low_end: pct(lv, r[0]), last_year: m.lastByLevel?.[k] ?? null, note: note(NOTES.level(m, k)) }]; }));
+      return [k, { teams: lv, target_low: r[0], target_high: r[1], percent_of_low_end: pct(lv, r[0]), note: note(NOTES.level(m, k)) }]; }));
   } else {
-    o.target = { target: m.target, percent_of_target: m.target ? pct(m.v, m.target) : null, last_year: m.last, promised_in_pipeline: !filtered ? m.promised : undefined, note: note(NOTES.target(m)) };
+    o.target = { target: m.target, percent_of_target: m.target ? pct(m.v, m.target) : null, promised_in_pipeline: !filtered ? m.promised : undefined, note: note(NOTES.target(m)) };
   }
   if (!filtered) o.today = { registered_today: m.todayNew, average_per_day: m.perDay, days_since_launch: m.daysOpen, note: note(NOTES.perDay(m)) };
   const days = daysSinceOpen(p, d), sp = speedOf(days), peak = days.slice(0, -1).reduce((b, x) => (x[1] > b[1] ? x : b), ['', 0]);
@@ -126,7 +126,7 @@ export function homeFacts(projects, sum) {
     behind_half_target: live.filter(r => r.linked && r.pct !== null && r.pct < 0.5).sort((a, b) => a.pct - b.pct).map(r => ({ project: r.p.name, percent: Math.round(r.pct * 100) })),
     this_week_focus: decisionsOf(live).map(d => `${d.short}: ${d.text}`),
     website_messages: live.filter(r => r.s.questions).map(r => ({ project: r.p.name, this_week: r.s.questions.week, total: r.s.questions.total, waiting: r.s.questions.waiting || 0 })),
-    coming_soon: rows.filter(r => r.st.key === 'soon' || r.st.key === 'unknown').map(r => ({ project: r.p.name, opens: r.st.opens || null, target: r.target || null, last_year: r.p.lastYear?.total || null })),
+    coming_soon: rows.filter(r => r.st.key === 'soon' || r.st.key === 'unknown').map(r => ({ project: r.p.name, opens: r.st.opens || null, target: r.target || null })),
     completed: rows.filter(r => ['done', 'closed'].includes(r.st.key)).map(r => ({ project: r.p.name, final_teams: r.p.lastYear?.total ? (r.s.teams || r.p.lastYear.total) : null }))
   });
 }

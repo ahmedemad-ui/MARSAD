@@ -197,7 +197,8 @@ function classParts(tr) {
 }
 
 export function infographic(p, data, who = '') {
-  const m = metrics(p, data), out = [];
+  // Last year's final count is never shown (it was compared with the first days of this season): only first-N-days comparisons.
+  const m = { ...metrics(p, data), last: null, lastByLevel: null }, out = [];
   const when = new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const days = daysSinceOpen(p, data);
 

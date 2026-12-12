@@ -120,8 +120,8 @@ export function renderProject(root, id) {
   const robo = p.kind === 'robotics', U = robo ? 'paid teams' : 'teams', UC = robo ? 'Paid teams' : 'Teams';
   const hasAutoFil = ['iot-eg', 'deeptech', 'iot-ae'].includes(p.id);
   const showFilTab = p.hasFiltration || hasAutoFil;
-  const nudgeKey = `marsad.filNudge.${id}`;
-  const showNudge = showFilTab && !sessionStorage.getItem(nudgeKey);
+  // Green dot on the After filtration tab: always shown (it used to fade after 6.5 s, once per browser session), hidden only while that tab is open.
+  const showNudge = showFilTab;
 
   root.innerHTML = topbar() + `<main class="page project th-${p.theme}">
     <header class="phead">
@@ -152,13 +152,6 @@ export function renderProject(root, id) {
   </main>`;
   wireTopbar(root); wireInfo(root);
 
-  if (showNudge) {
-    setTimeout(() => {
-      const n = root.querySelector('#tab-nudge');
-      if (n) { n.classList.add('fade'); setTimeout(() => n.remove(), 400); }
-      try { sessionStorage.setItem(nudgeKey, '1'); } catch {}
-    }, 6500);
-  }
 
   // Project switcher dropdown
   const swBtn = root.querySelector('#pswitch'), swMenu = root.querySelector('#pmenu');
@@ -181,10 +174,6 @@ export function renderProject(root, id) {
 
   root.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
     tab = b.dataset.tab;
-    if (tab === 'filtration') {
-      root.querySelector('#tab-nudge')?.remove();
-      try { sessionStorage.setItem(nudgeKey, '1'); } catch {}
-    }
     root.querySelectorAll('[data-tab]').forEach(o => o.setAttribute('aria-selected', o === b));
     draw();
   });
@@ -388,17 +377,17 @@ export function renderProject(root, id) {
 
   function overviewCards(srcData, { filtered = false } = {}) {
     const m = metrics(p, srcData), v = m.v, sd = !filtered ? metrics(p, data).sd : null;
-    // Overview: last year is compared over the first N days of registration (its own card below), so no
-    // "last year's final count" mark on the Overview target bars. After filtration keeps its mark (last year's final count).
-    // Last year's final count always comes from the cleaned last-year tab (tests and duplicates removed), same as every other page.
-    const full = metrics(p, data), last = filtered || !data.lastYearLive ? full.last : null;
+    // Last year is compared only over the first N days of registration (its own card below). Last year's final count
+    // is never shown on target bars (Ahmed, Dec 12): comparing a season's first days with last season's end misleads.
+    const full = metrics(p, data), last = null;
+    const beat = !filtered && full.last && full.last >= (m.range ? m.range.low : 0) && m.range;
     const topTrack = Object.entries(srcData.byTrack || {}).sort((a, b) => b[1] - a[1])[0];
     const cards = [];
 
     if (m.range) {
       const R = m.range, P = R.parts;
       cards.push(qcard({ q: filtered ? 'Approved total vs target' : 'Total target', desc: `${filtered ? 'Teams that passed filtration' : 'All registered teams'} against this year’s target of ${num(R.low)} to ${num(R.high)} teams (GP ${P.GP[0]}–${P.GP[1]} teams + STEM ${P.STEM[0]}–${P.STEM[1]} teams).`,
-        body: `${big(num(v), 'teams')}<span class="of">${pct(v, R.low)}% of the minimum target (${num(R.low)} teams)${v < R.low ? ` · ${num(R.low - v)} teams still needed` : ''}</span>${rbar(v, R.low, R.high, last)}`,
+        body: `${big(num(v), 'teams')}<span class="of">${pct(v, R.low)}% of the minimum target (${num(R.low)} teams)${v < R.low ? ` · ${num(R.low - v)} teams still needed` : ''}</span>${rbar(v, R.low, R.high, last)}${beat ? `<p class="ex-line">Last year had the same target (${num(R.low)}–${num(R.high)} teams), and we exceeded it.</p>` : ''}`,
         info: `Total target = GP target + STEM target (${num(R.low)} to ${num(R.high)} teams). % = teams so far ÷ the minimum target (${num(R.low)} teams).${last ? ` Grey line = last year's final count (${num(last)} teams).` : ''}`,
         note: NOTES.target(m) }));
       ['GP', 'STEM'].forEach(k => {
@@ -449,8 +438,8 @@ export function renderProject(root, id) {
       info: 'Variance = Target − Actual. Coverage = (Actual + Promised Pipeline) ÷ Target, accounting for S-curve late registration surges.',
       note: NOTES.pipelineCoverage(m) }));
 
-    if (!m.byLevel && topTrack) cards.push(qcard({ q: 'Which class is strongest?', desc: `${filtered ? 'Approved' : UC} per class. Tap a class to see its teams.`, body: rows(srcData.byTrack, { last: p.lastYear?.byTrack || {}, drill: 'track' }),
-      take: `${topTrack[0]} leads with ${num(topTrack[1])} teams.`, info: 'From the class / track column. White line = last year\'s count for that class.' }));
+    if (!m.byLevel && topTrack) cards.push(qcard({ q: 'Which class is strongest?', desc: `${filtered ? 'Approved' : UC} per class. Tap a class to see its teams.`, body: rows(srcData.byTrack, { drill: 'track' }),
+      take: `${topTrack[0]} leads with ${num(topTrack[1])} teams.`, info: 'From the class / track column.' }));
     if (!filtered && data.funnel) cards.push(qcard({ q: 'How many ideas move up?', desc: 'Registered teams, then approved after filtration, then later stages.',
       body: rows(Object.fromEntries(data.funnel.map(x => [x.stage, x.n])), { drill: 'stage', sort: false }),
       info: 'Approved = matched in after-filtration sheet or cleared automated filtration rules.', note: NOTES.filtration(m) }));

@@ -39,9 +39,8 @@ export function renderHome(root) {
         <span class="nm">${esc(r.p.name)}</span>
         ${r.linked ? `<span class="big">${num(r.v)}</span>
         <span class="of">${r.p.kind === 'robotics' ? 'paid teams' : 'teams registered'}${r.target ? ` · ${pct(r.v, r.target)}% of the target (${num(r.target)} ${r.p.kind === 'robotics' ? 'paid teams' : 'teams'})` : ''}</span>
-        ${r.target ? bar(r.v, r.target, r.sd ? null : r.p.lastYear?.total) : ''}
-        ${r.sd ? `<span class="of ex">${num(r.v)} teams registered in the first ${num(r.sd.day)} days of registration. Last year's first ${num(r.sd.day)} days: ${num(r.sd.at.all)} teams, so ${r.v - r.sd.at.all >= 0 ? `${num(r.v - r.sd.at.all)} teams more` : `${num(r.sd.at.all - r.v)} teams fewer`} this year. The bar is full at the minimum target (${num(r.target)} teams).</span>`
-          : r.target && r.p.lastYear?.total ? `<span class="of">White line = last year's final count (${num(r.p.lastYear.total)} ${r.p.kind === 'robotics' ? 'paid teams' : 'teams'})</span>` : ''}
+        ${r.target ? bar(r.v, r.target, null) : ''}
+        ${r.sd ? `<span class="of ex">${num(r.v)} teams registered in the first ${num(r.sd.day)} days of registration. Last year's first ${num(r.sd.day)} days: ${num(r.sd.at.all)} teams, so ${r.v - r.sd.at.all >= 0 ? `${num(r.v - r.sd.at.all)} teams more` : `${num(r.sd.at.all - r.v)} teams fewer`} this year. The bar is full at the minimum target (${num(r.target)} teams).</span>` : ''}
         ${r.p.kind === 'robotics' && r.s.pending ? `<span class="wk warnt">+${num(r.s.pending)} ${r.s.pending === 1 ? 'team' : 'teams'} registered but not paid yet</span>` : ''}` : `<span class="big dim">—</span>
         <span class="of">Registration sheet not connected yet</span>`}
         ${r.s.weekNew ? `<span class="wk">+${num(r.s.weekNew)} ${r.s.weekNew === 1 ? 'team' : 'teams'} in the last 7 days</span>` : ''}
@@ -77,7 +76,7 @@ export function renderHome(root) {
       </div>
 
       ${soon.length ? `<h2 class="sec">Coming soon</h2>
-      <div class="grid small-grid">${soon.map(r => smallCard(r, `${r.st.label} · target ${num(r.target)} teams · last year's final count ${num(r.p.lastYear?.total)} teams`)).join('')}</div>` : ''}
+      <div class="grid small-grid">${soon.map(r => smallCard(r, `${r.st.label} · target ${num(r.target)} teams`)).join('')}</div>` : ''}
 
       ${done.length ? `<h2 class="sec">Completed</h2>
       <div class="grid small-grid">${done.map(r => smallCard(r, `${r.st.label}${r.p.lastYear?.total ? ' · final ' + num(r.s.teams || r.p.lastYear.total) + ' teams' : ''}`)).join('')}</div>` : ''}

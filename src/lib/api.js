@@ -58,7 +58,7 @@ export function peekSummary() {
 }
 export const peekMe = () => me || swrRead(mkey('me'))?.v || null;
 export function peekAnalysis(id) {
-  const k = mkey('ai4:' + id), m = memo.get(k)?.v;
+  const k = mkey('ai5:' + id), m = memo.get(k)?.v;
   if (m) return m;
   const disk = swrRead(k);
   if (disk?.v) { memo.set(k, disk); return disk.v; }
@@ -137,7 +137,7 @@ export async function refreshAll() {
 export async function draftReply(id, msg) { if (isDemo()) return { sure: false, why: 'Preview', subject: 'Re: your message', body: 'Hi,\n\nThank you for your message.\n\nBest regards' }; return (await call('draftReply', { id, msg })).draft; }
 export async function sendReply(id, msg, subject, body) { if (isDemo()) return { ok: true }; return call('sendReply', { id, msg, subject, body }); }
 export async function markReplied(id, mid) { if (isDemo()) return { ok: true }; return call('markReplied', { id, mid }); }
-export async function getAnalysis(id, fresh = false) { if (isDemo()) return null; return remember('ai4:' + id, async () => (await call('analysis', { id, fresh })).analysis, fresh); }
+export async function getAnalysis(id, fresh = false) { if (isDemo()) return null; return remember('ai5:' + id, async () => (await call('analysis', { id, fresh })).analysis, fresh); }
 export function getSummary(fresh = false) { return remember('summary', () => summaryNow(fresh), fresh); }
 async function summaryNow(fresh) {
   if (isDemo()) { const m = await getMe(), all = demoSummary(); if (m.admin) return all; const ok = visibleProjects(m).map(p => p.id); return Object.fromEntries(Object.entries(all).filter(([k]) => ok.includes(k))); }
