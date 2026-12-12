@@ -81,7 +81,7 @@ function doPost(e) {
       case 'me': out = { ok: true, email: user.email, admin: user.admin, viewer: user.viewer, view: user.view, superAdmin: user.superAdmin, owner: !!user.owner, open: openIds_() }; break;
       case 'summary': if (req.fresh) cacheDel_('summary'); out = { ok: true, projects: onlyOpen_(summary_(), user), updated: new Date().toISOString() }; break;
       case 'project': canSee_(user, req.id); if (req.fresh) { cacheDel_('proj:' + req.id); cacheDel_('summary'); } out = { ok: true, project: forUser_(project_(req.id), user) }; break;
-      case 'refresh': allIds_().forEach(function (i) { cacheDel_('proj:' + i); }); cacheDel_('summary'); out = { ok: true }; break;
+      case 'refresh': out = refreshAll_(user); break;
       case 'draftReply': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = { ok: true, draft: draftReply_(req.id, req.msg || {}) }; break;
       case 'sendReply': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = sendReply_(user, req.id, req.msg || {}, req.subject, req.body, false); break;
       case 'markReplied': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); markMsg_(req.id, req.mid, user.email, 'by hand'); out = { ok: true }; break;
@@ -409,6 +409,25 @@ function withLock_(fn) {
   var lock = LockService.getScriptLock();
   lock.waitLock(25000); // the automatic update may be writing the same sheet
   try { return fn(); } finally { lock.releaseLock(); }
+}
+// Refresh data button: run the filtering again for every open project (append-only, the same as the
+// 10-minute update), then drop every saved copy so the page reads every sheet again and recounts.
+function refreshAll_(user) {
+  var filtered = 0, busy = false;
+  if (!user.viewer) {
+    var lock = LockService.getScriptLock();
+    if (lock.tryLock(25000)) {
+      try {
+        var owner = { email: Session.getEffectiveUser().getEmail(), owner: true, admin: true };
+        openIds_().forEach(function (id) {
+          try { var c = config_(id); if (c.filterMode && (c.filSheet || c.filSheetGp)) { createFiltrationSheet_(owner, id, { update: true, auto: true }); filtered++; } } catch (e) {}
+        });
+      } finally { lock.releaseLock(); }
+    } else busy = true;
+  }
+  allIds_().forEach(function (i) { cacheDel_('proj:' + i); });
+  cacheDel_('summary');
+  return { ok: true, filtered: filtered, busy: busy };
 }
 function autoUpdateFiltration() {
   var lock = LockService.getScriptLock();

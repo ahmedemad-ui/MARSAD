@@ -18,11 +18,11 @@ export function topbar(active = '') {
       <a href="#/home" ${active === 'home' ? 'aria-current="page"' : ''}>Home</a>
       <a href="#/settings" id="nav-set" hidden ${active === 'settings' ? 'aria-current="page"' : ''}>Settings</a>
     </nav>
+    <button class="refresh" id="refresh" type="button" title="Read every sheet again, run the filtering again and recount every number now">↻ <span>Refresh data</span></button>
     <div class="who">
       ${isDemo() ? '<span class="tag">Demo numbers</span>' : ''}
       <span class="sync-pill" id="sync-pill" hidden aria-live="polite"></span>
       <label class="viewas" id="viewas" hidden><span>View</span><select aria-label="View the app as">${Object.entries(VIEW_NAMES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
-      <button class="ghost refresh" id="refresh" type="button" title="Read every sheet again now">↻ Refresh</button>
       <img class="gie" src="logos/giew.png" alt="GIE">
       <button class="ghost" id="signout" type="button" title="${esc(u?.email)}">Sign out</button>
     </div>
@@ -36,12 +36,12 @@ export function wireTopbar(root) {
   top?.querySelectorAll('.links a').forEach(a => a.addEventListener('click', () => top.classList.remove('open')));
   root.querySelector('#refresh')?.addEventListener('click', async e => {
     const b = e.currentTarget; if (b.disabled) return;
-    b.disabled = true; b.textContent = '↻ Reading the sheets…';
+    b.disabled = true; b.classList.add('busy'); b.innerHTML = '↻ <span>Reading sheets and filtering…</span>';
     let msg;
     try { await refreshAll(); msg = '✓ Updated ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
     catch (x) { msg = '✕ Not refreshed: ' + String(x.message || x).slice(0, 50); }
-    const nb = document.getElementById('refresh') || b; nb.disabled = true; nb.textContent = msg;
-    setTimeout(() => { nb.disabled = false; nb.textContent = '↻ Refresh'; }, 4000);
+    const nb = document.getElementById('refresh') || b; nb.disabled = true; nb.classList.remove('busy'); nb.innerHTML = msg.slice(0, 1) + ' <span>' + esc(msg.slice(2)) + '</span>';
+    setTimeout(() => { nb.disabled = false; nb.innerHTML = '↻ <span>Refresh data</span>'; }, 4000);
   });
   const pill = root.querySelector('#sync-pill');
   const onSync = e => {

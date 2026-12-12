@@ -347,8 +347,12 @@ textarea{font:15px/1.5 Manrope,sans-serif;color:var(--ink);background:var(--bg2)
 .loaderr{border:1px solid rgba(240,106,106,.5);background:rgba(240,106,106,.1);border-radius:14px;padding:12px 16px;margin:0 0 16px}.loaderr b{color:var(--bad);margin-right:6px}
 
 /* refresh */
-.top .refresh{white-space:nowrap}
-.top .refresh:disabled{opacity:.85;cursor:progress}
+.top .refresh{white-space:nowrap;margin-inline-start:auto;padding:10px 18px;border-radius:12px;border:0;font-weight:700;font-size:14px;color:#fff;cursor:pointer;
+  background:linear-gradient(135deg,var(--accent),#38bdf8);box-shadow:0 6px 22px color-mix(in srgb,var(--accent) 45%,transparent)}
+.top .refresh:hover{filter:brightness(1.12)}
+.top .refresh:disabled{opacity:.9;cursor:progress}
+.top .refresh.busy{animation:refpulse 1.2s ease-in-out infinite}
+@keyframes refpulse{50%{opacity:.6}}
 /* website messages */
 .qfull{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--ink);font-weight:700;cursor:pointer;vertical-align:middle}
 .qfull:hover{background:rgba(255,255,255,.1)}
@@ -576,6 +580,10 @@ main.page{padding-bottom:120px}
   .top.open .who{order:4;padding-bottom:6px}
   .top .gie,.top .viewas>span,.globe-link,#nav-set,#gen-fil,#gen-fil-new{display:none!important}
   .top .sync-pill{order:1}
+  .top .refresh{margin-inline-start:auto;padding:9px 13px;font-size:13px}
+  .top .refresh+.who{margin:0}
+  .top .refresh{order:1}
+  .menu-btn{order:2;margin-inline-start:0}
   .page{padding-inline:14px}
   .phead{padding:18px;border-radius:22px;gap:12px}
   .phead .logo{width:48px;height:48px;border-radius:14px}
