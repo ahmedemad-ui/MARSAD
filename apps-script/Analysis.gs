@@ -74,6 +74,8 @@ function groundLine_(line, ok) {
   for (var i = 0; i < nums.length; i++) if (!ok[nums[i]]) return null;         // a number the data does not have
   return t;
 }
+// two lines that share 2 or more of the same numbers tell the same fact: keep only the first
+function sameFact_(sig, sigs) { var b = sig.split(','); return sigs.some(function (s) { var hit = 0; s.split(',').forEach(function (x) { if (x && b.indexOf(x) >= 0) hit++; }); return hit >= 2; }); }
 function groundAnalysis_(a, facts, base) {
   var ok = allowedNums_(facts), out = { dropped: 0 };
   ['strengths', 'legacy', 'weaknesses', 'fix', 'grow'].forEach(function (k) {
@@ -83,7 +85,7 @@ function groundAnalysis_(a, facts, base) {
       var sig = g && lineNums_(g).filter(function (x) { return x !== '0'; }).sort().join(',');
       if (g && sigs.indexOf(sig) < 0) { got.push(g); sigs.push(sig); } else out.dropped++;   // same numbers as a line above → the same point said twice
     });
-    (base[k] || []).forEach(function (l) { var sig = lineNums_(l).filter(function (x) { return x !== '0'; }).sort().join(','); if (got.length < 2 && sigs.indexOf(sig) < 0) { got.push(l); sigs.push(sig); } }); // a thin section is topped up from the data engine
+    (base[k] || []).forEach(function (l) { var sig = lineNums_(l).filter(function (x) { return x !== '0'; }).sort().join(','); if (got.length < 2 && sigs.indexOf(sig) < 0 && !sameFact_(sig, sigs)) { got.push(l); sigs.push(sig); } }); // a thin section is topped up from the data engine
     out[k] = got.slice(0, 4);
   });
   out.headline = groundLine_(a.headline, ok) || base.headline;
@@ -139,7 +141,7 @@ function analysis_(id, fresh) {
   try { p = project_(id); } catch (e) {}
   if (!p) return emptyAnalysis_(id, c, c.sheet ? 'no data could be read from the registration sheet' : 'registration sheet not connected yet');
   if (!p.teams && !p.pending) return emptyAnalysis_(id, c, 'no teams registered yet');
-  var key = 'ai8:' + id + ':' + [p.teams, p.pending, p.weekNew, p.funnel && p.funnel[1] ? p.funnel[1].n : '', p.people].join('-');
+  var key = 'ai9:' + id + ':' + [p.teams, p.pending, p.weekNew, p.funnel && p.funnel[1] ? p.funnel[1].n : '', p.people].join('-');
   if (!fresh) { var hit = cache.get(key); if (hit) return JSON.parse(hit); }
   var facts = analysisFacts_(id, p, c), base = pmpFallbackAnalysis_(facts);
   // Under 10 registrations there is nothing to analyse beyond the plain numbers: the data engine says it exactly.
