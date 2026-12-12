@@ -28,6 +28,7 @@ function analysisFacts_(id, p, c) {
       var p0 = keys[0].split('-'), start = new Date(+p0[0], +p0[1] - 1, +p0[2]), now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       var day = Math.max(1, Math.round((today - start) / 864e5) + 1), at = ly.cum.all[Math.min(day, ly.cum.all.length) - 1];
       f.lastYear = ly.total; f.lastYearFinalBeforeFiltering = ly.total; f.dayOfSeason = day; f.lastYearSameDay = at;
+      if (day < 14) { delete f.newWeekBefore; delete f.weekChange; }   // the week before was not a full open week: no week-on-week comparison
       f.pctOfLastYear = null; f.lastYearPctOfTarget = target ? pct_(ly.total, target) : null;
     }
   }
@@ -94,7 +95,7 @@ function pmpFallbackAnalysis_(f) {
   var S = [], L = [], W = [], F = [], G = [], robo = f.kind !== 'ideas';
   var top = (f.tracks || [])[0], low = (f.levels || []).slice().sort(function (a, b) { return a.pctOfLow - b.pctOfLow; })[0];
   if (f.target && f.teams) S.push(n(f.teams) + ' teams so far, ' + f.pctOfTarget + '% of the ' + n(f.target) + ' target.');
-  if (f.newThisWeek) S.push(n(f.newThisWeek) + ' new teams this week, against ' + n(f.newWeekBefore) + ' the week before.');
+  if (f.newThisWeek && f.newWeekBefore != null) S.push(n(f.newThisWeek) + ' new teams this week, against ' + n(f.newWeekBefore) + ' the week before.');
   if (top && f.tracks.length > 1) S.push('"' + top.name + '" leads with ' + n(top.teams) + ' teams (' + top.sharePct + '% of all teams).');
   (f.levels || []).forEach(function (l) { if (l.teams >= l.targetLow) S.push(l.level + ' has ' + n(l.teams) + ' teams and already passed its ' + n(l.targetLow) + ' low target.'); });
   if (f.girlsPct != null) S.push('Girls are ' + f.girlsPct + '% of members (' + n(f.girls) + ' of ' + n(f.girls + f.boys) + ').');
