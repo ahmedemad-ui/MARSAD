@@ -264,7 +264,15 @@ export function infographic(p, data, who = '') {
     NOTES.target(m)));
 
   const tw = p.kind === 'robotics' ? 'paid teams' : 'teams';
-  out.push(chart(m.prev ? `${num(m.weekNew)} new ${tw} this week, ${m.weekNew >= m.prev ? 'up' : 'down'} from ${num(m.prev)}` : `${num(m.weekNew)} new ${tw} in the last 7 days`, `Each day's new ${tw}, and the running total since ${days[0] ? new Date(days[0][0] + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'opening'}. Last 7 days: ${num(m.weekNew)}${m.prev ? ` (the 7 days before: ${num(m.prev)})` : ''}${sd ? `; days ${num(Math.max(1, sd.day - 6))}–${num(sd.day)} of last year's registration: ${num(sd.week.all)} teams` : ''}.`,
+  // Same calendar days as the bars under the title, so the title and the bars always add up the same way.
+  // In the first week the only fair window is "since opening"; a 7-days-before figure needs two full weeks.
+  const sumD = a => a.reduce((s, d) => s + d[1], 0);
+  const last7 = sumD(days.slice(-7)), prev7 = days.length >= 14 ? sumD(days.slice(-14, -7)) : null;
+  const openTxt = days[0] ? new Date(days[0][0] + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'opening';
+  const firstWeek = days.length <= 7;
+  out.push(chart(firstWeek ? `${num(last7)} new ${tw} in the first ${num(days.length)} day${days.length === 1 ? '' : 's'} of registration`
+      : prev7 != null ? `${num(last7)} new ${tw} in the last 7 days, after ${num(prev7)} in the 7 days before` : `${num(last7)} new ${tw} in the last 7 days`,
+    `Each day's new ${tw}, and the running total since ${openTxt}. ${firstWeek ? `Days 1–${num(days.length)} of registration: ${num(last7)} ${tw}` : `Last 7 days, today included: ${num(last7)}${prev7 != null ? ` (the 7 days before: ${num(prev7)})` : ''}`}${sd ? `; days ${num(Math.max(1, sd.day - 6))}–${num(sd.day)} of last year's registration: ${num(sd.week.all)} ${tw}` : ''}.`,
     trendSvg(days, tw), NOTES.speed(m)));
   if (sd) out.push(chart(`Running total: ${num(m.v)} teams in our first ${num(sd.day)} days vs ${num(sd.at.all)} teams in last year's first ${num(sd.day)} days`, lyLinesText(sd, m.v), lyLines(sd, { word: tw }), NOTES.vsLast(m)));
 
