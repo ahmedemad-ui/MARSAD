@@ -207,7 +207,7 @@ export function infographic(p, data, who = '') {
   const d7 = sd ? `${num(Math.max(1, sd.day - 6))}–${num(sd.day)}` : '';
   out.push(`<div class="kpis">
     <div class="kpi"><div><b>${num(m.v)}</b><span>${sd ? `${esc(m.unit)} registered so far` : `${esc(m.unit)}${m.last != null ? ` · last year ${num(m.last)}` : ''}`}</span></div></div>
-    <div class="kpi"><div><b>${m.target ? pct(m.v, m.target) + '%' : '—'}</b><span>${m.target ? `of the ${m.range ? 'minimum ' : ''}target (${num(m.v)} of ${num(m.target)} ${esc(m.unit)})` : 'No target set'}</span></div></div>
+    <div class="kpi"><div><b>${m.target ? pct(m.v, m.target) + '%' : '—'}</b><span>${m.target ? `of the ${m.range ? 'minimum ' : ''}target (${num(m.target)} ${esc(m.unit)})${m.v < m.target ? ` · ${num(m.target - m.v)} ${esc(m.unit)} still needed` : ''}` : 'No target set'}</span></div></div>
     <div class="kpi"><div><b>${num(sd ? sd.thisWeek : m.weekNew)}</b><span>${sd ? `new ${esc(m.unit)} in days ${d7} of registration · last year's days ${d7}: ${num(sd.week.all)} ${esc(m.unit)}` : `New in the last 7 days · ${m.daysOpen != null && m.daysOpen < 14 ? `opened ${num(m.daysOpen)} day${m.daysOpen === 1 ? '' : 's'} ago` : `${num(m.prev || 0)} the 7 days before`}`}</span></div></div>
     ${sd ? `<div class="kpi"><div><b>${dly >= 0 ? '+' : '−'}${num(Math.abs(dly))}</b><span>${esc(m.unit)} ${dly >= 0 ? 'more' : 'fewer'} than last year's first ${num(sd.day)} days (${num(m.v)} ${esc(m.unit)} vs ${num(sd.at.all)} ${esc(m.unit)})</span></div></div>`
       : `<div class="kpi"><div><b>${m.girlsPct != null ? `${m.girlsPct}%` : (m.people ? num(m.people) : '—')}</b><span>${m.girlsPct != null ? `Girls (${num(m.girls)} of ${num(m.gendered ?? m.people)} members)` : 'Members'}</span></div></div>`}
