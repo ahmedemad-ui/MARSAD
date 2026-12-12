@@ -78,7 +78,7 @@ function doPost(e) {
     var user = verify_(req.idToken);
     roles_(user, req.viewAs);
     switch (req.action) {
-      case 'me': out = { ok: true, email: user.email, admin: user.admin, viewer: user.viewer, view: user.view, superAdmin: user.superAdmin, owner: !!user.owner, open: openIds_() }; break;
+      case 'me': out = { ok: true, email: user.email, admin: user.admin, viewer: user.viewer, view: user.view, superAdmin: user.superAdmin, owner: !!user.owner, open: openIds_(), lastRefresh: PropertiesService.getScriptProperties().getProperty('LAST_REFRESH') || '' }; break;
       case 'summary': if (req.fresh) cacheDel_('summary'); out = { ok: true, projects: onlyOpen_(summary_(), user), updated: new Date().toISOString() }; break;
       case 'project': canSee_(user, req.id); if (req.fresh) { cacheDel_('proj:' + req.id); cacheDel_('summary'); } out = { ok: true, project: forUser_(project_(req.id), user) }; break;
       case 'refresh': out = refreshAll_(user); break;
@@ -427,7 +427,9 @@ function refreshAll_(user) {
   }
   allIds_().forEach(function (i) { cacheDel_('proj:' + i); });
   cacheDel_('summary');
-  return { ok: true, filtered: filtered, busy: busy };
+  var at = new Date().toISOString();
+  try { PropertiesService.getScriptProperties().setProperty('LAST_REFRESH', at); } catch (e) {}
+  return { ok: true, filtered: filtered, busy: busy, at: at };
 }
 function autoUpdateFiltration() {
   var lock = LockService.getScriptLock();

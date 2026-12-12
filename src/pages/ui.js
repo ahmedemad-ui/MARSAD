@@ -8,6 +8,20 @@ import { syncLogos } from '../lib/logos.js';
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const num = n => (n ?? 0).toLocaleString('en');
 
+// When the data was last refreshed (the Refresh data button). Kept on this device, and the newer
+// time from the backend wins, so a refresh made on another device shows here too.
+const REF_KEY = 'marsad.lastRefresh';
+function setLastRef(t, onlyIfNewer) {
+  const v = t ? new Date(t) : new Date(); if (isNaN(v)) return;
+  try { const old = new Date(localStorage.getItem(REF_KEY) || 0); if (onlyIfNewer && old >= v) return; localStorage.setItem(REF_KEY, v.toISOString()); } catch { /* this page only */ }
+}
+export function lastRefText() {
+  let t = null; try { t = localStorage.getItem(REF_KEY); } catch {}
+  if (!t) return 'Last refreshed: not yet';
+  const d = new Date(t);
+  return 'Last refreshed: ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+}
+
 export function topbar(active = '') {
   const u = session();
   return `<header class="top">
@@ -18,7 +32,10 @@ export function topbar(active = '') {
       <a href="#/home" ${active === 'home' ? 'aria-current="page"' : ''}>Home</a>
       <a href="#/settings" id="nav-set" hidden ${active === 'settings' ? 'aria-current="page"' : ''}>Settings</a>
     </nav>
-    <button class="refresh" id="refresh" type="button" title="Read every sheet again, run the filtering again and recount every number now">↻ <span>Refresh data</span></button>
+    <div class="refbox">
+      <button class="refresh" id="refresh" type="button" title="Read every sheet again, run the filtering again and recount every number now">↻ <span>Refresh data</span></button>
+      <small class="ref-at" id="ref-at" aria-live="polite">${lastRefText()}</small>
+    </div>
     <div class="who">
       ${isDemo() ? '<span class="tag">Demo numbers</span>' : ''}
       <span class="sync-pill" id="sync-pill" hidden aria-live="polite"></span>
@@ -34,14 +51,17 @@ export function wireTopbar(root) {
   const top = root.querySelector('header.top'), mb = root.querySelector('#menu-btn');
   mb?.addEventListener('click', () => { const on = !top.classList.contains('open'); top.classList.toggle('open', on); mb.setAttribute('aria-expanded', on); });
   top?.querySelectorAll('.links a').forEach(a => a.addEventListener('click', () => top.classList.remove('open')));
+  // The button always says "Refresh data"; the line under it always says when the data was last refreshed.
   root.querySelector('#refresh')?.addEventListener('click', async e => {
     const b = e.currentTarget; if (b.disabled) return;
-    b.disabled = true; b.classList.add('busy'); b.innerHTML = '↻ <span>Reading sheets and filtering…</span>';
-    let msg;
-    try { await refreshAll(); msg = '✓ Updated ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
-    catch (x) { msg = '✕ Not refreshed: ' + String(x.message || x).slice(0, 50); }
-    const nb = document.getElementById('refresh') || b; nb.disabled = true; nb.classList.remove('busy'); nb.innerHTML = msg.slice(0, 1) + ' <span>' + esc(msg.slice(2)) + '</span>';
-    setTimeout(() => { nb.disabled = false; nb.innerHTML = '↻ <span>Refresh data</span>'; }, 4000);
+    const at = () => document.getElementById('ref-at');
+    b.disabled = true; b.classList.add('busy');
+    if (at()) at().textContent = 'Reading sheets and filtering…';
+    let err = '';
+    try { const r = await refreshAll(); setLastRef(r && r.at); }
+    catch (x) { err = String(x.message || x).slice(0, 60); }
+    const nb = document.getElementById('refresh') || b; nb.disabled = false; nb.classList.remove('busy');
+    if (at()) { at().textContent = lastRefText() + (err ? ' · Not refreshed now: ' + err : ''); at().classList.toggle('bad', !!err); }
   });
   const pill = root.querySelector('#sync-pill');
   const onSync = e => {
@@ -56,6 +76,7 @@ export function wireTopbar(root) {
   root.querySelector('#signout')?.addEventListener('click', () => { signOut(); resetMe(); location.hash = '/login'; });
   syncLogos();
   getMe().then(m => {
+    if (m.lastRefresh) { setLastRef(m.lastRefresh, true); const at = root.querySelector('#ref-at'); if (at && !at.classList.contains('bad')) at.textContent = lastRefText(); }
     // Settings: Super admin only (Ahmed), in the Super admin view. Older backends do not send `owner`.
     const canSet = isDemo() ? !!m.admin : !!(m.owner ?? (m.superAdmin && m.view === 'admin'));
     const a = root.querySelector('#nav-set'); if (a) a.hidden = !canSet;

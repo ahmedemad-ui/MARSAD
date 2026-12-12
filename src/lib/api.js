@@ -120,11 +120,13 @@ export function setViewAs(v) {
 export async function refreshAll() {
   emitSync('syncing', 'Reading sheets…');
   try {
-    if (!isDemo()) await call('refresh');
+    let res = null;
+    if (!isDemo()) res = await call('refresh');
     memo.clear();
     try { Object.keys(localStorage).filter(k => k.startsWith(SWR_PRE)).forEach(k => localStorage.removeItem(k)); } catch {}
     await new Promise(r => { const done = () => { removeEventListener('marsad:loaded', done); r(); }; addEventListener('marsad:loaded', done); setTimeout(done, 25000); dispatchEvent(new Event('marsad:reload')); });
     emitSync('ok');
+    return { at: (res && res.at) || new Date().toISOString() };
   } catch (e) {
     emitSync('error', e.message || 'Refresh failed');
     throw e;
