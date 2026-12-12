@@ -11,21 +11,23 @@ export const num = n => (n ?? 0).toLocaleString('en');
 // When the data was last refreshed (the Refresh data button). Kept on this device, and the newer
 // time from the backend wins, so a refresh made on another device shows here too.
 const REF_KEY = 'marsad.lastRefresh';
-function setLastRef(t, onlyIfNewer) {
+const BY_KEY = 'marsad.lastRefreshBy', AUTO_MIN = 5; // the backend refreshes by itself every AUTO_MIN minutes
+function setLastRef(t, onlyIfNewer, by) {
   const v = t ? new Date(t) : new Date(); if (isNaN(v)) return;
-  try { const old = new Date(localStorage.getItem(REF_KEY) || 0); if (onlyIfNewer && old >= v) return; localStorage.setItem(REF_KEY, v.toISOString()); } catch { /* this page only */ }
+  try { const old = new Date(localStorage.getItem(REF_KEY) || 0); if (onlyIfNewer && old >= v) return; localStorage.setItem(REF_KEY, v.toISOString()); localStorage.setItem(BY_KEY, by || ''); } catch { /* this page only */ }
 }
 // The automatic refresh moves the line under Refresh data too (one listener for the whole app), so it never looks stuck.
 addEventListener('marsad:refreshed', e => {
-  setLastRef(e.detail?.at, true);
+  setLastRef(e.detail?.at, true, e.detail?.by);
   const at = document.getElementById('ref-at');
   if (at && !at.classList.contains('bad') && !document.getElementById('refresh')?.disabled) at.textContent = lastRefText();
 });
 export function lastRefText() {
   let t = null; try { t = localStorage.getItem(REF_KEY); } catch {}
-  if (!t) return 'Last refreshed: not yet';
-  const d = new Date(t);
-  return 'Last refreshed: ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' · updates by itself';
+  if (!t) return `Last update: not yet · updates by itself every ${AUTO_MIN} min`;
+  let by = ''; try { by = localStorage.getItem(BY_KEY) || ''; } catch {}
+  const d = new Date(t), how = by === 'button' ? 'Refresh data button' : by === 'auto' ? 'automatic' : '';
+  return 'Last update: ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + (how ? ` (${how})` : '') + ` · updates by itself every ${AUTO_MIN} min`;
 }
 
 export function topbar(active = '') {
@@ -64,7 +66,7 @@ export function wireTopbar(root) {
     b.disabled = true; b.classList.add('busy');
     if (at()) at().textContent = 'Reading sheets and filtering…';
     let err = '';
-    try { const r = await refreshAll(); setLastRef(r && r.at); }
+    try { const r = await refreshAll(); setLastRef(r && r.at, false, 'button'); }
     catch (x) { err = String(x.message || x).slice(0, 60); }
     const nb = document.getElementById('refresh') || b; nb.disabled = false; nb.classList.remove('busy');
     if (at()) { at().textContent = lastRefText() + (err ? ' · Not refreshed now: ' + err : ''); at().classList.toggle('bad', !!err); }
@@ -82,7 +84,7 @@ export function wireTopbar(root) {
   root.querySelector('#signout')?.addEventListener('click', () => { signOut(); resetMe(); location.hash = '/login'; });
   syncLogos();
   getMe().then(m => {
-    if (m.lastRefresh) { setLastRef(m.lastRefresh, true); const at = root.querySelector('#ref-at'); if (at && !at.classList.contains('bad')) at.textContent = lastRefText(); }
+    if (m.lastRefresh) { setLastRef(m.lastRefresh, true, m.lastRefreshBy); const at = root.querySelector('#ref-at'); if (at && !at.classList.contains('bad')) at.textContent = lastRefText(); }
     // Settings: Super admin only (Ahmed), in the Super admin view. Older backends do not send `owner`.
     const canSet = isDemo() ? !!m.admin : !!(m.owner ?? (m.superAdmin && m.view === 'admin'));
     const a = root.querySelector('#nav-set'); if (a) a.hidden = !canSet;

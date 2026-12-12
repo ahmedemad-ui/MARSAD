@@ -78,9 +78,9 @@ function doPost(e) {
     var user = verify_(req.idToken);
     roles_(user, req.viewAs);
     switch (req.action) {
-      case 'me': out = { ok: true, email: user.email, admin: user.admin, viewer: user.viewer, view: user.view, superAdmin: user.superAdmin, owner: !!user.owner, open: openIds_(), lastRefresh: PropertiesService.getScriptProperties().getProperty('LAST_REFRESH') || '' }; break;
-      case 'summary': if (req.fresh) cacheDel_('summary'); out = { ok: true, projects: onlyOpen_(summary_(), user), updated: new Date().toISOString(), lastRefresh: lastRefresh_() }; break;
-      case 'project': canSee_(user, req.id); if (req.fresh) { cacheDel_('proj:' + req.id); cacheDel_('summary'); } out = { ok: true, project: forUser_(project_(req.id), user), lastRefresh: lastRefresh_() }; break;
+      case 'me': out = { ok: true, email: user.email, admin: user.admin, viewer: user.viewer, view: user.view, superAdmin: user.superAdmin, owner: !!user.owner, open: openIds_(), lastRefresh: lastRefresh_(), lastRefreshBy: lastRefreshBy_() }; break;
+      case 'summary': if (req.fresh) cacheDel_('summary'); out = { ok: true, projects: onlyOpen_(summary_(), user), updated: new Date().toISOString(), lastRefresh: lastRefresh_(), lastRefreshBy: lastRefreshBy_() }; break;
+      case 'project': canSee_(user, req.id); if (req.fresh) { cacheDel_('proj:' + req.id); cacheDel_('summary'); } out = { ok: true, project: forUser_(project_(req.id), user), lastRefresh: lastRefresh_(), lastRefreshBy: lastRefreshBy_() }; break;
       case 'refresh': out = refreshAll_(user); break;
       case 'draftReply': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = { ok: true, draft: draftReply_(req.id, req.msg || {}) }; break;
       case 'sendReply': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = sendReply_(user, req.id, req.msg || {}, req.subject, req.body, false); break;
@@ -376,6 +376,8 @@ function project_(id, rebuild) {
   return out;
 }
 
+// Who made the last refresh: 'auto' (the automatic refresh every few minutes) or 'button' (Refresh data).
+function lastRefreshBy_() { try { return PropertiesService.getScriptProperties().getProperty('LAST_REFRESH_BY') || ''; } catch (e) { return ''; } }
 function lastRefresh_() { try { return PropertiesService.getScriptProperties().getProperty('LAST_REFRESH') || ''; } catch (e) { return ''; } }
 function allIds_() {
   var ids = Object.keys(PRESETS).concat(Object.keys(PropertiesService.getScriptProperties().getProperties())
@@ -415,7 +417,7 @@ function warmAll() {
     try { project_(id, true); analysis_(id, false); } catch (e) {}
   });
   summary_(true);
-  try { PropertiesService.getScriptProperties().setProperty('LAST_REFRESH', new Date().toISOString()); } catch (e) {}
+  try { PropertiesService.getScriptProperties().setProperties({ LAST_REFRESH: new Date().toISOString(), LAST_REFRESH_BY: 'auto' }); } catch (e) {}
 }
 // Every 10 minutes: add new registrations to each open project's filtration sheet (append-only, as Update does).
 // Runs in the background, so the dashboard never waits for it. Install once: run installAutoUpdate() in the editor.
@@ -442,8 +444,8 @@ function refreshAll_(user) {
   allIds_().forEach(function (i) { cacheDel_('proj:' + i); });
   cacheDel_('summary');
   var at = new Date().toISOString();
-  try { PropertiesService.getScriptProperties().setProperty('LAST_REFRESH', at); } catch (e) {}
-  return { ok: true, filtered: filtered, busy: busy, at: at };
+  try { PropertiesService.getScriptProperties().setProperties({ LAST_REFRESH: at, LAST_REFRESH_BY: 'button' }); } catch (e) {}
+  return { ok: true, filtered: filtered, busy: busy, at: at, by: 'button' };
 }
 // Older 10-minute trigger: the filtration update is now part of the automatic refresh (warmAll), so this does nothing.
 function autoUpdateFiltration() { return 'part of warmAll'; }
