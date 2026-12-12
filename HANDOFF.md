@@ -210,7 +210,7 @@ Whenever `apps-script/Code.gs` is updated:
 
 ---
 
-## 14. Ready for `0.2.15` (local commits only — NOT pushed, NOT released; wait for Ahmed's «نزّل مرصاد»)
+## 14. Released in `0.2.15` (Dec 12, on Ahmed's go)
 Commits b190a5d → this one. Pushing to `main` publishes the web, so push only with the release.
 1. **Voice numbers = screen numbers:** `src/lib/voiceFacts.js` builds every number the voice says with the same functions the screens use (`insight.js` exports). Viewer copy carries no names, emails or mobiles. Tested in `tests/voiceFacts.test.mjs`.
 2. **Voice email on the web:** if the Gmail permission isn't ready, the card asks for one tap on Send (browsers block the Google popup unless it comes from a tap).
