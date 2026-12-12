@@ -228,6 +228,17 @@ const demoShip = {}, demoPlan = {}, demoPipe = {}, demoInt = {};
 function demoExtras(id, p) {
   if (!p) return p;
   p.kitPlan = Object.values(demoPlan[id] || {}).map(r => ({ 'Team key': r.key, Team: r.team, 'Kit type': r.kit, Needed: r.needed, Missing: r.missing, 'Contact needed': r.contact, Done: r.done, Note: r.note, By: r.by, On: r.on }));
+  if (PROJECTS.find(x => x.id === id)?.kind === 'ideas' && !p.lists.issues) {
+    // Made-up people, to preview the "Who should we call?" lists.
+    const sup = { supervisor: 'Sample Supervisor One', supervisorPhone: '+20 10 0000 0101', org: 'Sample STEM School', level: 'STEM' };
+    p.lists.issues = [
+      { key: 'S1|Member 3', team: 'Sample team 1', who: 'Member 3', name: 'Sample Student Name Three', phone: '+20 12 0000 0303', email: 'student3@example.com', nid: '30512052801234', ...sup, problems: ['National ID: governorate code 05 does not exist'], kinds: ['id'] },
+      { key: 'S2|Supervisor', team: 'Sample team 2', who: 'Supervisor', name: 'Sample Supervisor Two', phone: '+20 11 0000 0202', email: 'supervisor2@example.com', nid: '29813451201234', supervisor: 'Sample Supervisor Two', supervisorPhone: '+20 11 0000 0202', org: 'Sample University', level: 'GP', problems: ['National ID: birth date inside it is not real'], kinds: ['id'] },
+      { key: 'S3|Member 1', team: 'Sample team 3', who: 'Member 1', name: 'Sample Student', phone: '', email: 'student1@example.com', nid: '', ...sup, problems: ['Name not complete (2 of 3 names)', 'National ID empty'], kinds: ['name', 'id'] }
+    ];
+    const has = k => p.lists.issues.filter(x => x.kinds.includes(k)).length;
+    p.dataIssues = { id: has('id'), name: has('name'), email: has('email'), people: p.lists.issues.length, teams: 3 };
+  }
   if (id === 'seaperch-na') {
     const names = new Set(p.lists.teams.map(t => String(t.team).toLowerCase()));
     p.pipeline = (demoPipe[id] || []).map(r => ({ ...r, teams: +r.teams || 1, registered: names.has(String(r.team || '').toLowerCase()) }));

@@ -266,15 +266,25 @@ export function renderProject(root, id) {
     issues: v => {
       const names = { id: 'National ID wrong or missing', name: 'Name not complete or empty', email: 'Email wrong or empty' };
       const list = (data.lists?.issues || []).filter(x => !v || x.kinds.includes(v));
-      const cols = [col.team, { key: 'who', label: 'Who' }, { key: 'name', label: 'Name in the form' },
-        { key: 'problems', label: 'What is wrong', html: r => r.problems.filter(t => !v || r.kinds[r.problems.indexOf(t)] === v).map(esc).join('<br>'), text: r => r.problems.filter(t => !v || r.kinds[r.problems.indexOf(t)] === v).join(' · ') },
-        { ...col.phone, label: 'Their mobile' }, { key: 'supervisor', label: 'Supervisor' },
-        { key: 'supervisorPhone', label: 'Supervisor mobile', cls: 'nowrap', html: r => r.supervisorPhone ? `<a href="tel:${esc(String(r.supervisorPhone).replace(/[^+\d]/g, ''))}">${esc(r.supervisorPhone)}</a>` : '', text: r => r.supervisorPhone },
-        { ...col.email, label: 'Their email' }, orgCol, { key: 'level', label: 'Level' }];
+      const isSup = r => r.who === 'Supervisor';
+      const whoText = r => isSup(r) ? 'Supervisor' : `Team member ${String(r.who).replace(/^Member\s*/i, '')}`;
+      const tel = (n) => n ? `<a href="tel:${esc(String(n).replace(/[^+\d]/g, ''))}">${esc(n)}</a>` : '<span class="mute">Not in the form</span>';
+      const probsOf = r => r.problems.filter(t => !v || r.kinds[r.problems.indexOf(t)] === v);
+      const hasId = r => r.kinds.includes('id');
+      const cols = [col.team,
+        { key: 'who', label: 'Whose data is wrong', html: r => `<span class="who-tag ${isSup(r) ? 'sup' : 'mem'}">${esc(whoText(r))}</span>`, text: whoText },
+        { key: 'name', label: 'Name in the form' },
+        ...(v === 'id' || !v ? [{ key: 'nid', label: 'National ID in the form', cls: 'nowrap', html: r => !hasId(r) || r.nid == null ? '' : (r.nid ? `<span class="nid-bad">${esc(r.nid)}</span>` : '<span class="mute">Empty</span>'), text: r => !hasId(r) || r.nid == null ? '' : (r.nid || 'Empty') }] : []),
+        { key: 'problems', label: 'What is wrong', html: r => probsOf(r).map(esc).join('<br>'), text: r => probsOf(r).join(' · ') },
+        { key: 'phone', label: 'This person\'s mobile', cls: 'nowrap', html: r => tel(r.phone), text: r => r.phone },
+        { key: 'supervisor', label: 'Supervisor\'s name', html: r => isSup(r) ? '<span class="mute">Same person</span>' : esc(r.supervisor || ''), text: r => isSup(r) ? 'Same person' : r.supervisor },
+        { key: 'supervisorPhone', label: 'Supervisor\'s mobile', cls: 'nowrap', html: r => isSup(r) ? '<span class="mute">Same as above</span>' : tel(r.supervisorPhone), text: r => isSup(r) ? 'Same as above' : r.supervisorPhone },
+        { ...col.email, label: 'This person\'s email' }, orgCol, { key: 'level', label: 'Level' }];
       const title = names[v] || 'Missing or wrong data';
-      openDrawer({ title, desc: 'One row per person. Call the person, or the supervisor, to fix it in the form.', rows: list, columns: cols,
+      const nm = list.filter(r => !isSup(r)).length, ns = list.length - nm;
+      openDrawer({ title, desc: `One row per person: ${nm} team member${nm === 1 ? '' : 's'} and ${ns} supervisor${ns === 1 ? '' : 's'}. Each row says whose data is wrong. Call that person, or their supervisor, to fix it in the form.`, rows: list, columns: cols,
         actions: [sendList(title, cols), ...sheetAction(title, cols),
-          { label: 'Copy mobiles', run: l => copyText(l.map(r => `${r.team}\t${r.who}\t${r.name}\t${r.phone}\t${r.supervisor}\t${r.supervisorPhone}`).join('\n')).then(ok => toast(ok ? 'Copied' : 'Copy was blocked')) }] });
+          { label: 'Copy mobiles', run: l => copyText(l.map(r => `${r.team}\t${whoText(r)}\t${r.name}\t${r.phone}\t${isSup(r) ? '' : r.supervisor}\t${isSup(r) ? '' : r.supervisorPhone}`).join('\n')).then(ok => toast(ok ? 'Copied' : 'Copy was blocked')) }] });
     },
     teams: () => show(tab === 'filtration' ? 'Approved teams' : (robo ? 'Paid teams' : 'Registered teams'), tab === 'filtration' ? 'Teams approved after filtration.' : (robo ? 'Every team with a numeric order ID.' : 'Every registered team (duplicates keep latest submission).'), scopeTeams()),
     today: () => { const td = todayIso(); show('Registered today', `${UC} registered on ${fmtDay(td)}.`, scopeTeams().filter(t => t.date === td)); },
@@ -688,9 +698,7 @@ export function renderProject(root, id) {
       ${robo ? `<li class="drill" role="button" tabindex="0" data-drill="pending"><span>Registered, but not paid yet</span><b>${num(np)}</b></li>` : ''}
       ${ks?.need ? `<li class="drill" role="button" tabindex="0" data-drill="kitleft"><span>Kit not shipped yet</span><b>${num(ks.left)}</b></li>` : ''}
       ${data.dataIssues ? `<li class="sub"><span>Missing or wrong data in the registration form</span></li>
-        <li class="drill" role="button" tabindex="0" data-drill="issues" data-v="id"><span>National ID wrong or missing</span><b class="${data.dataIssues.id ? 'warnt' : ''}">${num(data.dataIssues.id)}</b></li>
-        <li class="drill" role="button" tabindex="0" data-drill="issues" data-v="name"><span>Name not complete (under 3 names) or empty</span><b class="${data.dataIssues.name ? 'warnt' : ''}">${num(data.dataIssues.name)}</b></li>
-        <li class="drill" role="button" tabindex="0" data-drill="issues" data-v="email"><span>Email wrong or empty</span><b class="${data.dataIssues.email ? 'warnt' : ''}">${num(data.dataIssues.email)}</b></li>
+        ${[['id', 'National ID wrong or missing'], ['name', 'Name not complete (under 3 names) or empty'], ['email', 'Email wrong or empty']].map(([k, t]) => { const n = data.dataIssues[k], l = (data.lists?.issues || []).filter(x => x.kinds.includes(k)), s = l.filter(x => x.who === 'Supervisor').length; return `<li class="drill" role="button" tabindex="0" data-drill="issues" data-v="${k}"><span>${t}${n ? `<small class="who-split">${l.length - s} team member${l.length - s === 1 ? '' : 's'} · ${s} supervisor${s === 1 ? '' : 's'}</small>` : ''}</span><b class="${n ? 'warnt' : ''}">${num(n)}</b></li>`; }).join('')}
         <li class="drill" role="button" tabindex="0" data-drill="issues" data-v=""><span>All of them together</span><b>${num(data.dataIssues.people)} people · ${num(data.dataIssues.teams)} teams</b></li>` : ''}
       ${data.questions ? `<li class="drill" role="button" tabindex="0" data-drill="questions" data-v="waiting"><span>Sent a message on the website, not answered yet</span><b>${num(data.questions.waiting ?? data.questions.total)}</b></li>` : ''}</ul>` }));
 

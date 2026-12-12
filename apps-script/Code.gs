@@ -772,17 +772,18 @@ function dataIssues_(rows, c) {
     var supName = sup.name ? String(r[sup.name] || '').trim() : String(r[c.supervisor] || '').trim();
     var supPhone = String((sup.phone ? r[sup.phone] : r[c.phone]) || '').trim();
     var org = String(r[c.org] || pick_(r, /universit|institution|school\s*name|جامعة|مدرسة/i) || '').trim();
-    var add = function (who, name, phone, email, probs) {
+    var add = function (who, name, phone, email, probs, nid) {
       probs = probs.filter(Boolean);
       if (!probs.length) return;
       out.push({ key: team + '|' + who, team: team, level: level, org: org, who: who, name: name, phone: phone, email: email,
+        nid: String(nid == null ? '' : nid).trim(),                // the national ID exactly as typed in the form
         supervisor: supName, supervisorPhone: supPhone, problems: probs,
         kinds: probs.map(function (p) { return /^National ID/.test(p) ? 'id' : /^Name/.test(p) ? 'name' : 'email'; }) });
     };
     add('Supervisor', supName, supPhone, String(r[sup.email] || '').trim(), [
       sup.name ? nameProblem_(r[sup.name], '') : '',
       sup.email ? emailProblem_(r[sup.email]) : '',
-      sup.nid ? nidProblem_(r[sup.nid]) : '']);
+      sup.nid ? nidProblem_(r[sup.nid]) : ''], sup.nid ? r[sup.nid] : '');
     var n = parseInt(toLatinDigits_(r[col(/number\s*of\s*(team\s*)?members|عدد/i)]), 10) || 0;
     for (var i = 1; i <= 12; i++) {
       var pre = new RegExp('^member\\s*' + i + '\\b', 'i');
@@ -794,7 +795,7 @@ function dataIssues_(rows, c) {
       add('Member ' + i, String(r[en] || r[ar] || '').trim(), String(r[ph] || '').trim(), String(r[em] || '').trim(), [
         (en || ar) ? nameProblem_(r[en], r[ar]) : '',
         em ? emailProblem_(r[em]) : '',
-        id ? nidProblem_(r[id]) : '']);
+        id ? nidProblem_(r[id]) : ''], id ? r[id] : '');
     }
   });
   return out;

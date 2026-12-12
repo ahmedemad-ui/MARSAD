@@ -641,3 +641,10 @@ main.page{padding-bottom:120px}
 @keyframes spLetter{0%,100%{opacity:.35;transform:translateY(2px)}40%{opacity:1;transform:none}}
 @keyframes spBar{from{transform:translateX(-110%)}to{transform:translateX(260%)}}
 @keyframes spIn{from{opacity:0}to{opacity:1}}
+/* Missing / wrong data lists: whose data it is, and the national ID as typed */
+.drawer .mute{color:var(--mute)}
+.who-tag{display:inline-block;padding:2px 10px;border-radius:999px;font-weight:600;font-size:.92em;white-space:nowrap}
+.who-tag.mem{background:color-mix(in srgb,#38bdf8 18%,transparent);color:#7dd3fc}
+.who-tag.sup{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
+.nid-bad{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em;color:var(--bad);font-weight:600}
+.who-split{display:block;color:var(--mute);font-size:.8em;margin-top:2px}
