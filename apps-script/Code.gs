@@ -243,7 +243,7 @@ function config_(id) {
   c.filSheetGp = s.filSheetGp && sheetId_(s.filSheetGp) ? s.filSheetGp : (PRESETS[id] || {}).filSheetGp;
   ['filTeam', 'filEmail', 'member1Email', 'filMember1Email', 'filTab', 'filTabGp', 'level', 'teamsTab', 'gpTab'].forEach(function (k) { if (s[k]) c[k] = s[k]; });
   c.confirmed = (c.filSheet || c.filSheetGp) ? matches_(id) : {};
-  c.hideTests = app.hideTests !== false;
+  if (!+c.target && PRESETS[id] && PRESETS[id].target) c.target = PRESETS[id].target; c.hideTests = app.hideTests !== false;
   return c;
 }
 
