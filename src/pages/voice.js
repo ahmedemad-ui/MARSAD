@@ -533,5 +533,15 @@ export function mountVoice() {
   });
   $('#vForm').addEventListener('submit', e => { e.preventDefault(); const i = $('#vText'), t = i.value.trim(); if (t) { i.value = ''; typed(t); } });
   $('#vText').addEventListener('keydown', e => e.stopPropagation());
-  return () => { closePanel(); stopGlobe(); btn.remove(); dock.remove(); };
+  // The round button floats over the page. It slides away while you scroll down (so it never covers what you read)
+  // and comes back when you scroll up, reach the end of the page, or the voice panel is open.
+  let lastY = scrollY;
+  const onScroll = () => {
+    const y = scrollY, atEnd = innerHeight + y >= document.documentElement.scrollHeight - 140;
+    if (VO.open || atEnd || y < 80 || y < lastY - 6) btn.classList.remove('v-hide');
+    else if (y > lastY + 6) btn.classList.add('v-hide');
+    lastY = y;
+  };
+  addEventListener('scroll', onScroll, { passive: true });
+  return () => { removeEventListener('scroll', onScroll); closePanel(); stopGlobe(); btn.remove(); dock.remove(); };
 }

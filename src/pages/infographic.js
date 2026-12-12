@@ -166,7 +166,7 @@ function trendSvg(days, word = 'teams') {
     const x = xAt(i) - bw / 2, y = padT + ch - h, last = i === n - 1;
     const num_ = n <= 31 || v === maxDay || last ? `<text class="ig-num" x="${xAt(i).toFixed(1)}" y="${(padT + ch + 14).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="700">${num(v)}</text>` : '';
     const date = i % every === 0 || last ? `<text class="ig-mut" x="${xAt(i).toFixed(1)}" y="${H - 4}" text-anchor="middle" font-size="9.5"${last ? ' font-weight="700"' : ''}>${last ? 'Today' : esc(label(d))}</text>` : '';
-    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(v ? 2 : 0, h).toFixed(1)}" rx="3" style="fill:${last ? C.all : C.all2}"/>${num_}${date}`;
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(v ? 2 : 0, h).toFixed(1)}" rx="3" style="fill:${last ? C.v2 : C.v}"/>${num_}${date}`;
   }).join('');
 
   const H2 = 92, t2 = 18, c2 = H2 - t2 - 10;
@@ -178,7 +178,7 @@ function trendSvg(days, word = 'teams') {
     <line class="ig-grid" x1="${padL}" y1="${padT + ch}" x2="${W - padR}" y2="${padT + ch}"/>
     ${bars}
   </svg>
-  <p class="lg"><span><i style="background:${C.all2}"></i>${word[0].toUpperCase() + word.slice(1)} that day (number under each bar; darker = today)</span><span>Best day: ${num(maxDay)} ${maxDay === 1 ? word.replace(/s$/, '') : word}</span></p>
+  <p class="lg"><span><i style="background:${C.v}"></i>${word[0].toUpperCase() + word.slice(1)} that day (number under each bar)</span><span><i style="background:${C.v2}"></i>Today (still counting)</span><span>Best day: ${num(maxDay)} ${maxDay === 1 ? word.replace(/s$/, '') : word}</span></p>
   <svg viewBox="0 0 ${W} ${H2}" width="100%" style="display:block;overflow:visible;margin-top:8px" role="img" aria-label="Running total of teams">
     <line class="ig-grid" x1="${padL}" y1="${t2 + c2}" x2="${W - padR}" y2="${t2 + c2}"/>
     <polyline points="${pts}" fill="none" style="stroke:${C.all}" stroke-width="2" stroke-linejoin="round"/>
@@ -271,7 +271,7 @@ export function infographic(p, data, who = '') {
       donutChart(classParts(tr)), null));
   }
   if (m.girlsPct != null) {
-    halves.push(chart(`Girls are ${m.girlsPct}% of members`, `${num(m.girls)} girls and ${m.boys != null ? num(m.boys) : '—'} boys, of ${num(m.gendered ?? m.people)} members with gender filled.`,
+    halves.push(chart(`Members by gender: ${num(m.gendered ?? m.people)} members`, `${num(m.girls)} girls and ${m.boys != null ? num(m.boys) : '—'} boys, of ${num(m.gendered ?? m.people)} members with gender filled.`,
       donutChart([{ l: 'Girls', v: m.girls || 0, c: C.girl }, { l: 'Boys', v: m.boys || 0, c: C.boy }]), NOTES.girls(m)));
   } else if (p.kind === 'robotics' && data.pending != null) {
     halves.push(chart(`${pct(m.v, m.v + data.pending)}% of registered teams have paid`, 'Paid teams (numeric Order ID) and teams still waiting to pay.',
