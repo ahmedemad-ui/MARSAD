@@ -7,9 +7,11 @@ import { isLite } from './lib/device.js';
 import { renderLogin } from './pages/login.js';
 import { renderIntro } from './pages/intro.js';
 import { renderHome } from './pages/home.js';
-import { renderProject } from './pages/project.js';
-import { renderSettings } from './pages/settings.js';
-import { mountVoice } from './pages/voice.js';
+// The heavy pages (a project with its tabs and infographic, Settings, the voice) load only when needed,
+// so the first screen opens faster; they are fetched quietly in the background right after.
+const lazy = { project: () => import('./pages/project.js'), settings: () => import('./pages/settings.js'), voice: () => import('./pages/voice.js') };
+let seq = 0;
+const later = (load, run) => { const my = seq; load().then(m => { if (my === seq) cleanup = run(m); }).catch(() => { if (my === seq && !sessionStorage.getItem('marsad_reloaded')) { sessionStorage.setItem('marsad_reloaded', '1'); location.reload(); } }); };
 import { mountUpdateBar } from './pages/update.js';
 
 let app = document.getElementById('app');
@@ -21,7 +23,7 @@ let cleanup = null, stopQuotes = null, unvoice = null;
 export const go = path => { location.hash = path; };
 
 function route() {
-  cleanup?.(); cleanup = null;
+  cleanup?.(); cleanup = null; seq++;
   stopQuotes?.(); stopQuotes = null;
   // A fresh page element every time: click listeners of the page before (drill-downs, the ⓘ buttons)
   // must not stay behind — two listeners on one ⓘ opened and closed it at once, so it looked dead.
@@ -37,12 +39,16 @@ function route() {
   else if (!page && matchMedia('(max-width: 700px)').matches) return go('/home');
   else if (!page) { cleanup = renderIntro(app); stopQuotes = startQuotes(quoteEl, appCfg.quoteSecondsIntro); }
   else if (page === 'home') { cleanup = renderHome(app); stopQuotes = startQuotes(quoteEl, appCfg.quoteSecondsHome); }
-  else if (page === 'p') cleanup = renderProject(app, id);
-  else if (page === 'settings') cleanup = renderSettings(app);
+  else if (page === 'p') { const box = app; later(lazy.project, m => m.renderProject(box, id)); }
+  else if (page === 'settings') { const box = app; later(lazy.settings, m => m.renderSettings(box)); }
   else go('/home');
   // Voice lives on the working pages (home, projects, settings), not on the sky or the globe.
-  if (['home', 'p', 'settings'].includes(page)) { if (!unvoice) unvoice = mountVoice(); }
+  if (['home', 'p', 'settings'].includes(page)) {
+    if (!unvoice) { unvoice = () => { unvoice = null; }; const mine = unvoice; lazy.voice().then(m => { if (unvoice === mine) unvoice = m.mountVoice(); }).catch(() => { unvoice = null; }); }
+  }
   else { unvoice?.(); unvoice = null; }
+  // Fetch the other pages while the person looks at this one, so opening a project stays instant.
+  if (page && page !== 'login') (window.requestIdleCallback || setTimeout)(() => { lazy.project().catch(() => {}); lazy.settings().catch(() => {}); });
   window.scrollTo(0, 0);
 }
 

@@ -184,7 +184,9 @@ export function listTable(columns, rows) {
 }
 
 // ---------- used by the voice assistant (no window) ----------
-export { search as findPeople, canGoogle };
+// True when sending needs no Google pop-up now (desktop, or a fresh web token). A pop-up only opens from a tap.
+const googleReady = () => !!session()?.desktop || (!!token && Date.now() < tokenUntil);
+export { search as findPeople, canGoogle, googleReady };
 export async function sendEmail({ to = [], cc = [], bcc = [], subject, text, html = '', file = null }) {
   [to, cc, bcc] = [to, cc, bcc].map(l => l.filter(e => EMAIL.test(String(e).trim())));
   if (!to.length && !bcc.length) throw new Error('No recipient.');

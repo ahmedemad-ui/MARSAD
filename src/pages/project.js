@@ -13,7 +13,7 @@ import {
   saveProjectSettings, getAnalysis, peekAnalysis, emitSync, exportSheet
 } from '../lib/api.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num, loader } from './ui.js';
-import { metrics, NOTES, beforeAfter, daysSinceOpen, todayIso, approvedOf, LEVEL_NAMES } from '../lib/insight.js';
+import { metrics, NOTES, beforeAfter, daysSinceOpen, todayIso, approvedOf, LEVEL_NAMES, speedOf, afterData, govRows, kitPlanRows } from '../lib/insight.js';
 import { infographic, infographicDoc, IG_CSS } from './infographic.js';
 import { openDrawer, col, copyText, telLink } from './drawer.js';
 import { openCompose } from './mail.js';
@@ -32,21 +32,6 @@ function rows(map, { last = {}, limit = 12, drill = '', sort = true } = {}) {
   if (!list.length) return '<p class="ph">No registrations yet.</p>';
   const top = Math.max(...list.map(r => r[1]), ...Object.values(last), 1);
   return `<ul class="hbars">${list.map(([k, v]) => `<li${drill ? ` class="drill" tabindex="0" role="button" data-drill="${drill}" data-v="${esc(k)}" aria-label="Show ${esc(k)}"` : ''}><span class="k">${esc(k)}</span><span class="t"><i style="width:${v / top * 100}%"></i>${last[k] != null ? `<em style="left:${last[k] / top * 100}%" title="Last year ${num(last[k])}"></em>` : ''}</span><b>${num(v)}</b></li>`).join('')}</ul>`;
-}
-
-// "Are we speeding up?" — one plain answer, then the days with their numbers.
-// Today is still being counted, so it is shown but never used in the comparison.
-function speedOf(days) {
-  if (!days.some(d => d[1])) return { key: 'early', label: 'No teams yet', line: 'No team has registered since opening. The bars fill in as teams come.' };
-  const full = days.slice(0, -1), w = Math.min(7, Math.floor(full.length / 2));
-  if (w < 1) return { key: 'early', label: 'Too early to tell', line: `Registration opened ${days.length === 1 ? 'today' : 'yesterday'}. We need two full days to compare.` };
-  const sum = a => a.reduce((t, d) => t + d[1], 0);
-  const recent = sum(full.slice(-w)), before = sum(full.slice(-2 * w, -w));
-  const span = w === 1 ? ['Yesterday', 'the day before'] : [`Last ${w} days`, `the ${w} days before`];
-  const vs = `${span[0]}: ${num(recent)} ${recent === 1 ? 'team' : 'teams'} · ${span[1]}: ${num(before)}.`;
-  if (recent === before) return { key: 'flat', label: 'Same pace', line: vs };
-  const pctTxt = before ? ` (${recent > before ? '+' : '−'}${Math.round(Math.abs(recent - before) / before * 100)}%)` : '';
-  return recent > before ? { key: 'up', label: 'Yes, speeding up' + pctTxt, line: vs } : { key: 'down', label: 'No, slowing down' + pctTxt, line: vs };
 }
 
 function daily(p, srcData, unit = 'teams') {
@@ -93,10 +78,7 @@ function genderBody(m) {
 // Governorates as Total + GP + STEM (one tappable row each). Falls back to one number when teams have no level.
 // Every governorate is shown, and teams whose governorate is not clear yet get their own last row, so the rows add up to the total.
 function govTable(list, limit = 30) {
-  const by = {}, unk = { n: 0, GP: 0, STEM: 0 };
-  for (const t of list) { const g = t.governorate; const o = (!g || g === 'Needs review') ? unk : (by[g] ||= { n: 0, GP: 0, STEM: 0 }); o.n++; if (t.level === 'GP' || t.level === 'STEM') o[t.level]++; }
-  const rowsG = Object.entries(by).sort((a, b) => b[1].n - a[1].n).slice(0, limit);
-  if (unk.n) rowsG.push(['Needs review', unk]);
+  const rowsG = govRows(list, limit);
   if (!rowsG.length) return '<p class="ph">No governorates yet.</p>';
   const lv = rowsG.some(([, o]) => o.GP || o.STEM), top = Math.max(1, ...rowsG.map(([, o]) => o.n));
   return `<div class="gov-t${lv ? '' : ' one'}"><div class="gov-h"><span>Governorate</span><span>Total</span>${lv ? '<span>GP</span><span>STEM</span>' : ''}</div>
@@ -213,33 +195,7 @@ export function renderProject(root, id) {
   const kitTeams = () => paid().filter(t => t.kit && t.kit !== 'No kit' && t.kit !== 'Has a kit');
 
   // Build Overview-shaped dataset from approved/filtered teams for the After filtration tab.
-  function afterOverviewData() {
-    const ok = approvedOf(data);
-    const countMap = fn => ok.reduce((m, t) => { const k = fn(t); if (k) m[k] = (m[k] || 0) + 1; return m; }, {});
-    const sum = k => ok.reduce((s, t) => s + (t[k] || 0), 0);
-    // Teams from an older backend have no "boys": then fall back to members − girls.
-    const hasBoys = ok.some(t => t.boys != null);
-    const ppl = sum('people'), g = sum('girls'), b = hasBoys ? sum('boys') : Math.max(0, ppl - g);
-    const wkAgo = Date.now() - 7 * DAY, twoWks = Date.now() - 14 * DAY;
-    const tms = t => new Date((t.date || '') + 'T00:00').getTime();
-    return {
-      ...data,
-      teams: ok.length,
-      byLevel: data.byLevel ? countMap(t => t.level) : null,
-      byTrack: countMap(t => t.track),
-      byGovernorate: countMap(t => t.governorate),
-      byEmirate: data.byEmirate ? countMap(t => t.governorate || t.track) : null,
-      byDay: countMap(t => t.date),
-      weekNew: ok.filter(t => tms(t) >= wkAgo).length,
-      prevWeekNew: ok.filter(t => tms(t) >= twoWks && tms(t) < wkAgo).length,
-      people: ppl || null,
-      girls: g + b ? g : null,
-      boys: g + b ? b : null,
-      girlsPct: g + b ? Math.round(g / (g + b) * 100) : null,
-      boysPct: g + b ? 100 - Math.round(g / (g + b) * 100) : null,
-      lists: { ...data.lists, teams: ok }
-    };
-  }
+  const afterOverviewData = () => afterData(data);
 
   // ---------- drill-downs ----------
   const lvCol = p.kind === 'ideas' ? { ...col.track, label: 'Level (GP / STEM)' } : col.track;
@@ -515,11 +471,13 @@ export function renderProject(root, id) {
     if (!a) { el.innerHTML = '<p class="ph">Connect the backend to generate AI Agent analysis.</p>'; return; }
     const list = (t, x, cls = '') => x?.length ? `<div class="ai-part ${cls}"><h4>${t}</h4><ul>${x.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '';
     el.innerHTML = `${a.headline ? `<p class="ai-head">${esc(a.headline)}</p>` : ''}<div class="ai-grid">${list('Strengths', a.strengths, 'good')}${list('Legacy', a.legacy)}${list('Weaknesses & Risks', a.weaknesses, 'bad')}${list('Executive Action Plan (How to Fix)', a.fix)}${list('Growth Strategy — Schools, Students & Sponsors', a.grow, 'wide')}</div>
-      <p class="fine">Based on AI Agent analysis${a.fallback ? ' (instant data engine — click ↻ to refresh AI)' : ''} · ${a.at ? new Date(a.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</p>`;
+      <p class="fine">Based on AI Agent analysis${a.fallback ? ' (instant data engine — click ↻ to refresh AI)' : ''}${a.teams != null ? ` · ${num(a.teams)} teams` : ''} · ${a.at ? new Date(a.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</p>`;
   }
   function fillAnalysis(fresh = false) {
     const box = root.querySelector('#ai-body');
-    const cached = !fresh && (aiCache || peekAnalysis(id));
+    let cached = !fresh && (aiCache || peekAnalysis(id));
+    // An analysis made from older numbers (fewer teams than the page shows) is made again.
+    if (cached && cached.teams !== data.teams) { cached = null; fresh = true; }
     if (cached) { aiCache = cached; if (box) renderAiBody(cached); return; }
     if (box && fresh) box.innerHTML = '<p class="ph">Analyzing live project numbers…</p>';
     getAnalysis(id, fresh).then(a => { aiCache = a; renderAiBody(a); })
@@ -722,15 +680,7 @@ export function renderProject(root, id) {
   }
 
   // ---------- kits plan ----------
-  function planRows() {
-    // Kits go to teams that passed filtration: robotics presets that say so, and every idea project with a filtration sheet.
-    const base = p.kitsForApproved || (p.kind === 'ideas' && data.matching) ? paid().filter(t => t.stage && t.stage !== 'Registered') : paid();
-    const saved = Object.fromEntries((data.kitPlan || []).map(r => [String(r['Team key']), r]));
-    return base.map(t => { const r = saved[t.key] || {};
-      return { key: t.key, team: t.team, supervisor: t.supervisor, phone: t.phone, email: t.email, kit: r['Kit type'] || (t.kit && t.kit !== 'No kit' && t.kit !== 'Has a kit' ? t.kit : ''),
-        needed: r.Needed ?? '', missing: r.Missing ?? '', contact: r['Contact needed'] === true || r['Contact needed'] === 'TRUE', done: r.Done === true || r.Done === 'TRUE', note: r.Note || '', by: r.By || '', on: r.On || '',
-        shipped: r.Shipped === true || r.Shipped === 'TRUE', shippedOn: r['Shipped on'] || '', org: t.org, level: t.track }; });
-  }
+  const planRows = () => kitPlanRows(p, data);
   function kitPlanDrawer(filter) {
     const all = planRows(), list = filter === 'missing' ? all.filter(r => +r.missing > 0) : filter === 'call' ? all.filter(r => r.contact && !r.done) : all;
     const types = [...new Set(Object.keys(p.fee?.kits || {}).concat(all.map(r => r.kit)).filter(Boolean))];

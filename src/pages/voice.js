@@ -6,11 +6,13 @@
 import { getSummary, getProject, getMe, getReport, makePdf, voiceSession, visibleProjects } from '../lib/api.js';
 import { session } from '../lib/auth.js';
 import { PROJECTS, byId } from '../data/projects.js';
-import { statusOf, targetOf } from '../lib/status.js';
+import { statusOf } from '../lib/status.js';
 import { mountGlobe } from './voiceGlobe.js';
-import { findPeople, sendEmail, canGoogle } from './mail.js';
+import { findPeople, sendEmail, canGoogle, googleReady } from './mail.js';
 import { reportDoc, reportMessage, today } from '../lib/report.js';
 import { esc } from './ui.js';
+import { projectFacts, homeFacts } from '../lib/voiceFacts.js';
+import { kitPlanRows } from '../lib/insight.js';
 
 const V_MODELS = ['models/gemini-4-live', 'models/gemini-3.8-live'];
 const VO = { open: false, state: 'idle', lines: [], sources: [], playAt: 0, seq: 0, pend: [], data: {}, at: {} };
@@ -41,6 +43,7 @@ function vSystem() {
     'LENGTH: one to three short sentences. The answer first; details only if asked. Do not repeat the question.',
     'YOU ARE HEARD, NOT READ: say words only. No emoji, symbols, letters, abbreviations, IDs, email addresses, percent signs or digits as symbols. Say numbers in words: "تسعين في المية", "خمسة وأربعين فريق". Say GIE as "جي آي إي", MARSAD as "مرصد", PMO as "بي إم أو". Project names stay as they are (SeaPerch, Deep Tech).',
     'NAMES: Ahmed Emad = أحمد عماد. Tarek Salah = طارق صلاح. Mohamed Aboud = محمد عبود.',
+    'NUMBERS: project_numbers gives every number of every card on every tab of one project (Overview, After filtration' + (viewer ? '' : ', More details') + '), worked out exactly as the screen does, each with a short note on what it means. projects_overview gives the Home page numbers. Say the number exactly as the tool gives it (same rounding); never add or subtract numbers yourself unless asked.',
     'TRUTH: every number must come from a tool. Never invent or estimate. If you are not sure what you heard, which project, which list or who to send to, ask ONE short question instead of guessing. Never act on half-heard words.',
     'BEFORE A TOOL: say a short polite line like "لحظة واحدة أراجع الأرقام" so there is no silence.',
     'NAVIGATION: when the user wants to see something, call open_view so the screen goes there, then answer briefly. Lists are opened one level deeper each time: project → list → (filter by class or governorate).',
@@ -128,61 +131,15 @@ const topOf = (map, n = 3) => Object.entries(map || {}).sort((a, b) => b[1] - a[
 
 const TOOLS = {
   cancel_card: async () => { const p = VO.pending; if (!p || p.card.state !== 'pending') return { status: 'no_open_card' }; p.card.state = 'cancelled'; VO.pending = null; render(); return { status: 'cancelled', note: 'Say in a few words that nothing was sent.' }; },
+  // Every number comes from the same functions the screens use (lib/voiceFacts.js), so voice and screen always agree.
   async projects_overview() {
-    const s = await summary();
-    return { projects: VIS().map(p => { const st = statusOf(p), d = s[p.id] || {}; return { name: p.name, status: st.key === 'live' ? 'open' : 'closed', paid_teams: d.teams ?? null, target: targetOf(p) || null, new_this_week: d.weekNew ?? null }; }).filter(x => x.paid_teams != null || x.status === 'open') };
+    return homeFacts(VIS(), await summary());
   },
   async project_numbers(a) {
     const p = vById(a.project); if (!p) return { ask: 'Which project?' };
     const d = await proj(a.project); if (!d) return { error: 'This project has no sheet connected yet.' };
-    const teams = d.lists?.teams || [], paid = teams.filter(t => t.paid);
-    const approved = paid.filter(t => t.stage && t.stage !== 'Registered');
-    const target = targetOf(p);
-    const out = {
-      project: p.name,
-      paid_teams: d.teams,
-      target: target || null,
-      target_range: d.targetRange || p.targetRange || null,
-      percent_of_target: target ? Math.round(d.teams / target * 100) : null,
-      last_year: d.lastYear || null,
-      new_this_week: d.weekNew,
-      new_last_week: d.prevWeekNew,
-      registered_not_paid: d.pending,
-      by_level: d.byLevel || null,
-      girls_count: d.girls ?? null,
-      total_members: d.people ?? null,
-      girls_percent: d.girlsPct,
-      boys_count: d.boys ?? null,
-      boys_percent: d.boysPct ?? (d.girlsPct != null ? 100 - d.girlsPct : null),
-      by_class: d.byTrack,
-      by_governorate: d.byGovernorate || {},
-      governorate_needs_review: d.byGovernorate?.['Needs review'] || 0,
-      by_country: d.byCountry || {},
-      funnel: d.funnel,
-      // Robotics projects have no filtration stage: say so instead of a misleading 0.
-      after_filtration: !(p.hasFiltration || ['iot-eg', 'deeptech', 'iot-ae'].includes(p.id)) ? { note: 'This project has no filtration stage. Teams count once they pay (order ID).', duplicates_removed: d.duplicates || 0, hidden_tests: d.hiddenTests || 0 } : {
-        passed_total: approved.length,
-        passed_by_level: d.byLevel ? { GP: approved.filter(t => t.level === 'GP').length, STEM: approved.filter(t => t.level === 'STEM').length } : null,
-        duplicates_removed: d.duplicates || 0,
-        hidden_tests: d.hiddenTests || 0,
-        filtration_reasons: d.autoFiltration?.counts || null,
-        manual_matching: d.matching || null
-      }
-    };
-    if (!VO.me?.viewer) {
-      Object.assign(out, {
-        income: d.income != null ? Math.round(d.income) : null,
-        currency: d.currency,
-        kits_by_type: d.kits,
-        kits_shipping: d.kitShipping || null,
-        pipeline_promised: d.promised ?? 0,
-        pipeline_total: (d.pipeline || []).length,
-        interested_waiting: (d.interested || []).filter(x => !x.registered).length,
-        no_members_count: paid.filter(t => !t.members).length,
-        questions: d.questions || null
-      });
-    }
-    return out;
+    const viewer = !!VO.me?.viewer;
+    return projectFacts(p, d, { viewer, plan: viewer ? null : kitPlanRows(p, d) });
   },
   async project_list(a) {
     if (VO.me?.viewer && !VIEWER_LISTS.includes(a.list)) return { error: 'not_available_for_this_user' };
@@ -291,7 +248,11 @@ async function vRun(name, args) {
   const plan = name === 'send_email' ? await planCustomEmail(args || {}) : await planSend(args || {});
   if (plan.error || plan.ask) return plan;
   const p = VO.pending;
-  if (args.confirmed === true && p && p.key === plan.key && p.card.state === 'pending' && Date.now() - p.at < 10 * 60000) return execPending();
+  if (args.confirmed === true && p && p.key === plan.key && p.card.state === 'pending' && Date.now() - p.at < 10 * 60000) {
+    // On the web, Gmail access opens a Google window, and browsers (iPhone above all) only open it from a tap.
+    if (!googleReady()) { p.card.tap = true; render(); return { status: 'tap_send', note: 'Nothing sent yet. Ask them in one short sentence to tap Send on the card once, so Google lets MARSAD use their Gmail.' }; }
+    return execPending();
+  }
   if (p && p.card.state === 'pending') p.card.state = 'replaced';
   const card = Object.assign({ who: 'card', id: 'vc' + (++VO.seq), state: 'pending' }, plan.card);
   VO.lines.push(card); VO.pending = { key: plan.key, run: plan.run, card, at: Date.now() }; render();
@@ -397,7 +358,8 @@ async function token(pre) {
 async function connect(handle) {
   const pre = VO.pre; VO.pre = null;
   let sess = await token(pre && Date.now() - pre.at < 90000 ? pre.p : null);
-  const list = VO.model ? [VO.model, ...V_MODELS.filter(m => m !== VO.model)] : V_MODELS.slice();
+  // The backend says which Live model this key can use (its own key/project may differ from Pulse's); then the pinned ones.
+  const first = VO.model || sess.model, list = first ? [first, ...V_MODELS.filter(m => m !== first)] : V_MODELS.slice();
   let last;
   for (let i = 0; i < list.length; i++) {
     try { await socket(sess, list[i], handle); VO.model = list[i]; return; } catch (e) {
@@ -524,7 +486,7 @@ function render() {
   dock.dataset.state = VO.state;
   const log = dock.querySelector('.v-log');
   log.innerHTML = VO.lines.map(l => l.who === 'card' ? `<div class="v-card" data-s="${l.state}"><b>${esc(l.title)}</b>${l.rows.map(([k, v]) => `<div><span>${esc(k)}</span>${esc(v)}</div>`).join('')}
-      ${l.state === 'pending' ? `<p class="v-act"><button class="primary sm" type="button" data-vyes="${l.id}">Send</button><button class="ghost sm" type="button" data-vno="${l.id}">Cancel</button></p>`
+      ${l.state === 'pending' ? `${l.tap ? '<p class="v-res">Tap Send once so Google lets MARSAD use your Gmail.</p>' : ''}<p class="v-act"><button class="primary sm" type="button" data-vyes="${l.id}">Send</button><button class="ghost sm" type="button" data-vno="${l.id}">Cancel</button></p>`
         : `<p class="v-res">${{ running: 'Sending…', done: 'Sent from your Gmail', failed: 'Not sent: ' + esc(l.err || ''), cancelled: 'Cancelled', replaced: 'Changed' }[l.state] || ''}</p>`}</div>`
     : `<p class="v-l ${l.who}">${esc(l.text)}</p>`).join('') || '<p class="v-hint">مثلاً: «كام فريق دفع في سي بيرتش؟» · «وريني الفرق اللي لسه مستنية كيت» · «ابعت الأوفرفيو لطارق صلاح»</p>';
   log.scrollTop = log.scrollHeight;

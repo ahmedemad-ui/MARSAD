@@ -7,32 +7,7 @@ import { reportMessage } from '../lib/report.js';
 import { session } from '../lib/auth.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num, loader } from './ui.js';
 import { logoImg } from '../lib/logos.js';
-
-// "This week's focus": the top three actions, most urgent first, from the live numbers only
-// (no closing dates — they keep changing — and no comparison with last year).
-function decisionsOf(live) {
-  const out = [], pl = (n, a, b) => num(n) + ' ' + (n === 1 ? a : b);
-  for (const r of live) {
-    const { p, s } = r, short = p.short, id = p.id;
-    if (!r.linked) { out.push({ id, short, score: 40, text: 'Connect its registration sheet so its numbers show here.' }); continue; }
-    const q = s.questions || {};
-    if (q.waiting) out.push({ id, short, score: 90 + q.waiting, text: `Answer ${pl(q.waiting, 'waiting website message', 'waiting website messages')}.` });
-    if (p.kind === 'robotics' && s.pending) out.push({ id, short, score: 70 + s.pending, text: `Follow up ${pl(s.pending, 'registered team that has', 'registered teams that have')} not paid yet.` });
-    if (s.ideaToCheck) out.push({ id, short, score: 65 + s.ideaToCheck, text: `Review ${pl(s.ideaToCheck, 'idea', 'ideas')} marked in “MARSAD check” in the filtration sheet.` });
-    if (s.toCheck) out.push({ id, short, score: 60 + s.toCheck, text: `Check ${pl(s.toCheck, 'team', 'teams')} by hand in More details → Data checks.` });
-    const range = p.target?.range;
-    if (range && s.byLevel) for (const [lv, [lo]] of Object.entries(range)) {
-      const n = s.byLevel[lv] || 0;
-      if (lo && n < lo * 0.25) out.push({ id, short, score: 55, text: `${lv} has ${num(n)} of ${num(lo)} teams — push ${lv} registration.` });
-    }
-    if (s.prevWeekNew >= 5 && (s.weekNew || 0) < s.prevWeekNew * 0.6) out.push({ id, short, score: 50, text: `Registrations slowed: ${num(s.weekNew || 0)} this week vs ${num(s.prevWeekNew)} the week before.` });
-    if (s.girlsPct != null && s.people >= 20 && (s.girlsPct < 35 || s.girlsPct > 65)) {
-      const low = s.girlsPct < 35 ? 'girls' : 'boys', share = low === 'girls' ? s.girlsPct : 100 - s.girlsPct;
-      out.push({ id, short, score: 30, text: `${low === 'girls' ? 'Girls' : 'Boys'} are only ${share}% of members — reach more ${low}.` });
-    }
-  }
-  return out.sort((a, b) => b.score - a.score).slice(0, 3);
-}
+import { decisionsOf } from '../lib/insight.js';
 
 export function renderHome(root) {
   root.innerHTML = topbar('home') + `<main class="page home">${loader()}</main>`;

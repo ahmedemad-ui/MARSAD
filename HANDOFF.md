@@ -210,6 +210,18 @@ Whenever `apps-script/Code.gs` is updated:
 
 ---
 
+## 14. Ready for `0.2.15` (local commits only — NOT pushed, NOT released; wait for Ahmed's «نزّل مرصاد»)
+Commits b190a5d → this one. Pushing to `main` publishes the web, so push only with the release.
+1. **Voice numbers = screen numbers:** `src/lib/voiceFacts.js` builds every number the voice says with the same functions the screens use (`insight.js` exports). Viewer copy carries no names, emails or mobiles. Tested in `tests/voiceFacts.test.mjs`.
+2. **Voice email on the web:** if the Gmail permission isn't ready, the card asks for one tap on Send (browsers block the Google popup unless it comes from a tap).
+3. **Voice connect:** backend `voiceSession_` now returns `model` from `liveModel_()` (ported from Pulse: newest Live model the key can use, cached 6 h, `GEMINI_LIVE_MODEL` property overrides); the client tries it first. Run `voiceSelfTest()` in the Apps Script editor to see which model it picks.
+4. **AI analysis never stale:** cache key `ai3:` includes teams/pending/new/people; the page drops a cached analysis whose team count differs; footer shows the team count.
+5. **Test teams:** test-word rule back to the original (the 'tessssst' change in afe2c4a is reverted; Ahmed said leave the test teams as they are).
+6. **Speed:** project/settings/voice pages load on demand and are prefetched when idle (first-load JS 348 KB → 160 KB, 30 → 21 files); Google Fonts no longer block the first paint; logos 628 KB → 285 KB.
+7. **Release steps:** Apps Script: paste `apps-script/Code.gs` into MARSAD Backend and deploy a new version of the same web app (`verify_()` and `CLIENT_ID` untouched). Run `npm install` and `npm run build` once before the bump (node_modules were not installed in the cloud copy, so the build was not run there). Then bump to 0.2.15 and push.
+
+---
+
 ## 13. Released in `0.2.14`
 1. **Loading screen** (`loader()` in `ui.js`, static copy in `index.html` so it shows before any script): our project logos orbiting the MARSAD wordmark, "Reading every project, live…", "Designed & built by Ahmed Emad · GIE". CSS only. Replaces the "Loading…" text on Home and project pages.
 2. **Faster opening:** backend project + summary caches 420 s, so the 5-minute `warmAll` keeps them always warm; `forget()` keeps the last numbers on disk so a page paints at once and refreshes behind; open projects are prefetched right after Home.

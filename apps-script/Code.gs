@@ -628,10 +628,42 @@ function voiceSession_(user) {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
     payload: JSON.stringify({ uses: 1, expireTime: new Date(now + 30 * 60000).toISOString(), newSessionExpireTime: new Date(now + 2 * 60000).toISOString() })
   });
-  if (res.getResponseCode() !== 200) throw new Error('voice_token_failed ' + res.getResponseCode());
-  var t = JSON.parse(res.getContentText());
-  return { ok: true, token: t.name, voice: props.getProperty('GEMINI_VOICE') || 'Charon',
+  if (res.getResponseCode() !== 200) throw new Error('voice_token_failed ' + res.getResponseCode() + ' ' + String(res.getContentText()).slice(0, 180));
+  var t = JSON.parse(res.getContentText()), model = '';
+  try { model = liveModel_(key); } catch (e) { model = ''; } // the app falls back to its pinned models
+  return { ok: true, token: t.name, model: model, voice: props.getProperty('GEMINI_VOICE') || 'Charon',
     url: 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained' };
+}
+
+// The newest Live model this key can use (same as GIE Pulse). Script property GEMINI_LIVE_MODEL pins one.
+function liveModel_(key) {
+  var fixed = PropertiesService.getScriptProperties().getProperty('GEMINI_LIVE_MODEL');
+  if (fixed) return fixed.indexOf('models/') === 0 ? fixed : 'models/' + fixed;
+  var cache = CacheService.getScriptCache(), hit = cache.get('live_model');
+  if (hit) return hit;
+  var list = liveModels_(key);
+  if (!list.length) throw new Error('voice_no_live_model');
+  cache.put('live_model', list[0], 21600);
+  return list[0];
+}
+function liveModels_(key) {
+  var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', { muteHttpExceptions: true, headers: { 'x-goog-api-key': key } });
+  if (res.getResponseCode() !== 200) throw new Error('voice_models_failed ' + res.getResponseCode());
+  var ver = function (n) { var m = String(n).match(/(\d+(?:\.\d+)?)/); return m ? Number(m[1]) : 0; };
+  return (JSON.parse(res.getContentText()).models || [])
+    .filter(function (m) { return (m.supportedGenerationMethods || []).indexOf('bidiGenerateContent') >= 0; })
+    .map(function (m) { return m.name; })
+    .filter(function (n) { return !/translate|transcribe|embedding|tts|image|music|lyria|robotics/i.test(n); })
+    .sort(function (a, b) { return (ver(b) - ver(a)) || (/think/i.test(a) - /think/i.test(b)) || (/preview|exp/i.test(a) - /preview|exp/i.test(b)) || a.length - b.length; });
+}
+// Run once from the editor: lists the Live models this key can use and checks a token can be made (prints no key).
+function voiceSelfTest() {
+  var key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
+  if (!key) { console.log('GEMINI_KEY is missing in Script properties'); return; }
+  CacheService.getScriptCache().remove('live_model');
+  console.log('Live models: ' + liveModels_(key).join(', '));
+  var r = voiceSession_({ email: 'selftest@marsad' });
+  console.log('Token OK, model ' + r.model);
 }
 
 // A report built in the app (only what this person already sees on screen) → PDF.
@@ -648,7 +680,7 @@ function pdf_(name, html) {
 // Pure part (no Google services) — also run by tests/summarize.test.mjs
 // =====================================================================
 
-var TEST_WORD = /(^|[^a-z])(te+s+t+|gie)([^a-z]|$)|تجرب[ةه]|تست/i;   // a team / person / school named "test", "GIE", or "تجربة"
+var TEST_WORD = /(^|[^a-z])(test|gie)([^a-z]|$)|تجرب[ةه]|تست/i;   // a team / person / school named "test", "GIE", or "تجربة"
 
 // A row is a test when any email is @gie.xyz / @gie.ae (or starts with test@), or team / supervisor / school / org says "test" or "GIE".
 // Enabled by default so test rows never pollute live numbers.
@@ -1403,9 +1435,11 @@ function pmpFallbackAnalysis_(facts) {
 }
 
 function analysis_(id, fresh) {
-  var cache = CacheService.getScriptCache(), key = 'ai2:' + id; // ai2: analyses made with GP / STEM levels
+  // The saved analysis belongs to the numbers it was made from: when the numbers change, a new one is made
+  // (it used to stay 12 hours, so it could talk about 51 teams while the page showed 55).
+  var cache = CacheService.getScriptCache(), p = project_(id) || {}, c = config_(id);
+  var key = 'ai3:' + id + ':' + [p.teams, p.pending, p.weekNew, p.funnel && p.funnel[1] ? p.funnel[1].n : '', p.people].join('-');
   if (!fresh) { var hit = cache.get(key); if (hit) return JSON.parse(hit); }
-  var p = project_(id) || {}, c = config_(id);
   var facts = { project: NAMES[id] || id, kind: c.kind || 'robotics', teams: p.teams, notPaidYet: p.pending, promised: p.promised || 0, target: s_target_(c), targetRange: c.targetRange || null, lastYear: c.lastYear || null,
     newThisWeek: p.weekNew, weekBefore: p.prevWeekNew, byTrack: p.byTrack, byLevel: p.byLevel, byGovernorate: p.byGovernorate, byCountry: p.byCountry,
     girlsPct: p.girlsPct, boysPct: p.boysPct, girls: p.girls, boys: p.boys, members: p.people, kits: p.kits, funnel: p.funnel, autoFiltration: p.autoFiltration || null, websiteMessages: p.questions };
@@ -1417,10 +1451,10 @@ function analysis_(id, fresh) {
   var a;
   try {
     a = gemini_(prompt, true, true);
-    a.at = new Date().toISOString();
+    a.at = new Date().toISOString(); a.teams = p.teams;
     cache.put(key, JSON.stringify(a), 43200);
   } catch (e) {
-    a = pmpFallbackAnalysis_(facts);
+    a = pmpFallbackAnalysis_(facts); a.teams = p.teams;
     cache.put(key, JSON.stringify(a), 300);
   }
   return a;

@@ -154,3 +154,95 @@ export function beforeAfter(data) {
   const block = l => ({ teams: l.length, people: sum(l, 'people') || null, girls: sum(l, 'girls') || null, boys: boysOf(l) || null, govs: govs(l), GP: lv(l, 'GP'), STEM: lv(l, 'STEM') });
   return { before: block(all), after: block(ok), all, ok };
 }
+
+// "Are we speeding up?" — one plain answer, then the days with their numbers.
+// Today is still being counted, so it is shown but never used in the comparison.
+export function speedOf(days) {
+  if (!days.some(d => d[1])) return { key: 'early', label: 'No teams yet', line: 'No team has registered since opening. The bars fill in as teams come.' };
+  const full = days.slice(0, -1), w = Math.min(7, Math.floor(full.length / 2));
+  if (w < 1) return { key: 'early', label: 'Too early to tell', line: `Registration opened ${days.length === 1 ? 'today' : 'yesterday'}. We need two full days to compare.` };
+  const sum = a => a.reduce((t, d) => t + d[1], 0);
+  const recent = sum(full.slice(-w)), before = sum(full.slice(-2 * w, -w));
+  const span = w === 1 ? ['Yesterday', 'the day before'] : [`Last ${w} days`, `the ${w} days before`];
+  const vs = `${span[0]}: ${n(recent)} ${recent === 1 ? 'team' : 'teams'} · ${span[1]}: ${n(before)}.`;
+  if (recent === before) return { key: 'flat', label: 'Same pace', line: vs };
+  const pctTxt = before ? ` (${recent > before ? '+' : '−'}${Math.round(Math.abs(recent - before) / before * 100)}%)` : '';
+  return recent > before ? { key: 'up', label: 'Yes, speeding up' + pctTxt, line: vs } : { key: 'down', label: 'No, slowing down' + pctTxt, line: vs };
+}
+
+/** The same Overview numbers, counted on approved teams only (After filtration tab). */
+export function afterData(data = {}) {
+  const ok = approvedOf(data);
+  const countMap = fn => ok.reduce((m, t) => { const k = fn(t); if (k) m[k] = (m[k] || 0) + 1; return m; }, {});
+  const sum = k => ok.reduce((s, t) => s + (t[k] || 0), 0);
+  // Teams from an older backend have no "boys": then fall back to members − girls.
+  const hasBoys = ok.some(t => t.boys != null);
+  const ppl = sum('people'), g = sum('girls'), b = hasBoys ? sum('boys') : Math.max(0, ppl - g);
+  const wkAgo = Date.now() - 7 * DAY, twoWks = Date.now() - 14 * DAY;
+  const tms = t => new Date((t.date || '') + 'T00:00').getTime();
+  return {
+    ...data,
+    teams: ok.length,
+    byLevel: data.byLevel ? countMap(t => t.level) : null,
+    byTrack: countMap(t => t.track),
+    byGovernorate: countMap(t => t.governorate),
+    byEmirate: data.byEmirate ? countMap(t => t.governorate || t.track) : null,
+    byDay: countMap(t => t.date),
+    weekNew: ok.filter(t => tms(t) >= wkAgo).length,
+    prevWeekNew: ok.filter(t => tms(t) >= twoWks && tms(t) < wkAgo).length,
+    people: ppl || null,
+    girls: g + b ? g : null,
+    boys: g + b ? b : null,
+    girlsPct: g + b ? Math.round(g / (g + b) * 100) : null,
+    boysPct: g + b ? 100 - Math.round(g / (g + b) * 100) : null,
+    lists: { ...data.lists, teams: ok }
+  };
+}
+
+// "This week's focus": the top three actions, most urgent first, from the live numbers only
+// (no closing dates — they keep changing — and no comparison with last year).
+const fmt = x => (x ?? 0).toLocaleString('en');
+export function decisionsOf(live) {
+  const out = [], pl = (x, a, b) => fmt(x) + ' ' + (x === 1 ? a : b);
+  for (const r of live) {
+    const { p, s } = r, short = p.short, id = p.id;
+    if (!r.linked) { out.push({ id, short, score: 40, text: 'Connect its registration sheet so its numbers show here.' }); continue; }
+    const q = s.questions || {};
+    if (q.waiting) out.push({ id, short, score: 90 + q.waiting, text: `Answer ${pl(q.waiting, 'waiting website message', 'waiting website messages')}.` });
+    if (p.kind === 'robotics' && s.pending) out.push({ id, short, score: 70 + s.pending, text: `Follow up ${pl(s.pending, 'registered team that has', 'registered teams that have')} not paid yet.` });
+    if (s.ideaToCheck) out.push({ id, short, score: 65 + s.ideaToCheck, text: `Review ${pl(s.ideaToCheck, 'idea', 'ideas')} marked in “MARSAD check” in the filtration sheet.` });
+    if (s.toCheck) out.push({ id, short, score: 60 + s.toCheck, text: `Check ${pl(s.toCheck, 'team', 'teams')} by hand in More details → Data checks.` });
+    const range = p.target?.range;
+    if (range && s.byLevel) for (const [lv, [lo]] of Object.entries(range)) {
+      const n = s.byLevel[lv] || 0;
+      if (lo && n < lo * 0.25) out.push({ id, short, score: 55, text: `${lv} has ${fmt(n)} of ${fmt(lo)} teams — push ${lv} registration.` });
+    }
+    if (s.prevWeekNew >= 5 && (s.weekNew || 0) < s.prevWeekNew * 0.6) out.push({ id, short, score: 50, text: `Registrations slowed: ${fmt(s.weekNew || 0)} this week vs ${fmt(s.prevWeekNew)} the week before.` });
+    if (s.girlsPct != null && s.people >= 20 && (s.girlsPct < 35 || s.girlsPct > 65)) {
+      const low = s.girlsPct < 35 ? 'girls' : 'boys', share = low === 'girls' ? s.girlsPct : 100 - s.girlsPct;
+      out.push({ id, short, score: 30, text: `${low === 'girls' ? 'Girls' : 'Boys'} are only ${share}% of members — reach more ${low}.` });
+    }
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, 3);
+}
+
+/** Governorate rows (total, GP, STEM), biggest first; teams with no clear governorate come last as 'Needs review'. */
+export function govRows(list = [], limit = 30) {
+  const by = {}, unk = { n: 0, GP: 0, STEM: 0 };
+  for (const t of list) { const g = t.governorate; const o = (!g || g === 'Needs review') ? unk : (by[g] ||= { n: 0, GP: 0, STEM: 0 }); o.n++; if (t.level === 'GP' || t.level === 'STEM') o[t.level]++; }
+  const rowsG = Object.entries(by).sort((a, b) => b[1].n - a[1].n).slice(0, limit);
+  if (unk.n) rowsG.push(['Needs review', unk]);
+  return rowsG;
+}
+
+/** Kit plan rows (one per team, or per approved team), with what was saved in MARSAD — Data → KitPlan. */
+export function kitPlanRows(p, data = {}) {
+  const paid = () => counted(data);
+  // Kits go to teams that passed filtration: robotics presets that say so, and every idea project with a filtration sheet.
+  const base = p.kitsForApproved || (p.kind === 'ideas' && data.matching) ? paid().filter(t => t.stage && t.stage !== 'Registered') : paid();
+  const saved = Object.fromEntries((data.kitPlan || []).map(r => [String(r['Team key']), r]));
+  return base.map(t => { const r = saved[t.key] || {};
+    return { key: t.key, team: t.team, supervisor: t.supervisor, phone: t.phone, email: t.email, kit: r['Kit type'] || (t.kit && t.kit !== 'No kit' && t.kit !== 'Has a kit' ? t.kit : ''),
+      needed: r.Needed ?? '', missing: r.Missing ?? '', contact: r['Contact needed'] === true || r['Contact needed'] === 'TRUE', done: r.Done === true || r.Done === 'TRUE', note: r.Note || '', by: r.By || '', on: r.On || '',
+      shipped: r.Shipped === true || r.Shipped === 'TRUE', shippedOn: r['Shipped on'] || '', org: t.org, level: t.track }; });
+}
