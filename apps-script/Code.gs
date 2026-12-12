@@ -1452,69 +1452,6 @@ function installAutoReply() {
   return 'ok';
 }
 
-// ---------- AI Agent analysis (per project, cached 12 hours, deterministic PMP fallback on AI busy) ----------
-function pmpFallbackAnalysis_(facts) {
-  var v = facts.teams || 0, tgt = facts.target || 0, pct = tgt ? Math.round(v / tgt * 100) : 0;
-  var pending = facts.notPaidYet || 0, promised = facts.promised || 0;
-  var govs = Object.keys(facts.byGovernorate || {}).filter(function (g) { return g !== 'Needs review'; });
-  var tracks = Object.entries ? Object.keys(facts.byTrack || {}).map(function (k) { return [k, facts.byTrack[k]]; }).sort(function (a, b) { return b[1] - a[1]; }) : [];
-  var topTrack = tracks[0];
-  var strengths = [
-    tgt ? ('Current acquisition stands at ' + v + ' teams (' + pct + '% of ' + tgt + ' target)' + (promised ? ' plus ' + promised + ' promised in pipeline.' : '.')) : (v + ' teams registered so far.'),
-    topTrack ? ('Strongest segment is "' + topTrack[0] + '" with ' + topTrack[1] + ' teams (' + (v ? Math.round(topTrack[1] / v * 100) : 0) + '% share).') : 'Registration distribution across segments is being tracked.',
-    facts.girlsPct != null ? ('Female participation is ' + facts.girlsPct + '% across ' + (facts.members || 0) + ' registered members.') : 'Member gender breakdown will enrich once member forms are submitted.'
-  ];
-  var legacy = [
-    'Establishes a structured, trackable baseline of schools, universities, supervisors and participants for future seasons.',
-    govs.length ? ('Active reach across ' + govs.length + ' governorate(s), expanding regional STEM & innovation footprint.') : 'Creates reusable outreach contacts across schools and centers.'
-  ];
-  var weaknesses = [];
-  if (pending > 0) weaknesses.push(pending + (pending === 1 ? ' team registered but has' : ' teams registered but have') + ' not paid yet. Each one is a warm lead to convert.');
-  if (govs.length > 0 && govs.length < 10) weaknesses.push('Geographic concentration in ' + govs.length + ' governorate(s); other governorates remain under-penetrated.');
-  if (facts.websiteMessages && facts.websiteMessages.waiting > 0) weaknesses.push(facts.websiteMessages.waiting + ' website inquiry(ies) are still waiting for a reply.');
-  if (!weaknesses.length) weaknesses.push('Early-phase S-curve volume: student competitions typically concentrate sign-ups near the closing deadline, requiring proactive pipeline tracking.');
-  var fix = [];
-  if (pending > 0) fix.push('Call or WhatsApp ' + (pending === 1 ? 'the unpaid team' : 'all ' + pending + ' unpaid teams') + ' this week to convert them.');
-  if (facts.websiteMessages && facts.websiteMessages.waiting > 0) fix.push('Clear the ' + facts.websiteMessages.waiting + ' pending website inquiries using verified competition facts.');
-  fix.push('Track weekly school/university outreach commitments in the pipeline rather than relying solely on linear daily averages.');
-  var grow = [
-    'Leverage top-performing ' + (topTrack ? topTrack[0] : 'active') + ' supervisors and alumni ambassadors for peer referrals.',
-    'Target under-represented governorates with focused info sessions and ready-to-share competition handbooks.',
-    (facts.girlsPct != null ? 'Package early traction and female participation (' + facts.girlsPct + '%) for sponsor outreach.' : 'Package early traction numbers for sponsor outreach.')
-  ];
-  return {
-    headline: facts.project + ' — ' + v + ' teams' + (tgt ? ' (' + pct + '% of target)' : '') + ' · Executive Data Analysis',
-    strengths: strengths, legacy: legacy, weaknesses: weaknesses, fix: fix, grow: grow,
-    fallback: true, at: new Date().toISOString()
-  };
-}
-
-function analysis_(id, fresh) {
-  // The saved analysis belongs to the numbers it was made from: when the numbers change, a new one is made
-  // (it used to stay 12 hours, so it could talk about 51 teams while the page showed 55).
-  var cache = CacheService.getScriptCache(), p = project_(id) || {}, c = config_(id);
-  var key = 'ai4:' + id + ':' + [p.teams, p.pending, p.weekNew, p.funnel && p.funnel[1] ? p.funnel[1].n : '', p.people].join('-');
-  if (!fresh) { var hit = cache.get(key); if (hit) return JSON.parse(hit); }
-  var facts = { project: NAMES[id] || id, kind: c.kind || 'robotics', teams: p.teams, notPaidYet: p.pending, promised: p.promised || 0, target: s_target_(c), targetRange: c.targetRange || null, lastYear: c.lastYear || null,
-    newThisWeek: p.weekNew, weekBefore: p.prevWeekNew, byTrack: p.byTrack, byLevel: p.byLevel, byGovernorate: p.byGovernorate, byCountry: p.byCountry,
-    girlsPct: p.girlsPct, boysPct: p.boysPct, girls: p.girls, boys: p.boys, members: p.people, kits: p.kits, funnel: p.funnel, autoFiltration: p.autoFiltration || null, websiteMessages: p.questions };
-  var prompt = 'You are a PMP-certified project management & data analyst for GIE (Egypt), which runs student competitions. Using ONLY these numbers, write an executive, scientific analysis for senior management.\n' + JSON.stringify(facts) + '\n'
-    + 'Context: Student competitions follow a late-wave S-curve where most registrations arrive near the deadline; evaluate momentum, conversion gaps, geographic/track balance, and risk fairly.\n'
-    + 'No outside sources, no other countries\' projects, no invented numbers. Plain English, concise bullet points. Write every percentage as a whole number (12%, never 12.2%). Teams registered but not in funnel[1] did NOT pass filtration; never call them pending. If kind is not robotics, never mention payments. Never list empty breakdowns (tracks, governorates, gender, kits) as a weakness; they fill in as teams join. Use the target field exactly as given. '
-    + 'Return JSON: {"headline": "one sharp executive line", "strengths": [3-4 lines], "legacy": [2-3 lines: what this project builds over the years for GIE and the students], '
-    + '"weaknesses": [3-4 lines], "fix": [3-4 concrete PMP actions to fix risks/gaps], "grow": [3-4 concrete ways to reach more schools, students and sponsors]}';
-  var a;
-  try {
-    a = gemini_(prompt, true, true);
-    a.at = new Date().toISOString(); a.teams = p.teams;
-    cache.put(key, JSON.stringify(a), 43200);
-  } catch (e) {
-    a = pmpFallbackAnalysis_(facts); a.teams = p.teams;
-    cache.put(key, JSON.stringify(a), 300);
-  }
-  return a;
-}
-
 // ---------- Automated filtration Google Sheet export (single unified sheet, fast batch formatting, transferred to requester) ----------
 function setGov_(user, projectId, key, gov) {
   if (user.viewer) throw new Error('Not allowed.');
