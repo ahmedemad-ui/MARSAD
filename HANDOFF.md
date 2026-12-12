@@ -12,7 +12,7 @@
 Change **only** what Ahmed asked for. Never remove, alter, restyle or "tidy" anything else while you apply a change: no other text, chart, number, page, setting, sheet, trigger or file. When he says «قولي قبل ما تنفذ», explain the plan and change nothing until he says go. Every number on screen must say what it counts, over what days and compared with what; sentences management reads stay gentle and positive (never "behind", "slowed", "fewer", "only").
 
 ### 0.2 Live state right now
-- **Desktop app released:** `0.2.17` (Dec 13: the four agreed changes of §0.3; Windows + Mac in `MARSAD-downloads`). Previous: `0.2.16`. Do not bump `package.json` without Ahmed's yes (the bump builds Windows).
+- **Desktop app released:** `0.2.18` (Dec 13: the busiest day and its reasons, §0.4 / §17; Windows + Mac in `MARSAD-downloads`). Previous: `0.2.17` (the four agreed changes of §0.3). Do not bump `package.json` without Ahmed's yes (the bump builds Windows).
 - **Web app:** `https://ahmedemad-ui.github.io/MARSAD/`, live from commit `939d8d7` (pushes to `main` that touch `src/`, `public/`, `index.html`, `vite.config.js` or `package.json` redeploy the web; `.md` files do not).
 - **Apps Script backend:** deployment **Version 32** "MARSAD 0.2.18 - governorate auto-fix (spellings, other members, school/university)", same `/exec` deployment. Rollback = **Version 31**. `verify_()`, `CLIENT_ID`, `Session.gs` (30-day sign-in) untouched — keep it that way.
 - **Web-only rounds after 0.2.16** (all live, no new installers): `53267ea` → `939d8d7` — gentle wording everywhere, first-N-days comparison with last year (no last-year final count anywhere), infographic fixes, After filtration before → after cards, orange review dot on anything still needing review, governorates fix themselves (spellings, other members' city, school/university name; `governorate_()` / `GOV_PLACES` in `Code.gs`), governorates after filtration sorted by pass rate.
@@ -25,7 +25,8 @@ Ahmed asked Dec 12 22:46 and 23:02 (screenshots of the project page and Infograp
 3. **Remove every "days 2-8" repeat**, including the line in the Takeaway.
 4. **Reword the orange "Fewer than the days before (-32%)" title positively, in EVERY place it repeats** (it appears in more than one card/page — search the whole of `src/` and `Code.gs` for the string and its generator). His words: «العنوان متكرر هنا ومتكرر في حتة تانية خلي بالك برضه». Keep the number, say it gently (for example, what the recent days added), never "fewer".
 
-### 0.4 Idea — UNDECIDED (do not build until Ahmed approves)
+### 0.4 High-registration days — BUILT in 0.2.18 (Dec 13, Ahmed: «فين تعديل اكتر يوم … واسبابه», «تحدد لينا سبب الزيادة بشكل ادق»)
+What was built is in §17. Ahmed, Dec 13: «الساعه مش هتفرق», so the registration-hour reason (3 below) is **not** used. A posts / ads log and reading Facebook or Instagram are **not** built; Ahmed is discussing them in the main chat. The original idea, for reference:
 **High-registration days and why they happened.** Ahmed asked: «ونقدر نعرف سبب ليه التسجيل مرتفع في اليوم ده إزاي».
 - **Which day counts as high:** at least **double the project's own daily average** (registered teams per day since opening), with a **floor**: 10 teams for the big projects (IoT & Deep Tech Egypt, UAE, Safe AI Cup) and 3 for the robotics projects. Example: IoT averages about 8 a day → double is 16 → only 8 Dec (17 teams) counts. Robotics averages about 1 a day → the floor of 3 decides. Ahmed asked «يعني هنثبت ١٠ و ٣ صح؟» — confirm the two floors with him before building.
 - **What to show:** only the top day, plus a small collapsible arrow "Show all high days".
@@ -43,7 +44,7 @@ Ahmed asked Dec 12 22:46 and 23:02 (screenshots of the project page and Infograp
 1. Web: push to `main` (Pages). Backend: paste `apps-script/Code.gs` into **MARSAD Backend**, Deploy → Manage deployments → edit → **New version** (same URL). Never touch `verify_()` / `CLIENT_ID` / `Session.gs`.
 2. Desktop: bump `package.json` → Windows builds (`release.yml`); Mac: Actions → Release → Run workflow with "mac" ticked. Check the assets on `ahmedemad-ui/MARSAD-downloads` tag `v<version>`.
 3. **Drive copy** (account `ahmed.emad@gie.xyz`, folder **"MARSAD - GIE"**, id `1dmmy5Avyn0S55pyOAJjt-wOYTTM8S9Hj`): upload `MARSAD-Setup-<version>.exe` and `MARSAD-mac-<version>.dmg` with **Composio `GOOGLEDRIVE_UPLOAD_FROM_URL`** from the public GitHub release URLs (the Drive connector refuses files over about 7 MB). Check the sizes match. Trash the previous version's exe/dmg in that folder via Composio only after the new ones are there; leave anything else in the folder alone. Sharing comes from the folder (anyone with the link can view) — add no new shares.
-   - Now in the folder (Dec 13): only `MARSAD-Setup-0.2.17.exe` and `MARSAD-mac-0.2.17.dmg`. The 0.2.15 and old `-2` files were moved to trash on Ahmed's word «اي ملفات قديمه امسحها وخلي اخر ملفات بس». The folder sits inside "Apps - Developed by Ahmed Emad" on the GIE Drive; never use the other connected Drive account ("AFC drive").
+   - Now in the folder (Dec 13): only `MARSAD-Setup-0.2.18.exe` and `MARSAD-mac-0.2.18.dmg`. The 0.2.17, 0.2.15 and old `-2` files were moved to trash on Ahmed's word «اي ملفات قديمه امسحها وخلي اخر ملفات بس». The folder sits inside "Apps - Developed by Ahmed Emad" on the GIE Drive; never use the other connected Drive account ("AFC drive").
    - Other apps' folders (same account): Wasel → "Wasl-GIE/Windows" (`10W2MbQpHK4WDEFpcuuMOC3PbCZBB7-bS`) and "Wasl-GIE/Macbook" (`1zqwKyC9imq_1cUaSq1lSrxNdg344TPxN`); Pulse → "GIE Pulse" (`1N0uc4VQQRer4eNLtzcCQghhy1i4SbRWv`).
 4. **Give Ahmed the links**, short, in Egyptian Arabic: the Drive file view links (`https://drive.google.com/file/d/<id>/view`) for Windows and Mac, plus the always-latest GitHub links `…/MARSAD-downloads/releases/latest/download/MARSAD-Setup.exe` and `…/MARSAD-mac.dmg`, and the web `https://ahmedemad-ui.github.io/MARSAD/`.
 
@@ -51,8 +52,8 @@ Ahmed asked Dec 12 22:46 and 23:02 (screenshots of the project page and Infograp
 
 ## 1. Current Version & Sync Status
 
-- **Latest released version on `origin/main`:** `0.2.17` (§16) (web live from `939d8d7`, backend Version 32 — see §0.2)
-- **Previous version:** `0.2.15`
+- **Latest released version on `origin/main`:** `0.2.18` (§17) (web live from `939d8d7`, backend Version 32 — see §0.2)
+- **Previous version:** `0.2.17`
 - **Web app (phones + browsers):** `https://ahmedemad-ui.github.io/MARSAD/` — built by `.github/workflows/pages.yml` on every push to `main`.
 - **Downloads (always the latest):** Windows `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-Setup.exe` · Mac `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-mac.dmg`. The repo is public, so Actions minutes are free: Mac is built on GitHub (Actions → Release → Run workflow, "mac" ticked).
 - **Latest backend-only commits after `0.2.10`:** `7a51737`, `5245a22` (owner / Settings fix in `roles_()` — see §10 "Backend hotfixes").
@@ -254,6 +255,14 @@ Whenever `apps-script/Code.gs` is updated:
 - Windows builds through `.github/workflows/release.yml` on the version bump; Mac is built on Ahmed's Mac.
 
 ---
+
+## 17. Released in `0.2.18` (Dec 13, on Ahmed's ask «فين تعديل اكتر يوم ؟! واسبابه !» and «يعني تحدد لينا سبب الزيادة بشكل ادق؟»)
+Frontend only (`src/`); `Code.gs`, `verify_()`, `CLIENT_ID`, `Session.gs` untouched, no Apps Script deployment needed.
+- New Overview card on the project page (not in the After filtration view): **"Which day brought the most teams, and why?"**. Code: `src/lib/highDays.js` (`highDays(p, data, days, m)`), the card in `src/pages/project.js`, `.hd-*` styles in `src/styles.css`.
+- A high day = at least double the project's daily average since opening, and at least 10 teams (3 paid teams for robotics). The card shows the top day (count, × the daily average, a "See the N teams" button that opens that day's list) and a collapsible "Show all high days (k)".
+- Reasons are read from that day's teams only, each with its numbers: schools/universities with 3+ teams (2+ for robotics), a supervisor (same email or name) with 3+ teams, one governorate with more than half the day's teams (with its share on the other days), one track at 70%+ and 20+ points above the other days, the "How did you know about us?" answer at 40%+ (only shows if a later backend adds a `source` field to the team records; today it doesn't), the first day of registration, the last 3 days before closing, and a fixed-date day off (labelled "Possible reason"). "Usually" figures are the share on all the other days, so a big day doesn't lift its own baseline.
+- When nothing stands out, it says the teams came from many places. Viewers (no school/supervisor in their data) still see the governorate and track reasons.
+- No registration-hour reason (Ahmed: «الساعه مش هتفرق»), no posts log, no Facebook/Instagram reading.
 
 ## 16. Released in `0.2.17` (Dec 13, on Ahmed's go «اعملها كلها … وارفع نسخة»)
 Frontend only (`src/`); `Code.gs`, `verify_()`, `CLIENT_ID` untouched, no Apps Script deployment needed.

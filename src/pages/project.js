@@ -16,6 +16,7 @@ import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num, loader } from './ui
 import { metrics, NOTES, beforeAfter, daysSinceOpen, todayIso, approvedOf, LEVEL_NAMES, speedOf, afterData, govRows, kitPlanRows, pct, genderPcts } from '../lib/insight.js';
 import { infographic, infographicDoc, IG_CSS } from './infographic.js';
 import { lyLines, lyLinesText } from './lyChart.js';
+import { highDays } from '../lib/highDays.js';
 import { openDrawer, col, copyText, telLink } from './drawer.js';
 import { openCompose } from './mail.js';
 import { reportDoc, reportMessage, today } from '../lib/report.js';
@@ -423,6 +424,23 @@ export function renderProject(root, id) {
       body: daily(p, srcData, filtered ? 'approved teams' : U),
       info: 'Compares the last full days with the same number of days just before them (up to 7 + 7). Today is left out of the comparison because it is still being counted. Days start from the opening date in Settings, or the first registration in the sheet.',
       note: NOTES.speed(m) }));
+
+    if (!filtered) {
+      // High-registration days and what that day's teams show (Handoff §0.4, Ahmed's go Dec 13).
+      const hd = highDays(p, data, daysSinceOpen(p, data), full), tu = robo ? 'paid teams' : 'teams';
+      const why = d => d.reasons.length
+        ? `<ul class="hd-why">${d.reasons.map(r => `<li>${r.possible ? '<em>Possible reason</em> ' : ''}${esc(r.text)}.</li>`).join('')}</ul>`
+        : `<p class="hd-none">${hd.hasDetails ? `The ${tu} of this day came from many places: no single school, supervisor, governorate or track stands out.` : 'The details behind this day show for the project team only.'}</p>`;
+      const top = hd.list[0];
+      cards.push(qcard({ q: 'Which day brought the most teams, and why?',
+        desc: `A high day has at least ${num(hd.need)} ${tu}: double the daily average since opening (${hd.avg} a day), and never under ${num(hd.floor)}.`,
+        body: top ? `<div class="hd-top"><span class="big">${num(top.n)}</span><span class="of">${tu} on ${fmtDay(top.date)}${top.times ? ` · ${top.times}× the daily average` : ''}</span></div>
+            ${why(top)}
+            <button type="button" class="hd-link drill" data-drill="day" data-v="${top.date}">See the ${num(top.n)} ${tu}</button>
+            ${hd.list.length > 1 ? `<details class="hd-more"><summary>Show all high days (${num(hd.list.length)})</summary>${hd.list.slice(1).map(d => `<div class="hd-day"><b>${fmtDay(d.date)} · ${num(d.n)} ${tu}</b>${why(d)}</div>`).join('')}</details>` : ''}`
+          : `<p class="ph">No high day yet: no day has reached ${num(hd.need)} ${tu}.</p>`,
+        info: 'Reasons are read from the teams of that day: their school or university, supervisor, governorate, track, and the "How did you know about us?" answer when the form has it. "Possible reason" = not confirmed by a record (for example, a day off). Days start from the opening date in Settings, or the first registration.' }));
+    }
 
     if (m.range && !filtered && data.funnel?.[1]) {
       const reg = data.funnel[0].n, ok = data.funnel[1].n;
