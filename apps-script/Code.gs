@@ -362,7 +362,7 @@ function project_(id, rebuild) {
     }
     out = summarize_(teams, members, c, new Date(), contacts, filtered);
     if (filtered) out.ideaToCheck = filtered.filter(function (f) { var v = String(f['MARSAD check'] || f['Review Flag'] || '').trim(); return v && v !== 'Ready'; }).length;
-    cachePut_('proj:' + id, out, 420); // the 5-minute warm-up rewrites it before it runs out: opening is always instant
+    cachePut_('proj:' + id, out, 2100); // the automatic update (every 15 min, 30 when slowed) rewrites it before it runs out: opening is always instant
   }
   var tabs = dataTabs_(id);
   applyShipping_(out, tabs.ship); // always fresh, single Data sheet open
@@ -379,7 +379,7 @@ function project_(id, rebuild) {
 // Who made the last refresh: 'auto' (the automatic refresh every few minutes) or 'button' (Refresh data).
 function lastRefreshBy_() {
   try { var p = PropertiesService.getScriptProperties(), by = p.getProperty('LAST_REFRESH_BY') || '';
-    return by === 'auto' ? 'auto:' + (p.getProperty('WARM_EVERY') || '5') : by; } catch (e) { return ''; }
+    return by === 'auto' ? 'auto:' + (p.getProperty('WARM_EVERY') || String(WARM_BASE_)) : by; } catch (e) { return ''; }
 }
 function lastRefresh_() { try { return PropertiesService.getScriptProperties().getProperty('LAST_REFRESH') || ''; } catch (e) { return ''; } }
 function allIds_() {
@@ -398,43 +398,66 @@ function summary_(rebuild) {
       approved: p.matching ? p.matching.sure : null, toCheck: p.matching ? p.matching.review + p.matching.notFound : 0, ideaToCheck: p.ideaToCheck || 0, linked: true }; }
     catch (e) { out[id] = { error: 'Could not read the sheet.' }; }
   });
-  cachePut_('summary', out, 420);
+  cachePut_('summary', out, 2100);
   return out;
 }
 // Optional 5-min background warm trigger (run installWarmTrigger() once in Apps Script) so Home, projects & AI load instantly.
-// The automatic refresh (every 5 minutes, see installWarmTrigger): the same as the Refresh data button, so the
+// The automatic refresh (every 15 minutes, see installWarmTrigger): the same as the Refresh data button, so the
 // numbers before and after filtration stay current without anyone pressing it. 1) add new registrations to each
 // open project's filtration sheet, 2) read every sheet again and overwrite the saved copies (never emptied first,
 // so a page opened meanwhile is still instant), 3) note the time, which every page shows under Refresh data.
 // Safety brake: Google allows 6 hours a day of automatic runs per account. warmAll keeps a running total for the
-// day (Cairo time). Past 4 hours it updates every 10 minutes, past 5 hours every 15, so it never hits the limit.
-var WARM_SLOW_ = [[18000, 15], [14400, 10]];
+// day (Cairo time). Normally every 15 minutes; past 4 hours of runs in a day it slows to every 30, so it never hits the limit.
+var WARM_BASE_ = 15, WARM_SLOW_ = [[14400, 30]];
 function warmAll() {
   var P = PropertiesService.getScriptProperties(), t0 = Date.now();
   var day = Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd'), st = P.getProperties();
-  var used = st.WARM_DAY === day ? Number(st.WARM_SECS || 0) : 0, every = 5;
-  WARM_SLOW_.forEach(function (r) { if (used > r[0] && every === 5) every = r[1]; });
-  if (every > 5 && st.LAST_REFRESH && t0 - new Date(st.LAST_REFRESH).getTime() < (every - 1) * 60000) return 'slowed: every ' + every + ' min';
+  var used = st.WARM_DAY === day ? Number(st.WARM_SECS || 0) : 0, every = WARM_BASE_;
+  WARM_SLOW_.forEach(function (r) { if (used > r[0] && every === WARM_BASE_) every = r[1]; });
+  if (every > WARM_BASE_ && st.LAST_REFRESH && t0 - new Date(st.LAST_REFRESH).getTime() < (every - 1) * 60000) return 'slowed: every ' + every + ' min';
   try { warmRun_(); } finally {
     P.setProperties({ WARM_DAY: day, WARM_SECS: String(Math.round(used + (Date.now() - t0) / 1000)), WARM_EVERY: String(every) });
   }
   return 'ok';
 }
+// Only the projects whose sheets changed are read again, so the run stays short however big the sheets get.
+// A project is "changed" when any of its sheets (registration, GP, filtration) or the app's own data sheet
+// was edited since its last read. Every project is still read once an hour, whatever happens.
+// Time guard: a run stops starting new projects after 4 minutes (Google stops a run at 6); the rest go next run.
 function warmRun_() {
-  var lock = LockService.getScriptLock();
-  if (lock.tryLock(5000)) { // the Refresh data button may be filtering right now: then this round only rereads the sheets
-    try {
-      var owner = { email: Session.getEffectiveUser().getEmail(), owner: true, admin: true };
-      openIds_().forEach(function (id) {
-        try { var c = config_(id); if (c.filterMode && (c.filSheet || c.filSheetGp)) createFiltrationSheet_(owner, id, { update: true, auto: true }); } catch (e) {}
-      });
-    } finally { lock.releaseLock(); }
-  }
-  openIds_().forEach(function (id) {
-    try { project_(id, true); analysis_(id, false); } catch (e) {}
+  var P = PropertiesService.getScriptProperties(), t0 = Date.now(), done = 0, ids = openIds_();
+  var sig = {}, old = P.getProperties(), data = old.DATA_SHEET || '';
+  ids.forEach(function (id) { sig[id] = warmSig_(id, data); }); // read before the work: an edit made during it is caught next run
+  var todo = ids.filter(function (id) {
+    var o = String(old['WARM_SIG_' + id] || '').split('|');
+    return o[0] !== sig[id] || t0 - Number(o[1] || 0) > 3600000 || !CacheService.getScriptCache().get('proj:' + id);
   });
-  summary_(true);
-  try { PropertiesService.getScriptProperties().setProperties({ LAST_REFRESH: new Date().toISOString(), LAST_REFRESH_BY: 'auto' }); } catch (e) {}
+  todo.sort(function (a, b) { return Number(String(old['WARM_SIG_' + a] || '0|0').split('|')[1]) - Number(String(old['WARM_SIG_' + b] || '0|0').split('|')[1]); });
+  var lock = LockService.getScriptLock(), locked = todo.length && lock.tryLock(5000); // the Refresh data button may be filtering right now: then this round only rereads the sheets
+  try {
+    var owner = { email: Session.getEffectiveUser().getEmail(), owner: true, admin: true };
+    todo.forEach(function (id) {
+      if (Date.now() - t0 > 240000) return; // left for the next run
+      if (locked) { try { var c = config_(id); if (c.filterMode && (c.filSheet || c.filSheetGp)) createFiltrationSheet_(owner, id, { update: true, auto: true }); } catch (e) {} }
+      try { project_(id, true); analysis_(id, false); } catch (e) {}
+      // The filtration and data sheets are written by this run itself, so their time is taken after the work
+      // (else every run would see its own writes as a change). Registration sheets keep the time read before.
+      P.setProperty('WARM_SIG_' + id, sig[id].split(',')[0] + ',' + warmSig_(id, data).split(',')[1] + '|' + Date.now()); done++;
+    });
+  } finally { if (locked) lock.releaseLock(); }
+  if (done || !CacheService.getScriptCache().get('summary')) summary_(true);
+  try { P.setProperties({ LAST_REFRESH: new Date().toISOString(), LAST_REFRESH_BY: 'auto' }); } catch (e) {}
+  return done;
+}
+// When were this project's sheets last edited: "registration sheets,filtration + data sheets" (two numbers).
+function warmSig_(id, data) {
+  var c = {}; try { c = config_(id); } catch (e) {}
+  function last(list) {
+    return String(Math.max.apply(null, list.map(sheetId_).filter(String).map(function (f) {
+      try { return DriveApp.getFileById(f).getLastUpdated().getTime(); } catch (e) { return 0; }
+    }).concat([0])));
+  }
+  return last([c.sheet, c.gpSheet]) + ',' + last([c.filSheet, c.filSheetGp, data]);
 }
 // Every 10 minutes: add new registrations to each open project's filtration sheet (append-only, as Update does).
 // Runs in the background, so the dashboard never waits for it. Install once: run installAutoUpdate() in the editor.
@@ -484,7 +507,7 @@ function installAutoUpdate() {
 }
 
 function installWarmTrigger(minutes) {
-  var m = [1, 5, 10, 15, 30].indexOf(Number(minutes)) >= 0 ? Number(minutes) : 5; // the steps Apps Script allows
+  var m = [1, 5, 10, 15, 30].indexOf(Number(minutes)) >= 0 ? Number(minutes) : WARM_BASE_; // the steps Apps Script allows
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'warmAll') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('warmAll').timeBased().everyMinutes(m).create();
   return 'ok';

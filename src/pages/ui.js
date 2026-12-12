@@ -11,7 +11,7 @@ export const num = n => (n ?? 0).toLocaleString('en');
 // When the data was last refreshed (the Refresh data button). Kept on this device, and the newer
 // time from the backend wins, so a refresh made on another device shows here too.
 const REF_KEY = 'marsad.lastRefresh';
-const BY_KEY = 'marsad.lastRefreshBy', AUTO_MIN = 5; // the backend refreshes by itself every AUTO_MIN minutes
+const BY_KEY = 'marsad.lastRefreshBy', AUTO_MIN = 15; // the backend refreshes by itself every AUTO_MIN minutes
 function setLastRef(t, onlyIfNewer, by) {
   const v = t ? new Date(t) : new Date(); if (isNaN(v)) return;
   try { const old = new Date(localStorage.getItem(REF_KEY) || 0); if (onlyIfNewer && old >= v) return; localStorage.setItem(REF_KEY, v.toISOString()); localStorage.setItem(BY_KEY, by || ''); } catch { /* this page only */ }

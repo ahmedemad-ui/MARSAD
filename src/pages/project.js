@@ -860,7 +860,7 @@ export function renderProject(root, id) {
     const waiting = sessionStorage.getItem('marsad.drill'); sessionStorage.removeItem('marsad.drill');
     if (waiting) try { openDrill(JSON.parse(waiting)); } catch { /* ignore */ }
   });
-  // Keep the page fresh while it is open: quiet background read every minute (the backend refreshes every 5). Never redraws while a list,
+  // Keep the page fresh while it is open: quiet background read every minute (the backend refreshes every 15). Never redraws while a list,
   // the email box or a running Generate is open, and only redraws when a number really changed.
   const tick = setInterval(() => {
     if (document.hidden || document.querySelector('.drawer, .compose, .mail') || root.querySelector('#fil-st')?.textContent.endsWith('…')) return;
