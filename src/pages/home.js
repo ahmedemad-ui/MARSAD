@@ -31,6 +31,8 @@ export function renderHome(root) {
     const season = live.reduce((n, r) => n + r.v, 0);
     const behind = live.filter(r => r.linked && r.pct !== null && r.pct < .5).sort((a, b) => a.pct - b.pct);
     const unlinked = live.filter(r => !r.linked);
+    // "0 of 160 paid teams so far" / "57 of 450 teams registered": what the % counts, out of what.
+    const regLine = r => `${num(r.v)} of ${num(r.target)} ${r.p.kind === 'robotics' ? 'paid teams so far' : 'teams registered'}`;
     const decisions = decisionsOf(live);
     const closing = live.filter(r => r.st.closes).sort((a, b) => a.st.closes.localeCompare(b.st.closes));
 
@@ -66,7 +68,7 @@ export function renderHome(root) {
           const each = live.map(r => r.p.short + ': ' + (r.linked ? `${num(r.v)} ${r.p.kind === 'robotics' ? 'paid teams' : 'teams'}` : 'sheet not connected')).join(' · ');
           return tg ? `${num(got)} teams of a combined target of ${num(tg)} teams (${pct(got, tg)}%). ${each}` : each; })(),
           info: 'Counts teams in projects that are open now. Closed projects are not included. Robotics projects (like SeaPerch) count paid teams only; the others count every registered team.' })}
-        ${qcard({ q: 'Which projects need more teams?', desc: 'Open projects that have less than half of their target so far.', body: behind.length || unlinked.length ? `<ul class="list">${behind.map(r => `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><b>${Math.round(r.pct * 100)}%</b></li>`).join('')}${unlinked.map(r => `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><span class="of">sheet not connected</span></li>`).join('')}</ul>` : '<p class="ok">✓ All open projects are on track.</p>', take: behind.length ? `Start with ${behind[0].p.short}: it has the most room to grow (${Math.round(behind[0].pct * 100)}% of its target so far).` : unlinked.length ? 'Connect the missing sheets to see their numbers.' : 'No action needed now.', info: 'Target = the target in Settings, or last year + 10% when none is set.' })}
+        ${qcard({ q: 'Which projects need more teams?', desc: 'Open projects that have less than half of their target so far. The % is registration progress: teams registered so far out of the target.', body: behind.length || unlinked.length ? `<ul class="list">${behind.map(r => `<li><span><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><small class="who-split">${regLine(r)}</small></span><b>${Math.round(r.pct * 100)}%</b></li>`).join('')}${unlinked.map(r => `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><span class="of">sheet not connected</span></li>`).join('')}</ul>` : '<p class="ok">✓ All open projects are on track.</p>', take: behind.length ? `Start with ${behind[0].p.short}: it has the most room to grow (${regLine(behind[0])}, ${Math.round(behind[0].pct * 100)}% of its target).` : unlinked.length ? 'Connect the missing sheets to see their numbers.' : 'No action needed now.', info: 'Target = the target in Settings, or last year + 10% when none is set.' })}
         ${qcard({ q: 'What closes next?', desc: 'Registration deadlines coming up.', body: closing.length ? `<ul class="list">${closing.map(r => `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><b>${new Date(r.st.closes).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</b></li>`).join('')}</ul>` : '<p class="ph">Add closing dates in Settings.</p>' })}
       </div>
       <div class="grid q-grid">

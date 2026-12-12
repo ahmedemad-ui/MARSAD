@@ -77,13 +77,13 @@ function genderBody(m) {
 
 // Governorates as Total + GP + STEM (one tappable row each). Falls back to one number when teams have no level.
 // Every governorate is shown, and teams whose governorate is not clear yet get their own last row, so the rows add up to the total.
-function govTable(list, limit = 30) {
+function govTable(list, limit = 30, dot = false) {
   const rowsG = govRows(list, limit);
   if (!rowsG.length) return '<p class="ph">No governorates yet.</p>';
   const lv = rowsG.some(([, o]) => o.GP || o.STEM), top = Math.max(1, ...rowsG.map(([, o]) => o.n));
   return `<div class="gov-t${lv ? '' : ' one'}"><div class="gov-h"><span>Governorate</span><span>Total</span>${lv ? '<span>GP</span><span>STEM</span>' : ''}</div>
     ${rowsG.map(([g, o]) => `<div class="gov-r drill" tabindex="0" role="button" data-drill="gov" data-v="${esc(g)}" aria-label="Show teams from ${esc(g === 'Needs review' ? 'an unclear governorate' : g)}">
-      <span class="k">${esc(g === 'Needs review' ? 'Not clear yet (needs review)' : g)}<i class="gov-bar"><i class="gp" style="width:${(lv ? o.GP : o.n) / top * 100}%"></i>${lv ? `<i class="stm" style="width:${o.STEM / top * 100}%"></i>` : ''}</i></span>
+      <span class="k">${esc(g === 'Needs review' ? 'Not clear yet (needs review)' : g)}${dot && g === 'Needs review' && o.n ? RV_DOT : ''}<i class="gov-bar"><i class="gp" style="width:${(lv ? o.GP : o.n) / top * 100}%"></i>${lv ? `<i class="stm" style="width:${o.STEM / top * 100}%"></i>` : ''}</i></span>
       <b>${num(o.n)}</b>${lv ? `<span class="gp-n">${num(o.GP)}</span><span class="st-n">${num(o.STEM)}</span>` : ''}</div>`).join('')}
     ${lv ? '<p class="axis gov-key"><span><i class="sw gp"></i>GP (university)</span><span><i class="sw stm"></i>STEM (school)</span></p>' : ''}</div>`;
 }
@@ -105,6 +105,8 @@ function filterRules(p, af) {
   return `<ol class="fil-rules">${r.map(x => `<li>${x}</li>`).join('')}</ol>`;
 }
 
+// Orange dot on anything that still needs review; it goes away by itself once the count is 0.
+const RV_DOT = '<i class="rv-dot" role="img" aria-label="needs review" title="Needs review"></i>';
 const big = (v, drill, cls = '', val = '') => `<button type="button" class="big drill ${cls}" data-drill="${drill}"${val ? ` data-v="${esc(val)}"` : ''} aria-label="Show who">${v}</button>`;
 function rbar(v, lo, hi, last) {
   const max = Math.max(v, hi, last || 0, 1), at = x => Math.min(100, x / max * 100);
@@ -450,7 +452,7 @@ export function renderProject(root, id) {
     cards.push(qcard({ q: 'Girls and boys', desc: `Members of ${filtered ? 'approved teams' : U} by gender.`,
       body: genderBody(m),
       info: 'Share = girls (or boys) ÷ members whose gender is filled in the form. Members with no gender are counted apart.', note: NOTES.girls(m) }));
-    if (p.governorates === 'management') cards.push(qcard({ q: 'Where do teams come from?', desc: `${filtered ? 'Approved teams' : 'Teams'} by governorate — total, GP and STEM. Tap one to see its teams.`, body: srcData.lists?.teams?.length ? govTable(srcData.lists.teams.filter(t => t.paid !== false)) : rows(srcData.byGovernorate, { drill: 'gov' }),
+    if (p.governorates === 'management') cards.push(qcard({ q: 'Where do teams come from?', desc: `${filtered ? 'Approved teams' : 'Teams'} by governorate — total, GP and STEM. Tap one to see its teams.`, body: srcData.lists?.teams?.length ? govTable(srcData.lists.teams.filter(t => t.paid !== false), 30, !me.viewer) : rows(srcData.byGovernorate, { drill: 'gov' }),
       info: 'Arabic and English spellings are matched to one governorate name.', note: NOTES.govs(m) }));
     if (p.emirates) cards.push(qcard({ q: 'Which emirates joined?', desc: 'Teams by emirate.', body: rows(srcData.byEmirate), info: 'From the emirate column of the form.' }));
     if (!filtered && p.kind === 'ideas' && Object.keys(srcData.byLabel || {}).length) cards.push(qcard({ q: 'What are teams building?', desc: 'Ideas grouped by label (AI reads Arabic + English).', body: rows(srcData.byLabel), info: 'Unclear ideas go to “Needs review”.' }));
@@ -517,15 +519,16 @@ export function renderProject(root, id) {
       info: 'Creates a single clean sheet owned by your GIE account and removes duplicates keeping the latest. Update adds new registrations only: rows and tabs the coordinator deleted never come back.' }) : '';
 
     if (m.approved == null && !af) {
-      return `<div class="grid q-grid">${genCard}${hasAutoFil ? qcard({ q: 'How we filter', cls: 'wide', desc: 'The rules MARSAD uses for this project.', body: filterRules(p, af) }) : ''}${qcard({ q: 'What changed after filtration?', desc: 'For every block, how many are left after filtration, out of how many registered: teams, girls and boys, governorates, GP and STEM, duplicates removed.', cls: 'wide',
-        body: '<p class="ph">Add the after-filtration sheet link in Settings, or generate the filtration sheet above.</p>', note: NOTES.filtration(m) })}</div>`;
+      return `<div class="grid q-grid">${qcard({ q: 'What changed after filtration?', desc: 'For every block, how many are left after filtration, out of how many registered: teams, girls and boys, governorates, GP and STEM, duplicates removed.', cls: 'wide',
+        body: '<p class="ph">Add the after-filtration sheet link in Settings, or generate the filtration sheet below.</p>', note: NOTES.filtration(m) })}${hasAutoFil ? qcard({ q: 'How we filter', cls: 'wide', desc: 'The rules MARSAD uses for this project.', body: filterRules(p, af) }) : ''}${genCard}</div>`;
     }
 
     const filteredOverview = overviewCards(afterOverviewData(), { filtered: true });
 
     const { before: b, after: a } = beforeAfter(data);
     const blk = (q, x, y, drillB, drillA, extra = '') => `<section class="qcard ba"><header><h3>${esc(q)}</h3></header>
-      <div class="ba-n"><div>${drillA ? big(num(y), drillA) : `<span class="big">${y == null ? '—' : num(y)}</span>`}<span class="of">left after filtration${x ? ` · ${pct(y || 0, x)}% of ${drillB ? `<button type="button" class="drill lnk" data-drill="${drillB}">${num(x)} registered</button>` : `${num(x)} registered`}` : ''}</span></div></div>${extra}</section>`;
+      <div class="ba-n"><div>${drillB ? big(num(x), drillB, 'dim') : `<span class="big dim">${x == null ? '—' : num(x)}</span>`}<span class="of">registered</span></div><span class="ba-arrow" aria-hidden="true">→</span>
+      <div>${drillA ? big(num(y), drillA) : `<span class="big">${y == null ? '—' : num(y)}</span>`}<span class="of">left after filtration${x ? ` · ${pct(y || 0, x)}% of registered` : ''}</span></div></div>${extra}</section>`;
     const share = (o, k) => { const t = (o.girls || 0) + (o.boys || 0); return t ? genderPcts(o.girls || 0, o.boys || 0)[k + 'Pct'] : null; };
     const govRate = Object.entries(data.byGovernorate || {}).filter(([g, n]) => g !== 'Needs review' && n >= 3).map(([g, n]) => [g, Math.round(paid().filter(t => t.governorate === g && t.stage && t.stage !== 'Registered').length / n * 100), n]).sort((x, y) => y[1] - x[1]);
     const lvRate = k => (b[k] ? pct(a[k], b[k]) : null);
@@ -545,7 +548,7 @@ export function renderProject(root, id) {
           ${af.mode === 'egypt' ? `<li><span>Need review to confirm school</span><b class="warnt">${num(af.counts.schoolReview)}</b></li>
             <li><span>Non-STEM schools</span><b>${num(af.counts.nonStem)}</b></li>
             <li><span>GP not graduating 2027</span><b>${num(af.counts.notGrad2027)}</b></li>` : ''}` : ''}
-        ${data.matching ? `<li class="drill" role="button" tabindex="0" data-drill="review"><span>Approved teams to check by hand</span><b class="${data.matching.review ? 'warnt' : ''}">${num(data.matching.review)}</b></li>` : ''}
+        ${data.matching ? `<li class="drill" role="button" tabindex="0" data-drill="review"><span>Approved teams to check by hand${data.matching.review && !me.viewer ? RV_DOT : ''}</span><b class="${data.matching.review ? 'warnt' : ''}">${num(data.matching.review)}</b></li>` : ''}
       </ul></section>`
     ];
     const best = govRate[0], worst = govRate[govRate.length - 1];
@@ -574,7 +577,7 @@ export function renderProject(root, id) {
       <div class="grid details-grid">${balanceGrid(filteredOverview)}</div>
       <h2 class="sec">What changed after filtration?</h2>
       <div class="grid ba-grid" style="${baCols(blocks.length)}">${baFill(blocks).join('')}</div>
-      <div class="grid q-grid">${summary}${rulesCard}${govCard}${genCard}</div>`;
+      <div class="grid q-grid">${summary}${govCard}${rulesCard}${genCard}</div>`;
   }
 
   function infoTab() {
@@ -683,7 +686,7 @@ export function renderProject(root, id) {
       ${robo ? `<li class="drill" role="button" tabindex="0" data-drill="pending"><span>Registered, but not paid yet</span><b>${num(np)}</b></li>` : ''}
       ${ks?.need ? `<li class="drill" role="button" tabindex="0" data-drill="kitleft"><span>Kit not shipped yet</span><b>${num(ks.left)}</b></li>` : ''}
       ${data.dataIssues ? `<li class="sub"><span>Missing or wrong data in the registration form</span></li>
-        ${[['id', 'National ID wrong or missing'], ['name', 'Name not complete (under 3 names) or empty'], ['email', 'Email wrong or empty']].map(([k, t]) => { const n = data.dataIssues[k], l = (data.lists?.issues || []).filter(x => x.kinds.includes(k)), s = l.filter(x => x.who === 'Supervisor').length; return `<li class="drill" role="button" tabindex="0" data-drill="issues" data-v="${k}"><span>${t}${n ? `<small class="who-split">${l.length - s} team member${l.length - s === 1 ? '' : 's'} · ${s} supervisor${s === 1 ? '' : 's'}</small>` : ''}</span><b class="${n ? 'warnt' : ''}">${num(n)}</b></li>`; }).join('')}
+        ${[['id', 'National ID wrong or missing'], ['name', 'Name not complete (under 3 names) or empty'], ['email', 'Email wrong or empty']].map(([k, t]) => { const n = data.dataIssues[k], l = (data.lists?.issues || []).filter(x => x.kinds.includes(k)), s = l.filter(x => x.who === 'Supervisor').length; return `<li class="drill" role="button" tabindex="0" data-drill="issues" data-v="${k}"><span>${t}${n ? RV_DOT : ''}${n ? `<small class="who-split">${l.length - s} team member${l.length - s === 1 ? '' : 's'} · ${s} supervisor${s === 1 ? '' : 's'}</small>` : ''}</span><b class="${n ? 'warnt' : ''}">${num(n)}</b></li>`; }).join('')}
         <li class="drill" role="button" tabindex="0" data-drill="issues" data-v=""><span>All of them together</span><b>${num(data.dataIssues.people)} people · ${num(data.dataIssues.teams)} teams</b></li>` : ''}
       ${data.questions ? `<li class="drill" role="button" tabindex="0" data-drill="questions" data-v="waiting"><span>Sent a message on the website, not answered yet</span><b>${num(data.questions.waiting ?? data.questions.total)}</b></li>` : ''}</ul>` }));
 
@@ -691,9 +694,9 @@ export function renderProject(root, id) {
     if (data.byCountry && Object.keys(data.byCountry).length) parts.push(qcard({ q: 'Teams by country', desc: 'Where paid teams registered from.', body: rows(data.byCountry, { drill: 'country' }) }));
     parts.push(qcard({ q: 'Data checks', desc: 'Things to clean in the sheet.', body: `<ul class="list">
       ${data.matching ? `<li><span>Approved teams matched for sure (${esc((data.matching.keys || []).join(' + '))})</span><b>${num(data.matching.sure)}</b></li>
-      <li class="drill" role="button" tabindex="0" data-drill="review"><span>Approved teams to check by hand</span><b class="${data.matching.review ? 'warnt' : ''}">${num(data.matching.review)}</b></li>
+      <li class="drill" role="button" tabindex="0" data-drill="review"><span>Approved teams to check by hand${data.matching.review && !me.viewer ? RV_DOT : ''}</span><b class="${data.matching.review ? 'warnt' : ''}">${num(data.matching.review)}</b></li>
       <li class="drill" role="button" tabindex="0" data-drill="notfound"><span>In the filtration sheet but not in registration</span><b>${num(data.matching.notFound)}</b></li>` : ''}
-      <li><span>Governorate needs review</span><b>${num(data.byGovernorate?.['Needs review'] || 0)}</b></li>
+      <li><span>Governorate needs review${data.byGovernorate?.['Needs review'] ? RV_DOT : ''}</span><b>${num(data.byGovernorate?.['Needs review'] || 0)}</b></li>
       ${robo ? `<li><span>Kit type unknown</span><b>${num(data.kits?.['Kit type unknown'] || 0)}</b></li>` : ''}
       <li><span>Test registrations hidden</span><b>${num(data.hiddenTests || 0)}</b></li></ul>` }));
 
@@ -777,6 +780,11 @@ export function renderProject(root, id) {
       return;
     }
     if (me.viewer && tab === 'details') tab = 'overview';
+    // Orange dot on More details while anything there still needs review (governorates, national IDs, names, emails, teams to check by hand).
+    const rvN = me.viewer ? 0 : (data.byGovernorate?.['Needs review'] || 0) + (data.matching?.review || 0) + ['id', 'name', 'email'].reduce((t, k) => t + (data.dataIssues?.[k] || 0), 0);
+    const tdb = root.querySelector('#tab-details'), tdd = tdb?.querySelector('.rv-dot');
+    if (tdb && rvN && !tdd) tdb.insertAdjacentHTML('beforeend', '<i class="rv-dot" aria-hidden="true"></i>');
+    if (tdb && !rvN && tdd) tdd.remove();
     view.innerHTML = tab === 'details' ? details()
       : tab === 'filtration' ? filtration()
         : tab === 'infographic' ? infoTab()
