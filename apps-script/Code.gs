@@ -816,20 +816,39 @@ function count_(rows, fn) {
 function cleanTrack_(s) { return String(s || '').replace(/\s*class\s*$/i, '').replace(/\s*school\s*$/i, '').trim() || 'Not set'; }
 
 // Egyptian governorates: Arabic or English spellings → one English name. Anything else → "Needs review".
+// The spellings here include the ones the registration forms' dropdowns use (Daqahliya, Qalioubiya, Bani Suef…),
+// so teams no longer land in "Needs review" just because of how a governorate is spelled.
 var GOVS = {
-  'Cairo': ['cairo', 'القاهرة', 'القاهره'], 'Giza': ['giza', 'الجيزة', 'الجيزه'], 'Alexandria': ['alexandria', 'alex', 'الإسكندرية', 'الاسكندرية', 'اسكندرية', 'الاسكندريه'],
-  'Qalyubia': ['qalyubia', 'qaliubiya', 'القليوبية'], 'Sharqia': ['sharqia', 'sharkia', 'الشرقية'], 'Dakahlia': ['dakahlia', 'dakahleya', 'الدقهلية'],
-  'Gharbia': ['gharbia', 'الغربية'], 'Monufia': ['monufia', 'menofia', 'المنوفية'], 'Beheira': ['beheira', 'البحيرة'], 'Kafr El Sheikh': ['kafr el sheikh', 'kafr elsheikh', 'كفر الشيخ'],
-  'Damietta': ['damietta', 'دمياط'], 'Port Said': ['port said', 'بورسعيد', 'بور سعيد'], 'Ismailia': ['ismailia', 'الإسماعيلية', 'الاسماعيلية'], 'Suez': ['suez', 'السويس'],
-  'Fayoum': ['fayoum', 'faiyum', 'الفيوم'], 'Beni Suef': ['beni suef', 'بني سويف'], 'Minya': ['minya', 'المنيا'], 'Assiut': ['assiut', 'asyut', 'أسيوط', 'اسيوط'],
-  'Sohag': ['sohag', 'سوهاج'], 'Qena': ['qena', 'قنا'], 'Luxor': ['luxor', 'الأقصر', 'الاقصر'], 'Aswan': ['aswan', 'أسوان', 'اسوان'],
-  'Red Sea': ['red sea', 'hurghada', 'البحر الأحمر', 'البحر الاحمر', 'الغردقة'], 'New Valley': ['new valley', 'الوادي الجديد'], 'Matrouh': ['matrouh', 'marsa matrouh', 'مطروح'],
+  'Cairo': ['cairo', 'helwan', 'القاهرة', 'القاهره', 'حلوان'], 'Giza': ['giza', '6th of october', '6 october', 'الجيزة', 'الجيزه', 'السادس من أكتوبر'], 'Alexandria': ['alexandria', 'alex', 'الإسكندرية', 'الاسكندرية', 'اسكندرية', 'الاسكندريه'],
+  'Qalyubia': ['qalyubia', 'qaliubiya', 'qalioubiya', 'qaliubia', 'qalyoubia', 'qalubia', 'kalyubia', 'القليوبية', 'القليوبيه'], 'Sharqia': ['sharqia', 'sharqiya', 'sharkia', 'sharkiya', 'الشرقية', 'الشرقيه'], 'Dakahlia': ['dakahlia', 'dakahleya', 'dakahliya', 'daqahliya', 'daqahlia', 'daqahleya', 'الدقهلية', 'الدقهليه'],
+  'Gharbia': ['gharbia', 'gharbiya', 'gharbeya', 'الغربية', 'الغربيه'], 'Monufia': ['monufia', 'monufiya', 'menofia', 'menoufia', 'menoufiya', 'monofiya', 'monofia', 'المنوفية', 'المنوفيه'], 'Beheira': ['beheira', 'behira', 'buhayrah', 'البحيرة', 'البحيره'], 'Kafr El Sheikh': ['kafr el sheikh', 'kafr elsheikh', 'kafr el-sheikh', 'kafr al sheikh', 'kafrelsheikh', 'كفر الشيخ'],
+  'Damietta': ['damietta', 'دمياط'], 'Port Said': ['port said', 'portsaid', 'بورسعيد', 'بور سعيد'], 'Ismailia': ['ismailia', 'ismailiya', 'الإسماعيلية', 'الاسماعيلية'], 'Suez': ['suez', 'السويس'],
+  'Fayoum': ['fayoum', 'fayyoum', 'faiyum', 'faiyoum', 'fayum', 'الفيوم'], 'Beni Suef': ['beni suef', 'bani suef', 'beni sweif', 'bani sweif', 'beni-suef', 'بني سويف'], 'Minya': ['minya', 'menya', 'minia', 'المنيا'], 'Assiut': ['assiut', 'asyut', 'assuit', 'أسيوط', 'اسيوط'],
+  'Sohag': ['sohag', 'suhag', 'sohaj', 'سوهاج'], 'Qena': ['qena', 'kena', 'قنا'], 'Luxor': ['luxor', 'الأقصر', 'الاقصر'], 'Aswan': ['aswan', 'أسوان', 'اسوان'],
+  'Red Sea': ['red sea', 'hurghada', 'البحر الأحمر', 'البحر الاحمر', 'الغردقة'], 'New Valley': ['new valley', 'الوادي الجديد'], 'Matrouh': ['matrouh', 'matruh', 'marsa matrouh', 'مطروح'],
   'North Sinai': ['north sinai', 'شمال سيناء'], 'South Sinai': ['south sinai', 'جنوب سيناء']
 };
-function governorate_(state, city) {
-  var txt = (String(state || '') + ' | ' + String(city || '')).toLowerCase();
+// Cities and universities/schools that sit in one governorate (used only when no member's governorate is clear).
+var GOV_PLACES = [
+  ['Gharbia', /tanta|mahalla|طنطا|المحلة/i], ['Dakahlia', /mansoura|mans\.edu|المنصورة/i], ['Sharqia', /zagazig|zu\.edu|الزقازيق/i],
+  ['Qalyubia', /benha|bu\.edu\.eg|shubra el.?kheima|obour|بنها|شبرا الخيمة|العبور/i], ['Monufia', /shebin|shibin|menoufia univ|sadat city|شبين الكوم|مدينة السادات/i],
+  ['Beheira', /damanhour|دمنهور/i], ['Kafr El Sheikh', /kafrelsheikh|kfs\.edu/i], ['Giza', /6th of october|october|sheikh zayed|zewail|nile univ|cairo univ|أكتوبر|الشيخ زايد|جامعة القاهرة/i],
+  ['Cairo', /ain shams|asu\.edu|helwan|maadi|nasr city|new cairo|عين شمس|حلوان|المعادي|مدينة نصر|التجمع/i],
+  ['Alexandria', /alexandria|alexu|الإسكندرية|الاسكندرية/i], ['Assiut', /assiut|aun\.edu|أسيوط/i], ['Suez', /suez canal|قناة السويس/i]
+];
+function govMatch_(s) {
+  var txt = String(s || '').toLowerCase().trim();
+  if (!txt) return '';
   for (var g in GOVS) if (GOVS[g].some(function (w) { return txt.indexOf(w) >= 0; })) return g;
-  return 'Needs review';
+  for (var j = 0; j < GOV_PLACES.length; j++) if (GOV_PLACES[j][1].test(txt)) return GOV_PLACES[j][0]; // a city written instead (Tanta → Gharbia)
+  return '';
+}
+// Order: the first member's governorate (and city), then the other members', then the university/school name.
+function governorate_(state, city, others, org) {
+  var g = govMatch_(String(state || '') + ' | ' + String(city || ''));
+  for (var i = 0; !g && others && i < others.length; i++) g = govMatch_(others[i]);
+  if (!g && org) for (var j = 0; j < GOV_PLACES.length; j++) if (GOV_PLACES[j][1].test(String(org))) { g = GOV_PLACES[j][0]; break; }
+  return g || 'Needs review';
 }
 
 // Kit: "Do you need a kit?" = No → No kit. Yes → type from the "Which kit?" text, Settings kitMap
@@ -1135,6 +1154,11 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
   var weekAgo = now.getTime() - 7 * 864e5, twoWeeks = now.getTime() - 14 * 864e5;
   var day = function (r) { var d = parseDate_(r[c.date]); return d ? d.getTime() : 0; };
   var egypt = function (r) { return /egypt|مصر/i.test(String(r[c.country] || 'Egypt')); };
+  // Other members' governorate columns, used when the first member's governorate is not clear.
+  var govOf = function (r) {
+    var others = Object.keys(r).filter(function (h) { return h !== c.place && /governorate|محافظ/i.test(h); }).map(function (h) { return r[h]; });
+    return governorate_(r[c.place], r[c.city], others, r[c.org] || pick_(r, /universit|institution|school\s*name|جامعة|مدرسة/i));
+  };
   var income = c.amount ? paid.reduce(function (s, r) { return s + (parseFloat(String(r[c.amount]).replace(/[^\d.]/g, '')) || 0); }, 0) : null;
 
   // stages (idea competitions). Approved = matched FOR SURE to a row of the after-filtration sheet
@@ -1170,7 +1194,7 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
     return {
       key: String(r[c.paidId] || r['Submission ID'] || r[c.team] || ''), paid: isP,
       team: r[c.team] || '', track: c.levels ? levelOf_(r, c) : cleanTrack_(r[c.track]), date: iso_(parseDate_(r[c.date])),
-      country: String(r[c.country] || '').trim(), governorate: c.place && egypt(r) ? governorate_(r[c.place], r[c.city]) : '',
+      country: String(r[c.country] || '').trim(), governorate: c.place && egypt(r) ? govOf(r) : '',
       rawGov: c.place ? String(r[c.place] || r[c.city] || '').trim() : '',
       stage: stageOf(r), kit: kitFor(r, isP), members: isP ? !!withMembers[String(r[c.team] || '').trim().toLowerCase()] : null,
       level: c.levels ? levelOf_(r, c) : '', people: (perTeam[String(r[c.team] || '').trim().toLowerCase()] || {}).people || null,
@@ -1203,7 +1227,7 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
     boysPct: gendered ? 100 - Math.round(girls / gendered * 100) : null, // whole numbers; boys = 100 − girls, so the two always add up to 100
     byTrack: c.levels ? count_(paidRecs, function (t) { return t.track; }) : count_(paid, function (r) { return cleanTrack_(r[c.track]); }),
     byCountry: c.country ? count_(paid, function (r) { return String(r[c.country] || 'Not set').trim(); }) : {},
-    byGovernorate: c.place ? count_(paid.filter(egypt), function (r) { return governorate_(r[c.place], r[c.city]); }) : {},
+    byGovernorate: c.place ? count_(paid.filter(egypt), govOf) : {},
     kits: count_(paidRecs, function (t) { return t.kit; }),
     funnel: c.stages ? c.stages.map(function (st, i) { return { stage: st, n: paidRecs.filter(function (t) { return c.stages.indexOf(t.stage) >= i; }).length }; }) : null,
     byDay: count_(paidRecs, function (t) { return t.date; }),

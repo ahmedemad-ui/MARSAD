@@ -559,12 +559,15 @@ export function renderProject(root, id) {
         ${worst && worst !== best ? `<li><span>Governorate with the lowest pass rate (3+ teams)</span><b>${esc(worst[0])} · ${worst[1]}%</b></li>` : ''}</ul>`,
       info: af && !data.matching ? 'Computed live by MARSAD automated filtration rules directly on the registration sheet.' : 'Registered = unique registrations. Left after filtration = matched in the after-filtration sheet.',
       note: NOTES.filtration(m) });
-    const govBA = Object.entries(data.byGovernorate || {}).filter(([g]) => g !== 'Needs review').sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).slice(0, 10);
+    const passedIn = g => paid().filter(t => t.governorate === g && t.stage && t.stage !== 'Registered').length;
+    // The 10 governorates with the most registered teams, then shown highest pass rate first (ties: more teams first).
+    const govBA = Object.entries(data.byGovernorate || {}).filter(([g]) => g !== 'Needs review').sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).slice(0, 10)
+      .map(([g, n]) => [g, n, passedIn(g)]).sort((x, y) => (y[2] / y[1]) - (x[2] / x[1]) || y[1] - x[1] || x[0].localeCompare(y[0]));
     const gtop = Math.max(1, ...govBA.map(g => g[1]));
     // One row per governorate: the bar is that governorate's own pass rate (full bar = every team passed).
     const govCard = govBA.length ? qcard({ q: 'How many teams passed in each governorate?', cls: 'wide',
-      desc: 'The 10 governorates with the most registered teams, most first. For each: how many of its registered teams passed filtration. Tap one to see its teams.',
-      body: `<ul class="gov-pass">${govBA.map(([g, n]) => { const k = paid().filter(t => t.governorate === g && t.stage && t.stage !== 'Registered').length, r = n ? Math.round(k / n * 100) : 0;
+      desc: 'The 10 governorates with the most registered teams, highest pass rate first (same rate: more teams first). For each: how many of its registered teams passed filtration. Tap one to see its teams.',
+      body: `<ul class="gov-pass">${govBA.map(([g, n, k]) => { const r = n ? Math.round(k / n * 100) : 0;
         return `<li class="drill" tabindex="0" role="button" data-drill="gov" data-v="${esc(g)}"><span class="k">${esc(g)}</span><span class="t" role="img" aria-label="${r}% passed"><i style="width:${r}%"></i></span><span class="r"><b>${num(k)} of ${num(n)}</b> ${n === 1 ? 'team' : 'teams'} passed</span><span class="p${r === 100 ? ' full' : r === 0 ? ' none' : ''}">${r}%</span></li>`; }).join('')}</ul>
         <p class="axis gov-key"><span><i class="sw pass"></i>Passed</span><span><i class="sw left"></i>Did not pass (yet)</span></p>`,
       info: 'Per governorate: teams in the After filtration sheet ÷ teams that registered from it (after removing tests and duplicates).' }) : '';
