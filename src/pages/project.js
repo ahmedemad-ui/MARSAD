@@ -46,11 +46,11 @@ function daily(p, srcData, unit = 'teams') {
     const last = i === days.length - 1, d = new Date(k + 'T00:00');
     const newMonth = i === 0 || d.getDate() <= every; // first label of a month carries the month name
     const lbl = last ? 'Today' : (i % every === 0 ? (every === 1 || newMonth ? fmtDay(k) : String(d.getDate())) : '');
-    return `<button type="button" class="drill${last ? ' today' : ''}${k === peak[0] && v ? ' peak' : ''}" data-drill="day" data-v="${k}" title="${fmtDay(k)}: ${v}" aria-label="${fmtDay(k)}: ${v} ${unit}${last ? ' so far' : ''}">
+    return `<button type="button" class="drill${last ? ' today' : ''}" data-drill="day" data-v="${k}" title="${fmtDay(k)}: ${v}" aria-label="${fmtDay(k)}: ${v} ${unit}${last ? ' so far' : ''}">
       <em>${v ? num(v) : ''}</em><i style="height:${Math.max(v ? 3 : 0, v / m * 78)}%"></i><small>${lbl}</small></button>`;
   }).join('');
   return `${head}<div class="cols lab" style="grid-template-columns:repeat(${days.length},minmax(0,1fr))" role="group" aria-label="${unit} per day since opening">${bars}</div>
-    <p class="axis spd-key"><span>Number on each bar = ${unit} that day</span><span><i class="sw today"></i>Today (still counting)</span></p>`;
+    <p class="axis spd-key"><span><i class="sw"></i>${unit[0].toUpperCase() + unit.slice(1)} that day (number on each bar)</span><span><i class="sw today"></i>Today (still counting)</span></p>`;
 }
 
 // "What changed after filtration?" blocks: pick 3 or 4 columns so rows come out full,
@@ -83,9 +83,9 @@ function govTable(list, limit = 30) {
   const lv = rowsG.some(([, o]) => o.GP || o.STEM), top = Math.max(1, ...rowsG.map(([, o]) => o.n));
   return `<div class="gov-t${lv ? '' : ' one'}"><div class="gov-h"><span>Governorate</span><span>Total</span>${lv ? '<span>GP</span><span>STEM</span>' : ''}</div>
     ${rowsG.map(([g, o]) => `<div class="gov-r drill" tabindex="0" role="button" data-drill="gov" data-v="${esc(g)}" aria-label="Show teams from ${esc(g === 'Needs review' ? 'an unclear governorate' : g)}">
-      <span class="k">${esc(g === 'Needs review' ? 'Not clear yet (needs review)' : g)}<i class="gov-bar"><i class="gp" style="width:${(lv ? o.GP : o.n) / top * 100}%"></i>${lv ? `<i class="st" style="width:${o.STEM / top * 100}%"></i>` : ''}</i></span>
+      <span class="k">${esc(g === 'Needs review' ? 'Not clear yet (needs review)' : g)}<i class="gov-bar"><i class="gp" style="width:${(lv ? o.GP : o.n) / top * 100}%"></i>${lv ? `<i class="stm" style="width:${o.STEM / top * 100}%"></i>` : ''}</i></span>
       <b>${num(o.n)}</b>${lv ? `<span class="gp-n">${num(o.GP)}</span><span class="st-n">${num(o.STEM)}</span>` : ''}</div>`).join('')}
-    ${lv ? '<p class="axis gov-key"><span><i class="sw gp"></i>GP (university)</span><span><i class="sw st"></i>STEM (school)</span></p>' : ''}</div>`;
+    ${lv ? '<p class="axis gov-key"><span><i class="sw gp"></i>GP (university)</span><span><i class="sw stm"></i>STEM (school)</span></p>' : ''}</div>`;
 }
 
 // How MARSAD filters this project, in plain words (same rules as the sheet's first page).
@@ -429,7 +429,7 @@ export function renderProject(root, id) {
     if (m.range && !filtered && data.funnel?.[1]) {
       const reg = data.funnel[0].n, ok = data.funnel[1].n;
       cards.push(qcard({ q: 'How many passed filtration?', desc: 'Teams in the After filtration sheet, out of all registered teams (tests and duplicates removed).',
-        body: `<div class="duo"><div>${big(num(ok), 'approved')}<span class="of">teams passed · ${pct(ok, reg)}% of ${num(reg)} registered teams</span></div><div><span class="big dim">${num(reg - ok)}</span><span class="of">teams did not pass (yet)</span></div></div>${bar(ok, reg)}`,
+        body: `<div class="duo"><div>${big(num(ok), 'approved')}<span class="of">${ok === 1 ? 'team' : 'teams'} passed · ${pct(ok, reg)}% of ${num(reg)} registered ${reg === 1 ? 'team' : 'teams'}</span></div><div><span class="big dim">${num(reg - ok)}</span><span class="of">${reg - ok === 1 ? 'team' : 'teams'} did not pass (yet)</span></div></div>${bar(ok, reg)}`,
         take: reg - ok ? `${num(reg - ok)} teams are out or still under review — see After filtration.` : 'Every registered team passed.',
         info: 'Passed = matched to a row in the After filtration tabs of the filtration sheet.' }));
     } else if (!filtered && m.target && m.promised) cards.push(qcard({ q: 'Target coverage & outlook', desc: `${m.elapsedPct == null ? 'Where the project stands against its target' : m.phase}${m.weeksLeft != null ? ` · ${num(m.weeksLeft)} week${m.weeksLeft === 1 ? '' : 's'} remaining` : ''}.`,
@@ -468,6 +468,14 @@ export function renderProject(root, id) {
       <div id="ai-body"><p class="ph">Loading executive analysis…</p></div>
     </section></div>`;
   }
+  // The time shown is the time of the numbers on the page. The analysis is kept while those numbers stay the same,
+  // so when it was written earlier, that time is given too.
+  function aiWhen(a) {
+    const f = (x, day = true) => new Date(x).toLocaleString('en-GB', day ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' });
+    const dt = data.updated || a.at; if (!dt) return '';
+    const older = a.at && data.updated && new Date(a.at) < new Date(data.updated) && f(a.at, false) !== f(data.updated, false);
+    return ` · numbers of ${f(dt)}${older ? ` (analysis written at ${f(a.at, false)} from the same numbers)` : ''}`;
+  }
   function renderAiBody(a) {
     const el = root.querySelector('#ai-body'); if (!el) return;
     if (!a) { el.innerHTML = '<p class="ph">Connect the backend to generate AI Agent analysis.</p>'; return; }
@@ -476,14 +484,19 @@ export function renderProject(root, id) {
     const fit = x => (x || []).filter(l => robo || !/\b(unpaid|not paid|promised|payment|financial)\b/i.test(l)).map(whole);
     const list = (t, x, cls = '') => fit(x).length ? `<div class="ai-part ${cls}"><h4>${t}</h4><ul>${fit(x).map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '';
     el.innerHTML = `${a.headline ? `<p class="ai-head">${esc(whole(a.headline))}</p>` : ''}<div class="ai-grid">${list('Strengths', a.strengths, 'good')}${list('Legacy', a.legacy)}${list('Weaknesses & Risks', a.weaknesses, 'bad')}${list('Executive Action Plan (How to Fix)', a.fix)}${list('Growth Strategy — Schools, Students & Sponsors', a.grow, 'wide')}</div>
-      <p class="fine">Based on AI Agent analysis${a.fallback ? ' (instant data engine — click ↻ to refresh AI)' : ''}${a.teams != null ? ` · ${num(a.teams)} teams` : ''} · ${a.at ? new Date(a.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</p>`;
+      <p class="fine">Based on AI Agent analysis${a.fallback ? ' (instant data engine — click ↻ to refresh AI)' : ''}${a.teams != null ? ` · ${num(a.teams)} teams` : ''}${aiWhen(a)}</p>`;
   }
   function fillAnalysis(fresh = false) {
     const box = root.querySelector('#ai-body');
     let cached = !fresh && (aiCache || peekAnalysis(id));
     // An analysis made from older numbers (fewer teams than the page shows) is made again.
     if (cached && cached.teams !== data.teams) { cached = null; fresh = true; }
-    if (cached) { aiCache = cached; if (box) renderAiBody(cached); return; }
+    if (cached) {
+      aiCache = cached; if (box) renderAiBody(cached);
+      // Saved before the page's numbers were last read: ask the server, which keeps it only while the numbers are the same.
+      if (cached.at && data.updated && new Date(cached.at) < new Date(data.updated)) getAnalysis(id, false).then(a => { if (a) { aiCache = a; renderAiBody(a); } }).catch(() => {});
+      return;
+    }
     if (box && fresh) box.innerHTML = '<p class="ph">Analyzing live project numbers…</p>';
     getAnalysis(id, fresh).then(a => { aiCache = a; renderAiBody(a); })
       .catch(e => { const el = root.querySelector('#ai-body'); if (el) el.innerHTML = `<p class="ph">Analysis unavailable (${esc(e.message)}). Press ↻ to try again.</p>`; });
@@ -504,7 +517,7 @@ export function renderProject(root, id) {
       info: 'Creates a single clean sheet owned by your GIE account and removes duplicates keeping the latest. Update adds new registrations only: rows and tabs the coordinator deleted never come back.' }) : '';
 
     if (m.approved == null && !af) {
-      return `<div class="grid q-grid">${genCard}${hasAutoFil ? qcard({ q: 'How we filter', cls: 'wide', desc: 'The rules MARSAD uses for this project.', body: filterRules(p, af) }) : ''}${qcard({ q: 'What changed after filtration?', desc: 'Before and after for every block: teams, girls and boys, governorates, GP and STEM, duplicates removed.', cls: 'wide',
+      return `<div class="grid q-grid">${genCard}${hasAutoFil ? qcard({ q: 'How we filter', cls: 'wide', desc: 'The rules MARSAD uses for this project.', body: filterRules(p, af) }) : ''}${qcard({ q: 'What changed after filtration?', desc: 'For every block, how many are left after filtration, out of how many registered: teams, girls and boys, governorates, GP and STEM, duplicates removed.', cls: 'wide',
         body: '<p class="ph">Add the after-filtration sheet link in Settings, or generate the filtration sheet above.</p>', note: NOTES.filtration(m) })}</div>`;
     }
 
@@ -512,8 +525,7 @@ export function renderProject(root, id) {
 
     const { before: b, after: a } = beforeAfter(data);
     const blk = (q, x, y, drillB, drillA, extra = '') => `<section class="qcard ba"><header><h3>${esc(q)}</h3></header>
-      <div class="ba-n"><div>${drillB ? big(num(x), drillB, 'dim') : `<span class="big dim">${x == null ? '—' : num(x)}</span>`}<span class="of">before</span></div><span class="ba-arrow" aria-hidden="true">→</span>
-      <div>${drillA ? big(num(y), drillA) : `<span class="big">${y == null ? '—' : num(y)}</span>`}<span class="of">after${x ? ` · ${pct(y || 0, x)}% kept` : ''}</span></div></div>${extra}</section>`;
+      <div class="ba-n"><div>${drillA ? big(num(y), drillA) : `<span class="big">${y == null ? '—' : num(y)}</span>`}<span class="of">left after filtration${x ? ` · ${pct(y || 0, x)}% of ${drillB ? `<button type="button" class="drill lnk" data-drill="${drillB}">${num(x)} registered</button>` : `${num(x)} registered`}` : ''}</span></div></div>${extra}</section>`;
     const share = (o, k) => { const t = (o.girls || 0) + (o.boys || 0); return t ? genderPcts(o.girls || 0, o.boys || 0)[k + 'Pct'] : null; };
     const govRate = Object.entries(data.byGovernorate || {}).filter(([g, n]) => g !== 'Needs review' && n >= 3).map(([g, n]) => [g, Math.round(paid().filter(t => t.governorate === g && t.stage && t.stage !== 'Registered').length / n * 100), n]).sort((x, y) => y[1] - x[1]);
     const lvRate = k => (b[k] ? pct(a[k], b[k]) : null);
@@ -521,8 +533,8 @@ export function renderProject(root, id) {
     const blocks = [
       blk('Teams', b.teams, a.teams, 'teams', 'approved'),
       blk('Members', b.people, a.people),
-      blk('Girls', b.girls, a.girls, '', '', share(b, 'girls') != null ? `<p class="of">${share(b, 'girls')}% of members before · ${share(a, 'girls') ?? '—'}% after</p>` : ''),
-      blk('Boys', b.boys, a.boys, '', '', share(b, 'boys') != null ? `<p class="of">${share(b, 'boys')}% of members before · ${share(a, 'boys') ?? '—'}% after</p>` : ''),
+      blk('Girls', b.girls, a.girls, '', '', share(b, 'girls') != null ? `<p class="of">${share(a, 'girls') ?? '—'}% of members after filtration · ${share(b, 'girls')}% of registered members</p>` : ''),
+      blk('Boys', b.boys, a.boys, '', '', share(b, 'boys') != null ? `<p class="of">${share(a, 'boys') ?? '—'}% of members after filtration · ${share(b, 'boys')}% of registered members</p>` : ''),
       blk('Governorates', b.govs, a.govs),
       ...(b.GP || b.STEM ? [blk('GP (university)', b.GP, a.GP), blk('STEM (school)', b.STEM, a.STEM)] : []),
       `<section class="qcard ba"><header><h3>Cleaned &amp; Flagged</h3></header><ul class="list">
@@ -542,7 +554,7 @@ export function renderProject(root, id) {
         ${lvRate('GP') != null ? `<li><span>GP pass rate</span><b>${lvRate('GP')}%</b></li><li><span>STEM pass rate</span><b>${lvRate('STEM') ?? '—'}%</b></li>` : ''}
         ${best ? `<li><span>Strongest governorate (3+ teams)</span><b>${esc(best[0])} · ${best[1]}%</b></li>` : ''}
         ${worst && worst !== best ? `<li><span>Weakest governorate (3+ teams)</span><b>${esc(worst[0])} · ${worst[1]}%</b></li>` : ''}</ul>`,
-      info: af && !data.matching ? 'Computed live by MARSAD automated filtration rules directly on the registration sheet.' : 'Before = unique registrations. After = matched in after-filtration sheet.',
+      info: af && !data.matching ? 'Computed live by MARSAD automated filtration rules directly on the registration sheet.' : 'Registered = unique registrations. Left after filtration = matched in the after-filtration sheet.',
       note: NOTES.filtration(m) });
     const govBA = Object.entries(data.byGovernorate || {}).filter(([g]) => g !== 'Needs review').sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).slice(0, 10);
     const gtop = Math.max(1, ...govBA.map(g => g[1]));
@@ -550,7 +562,7 @@ export function renderProject(root, id) {
     const govCard = govBA.length ? qcard({ q: 'How many teams passed in each governorate?', cls: 'wide',
       desc: 'The 10 governorates with the most registered teams, most first. For each: how many of its registered teams passed filtration. Tap one to see its teams.',
       body: `<ul class="gov-pass">${govBA.map(([g, n]) => { const k = paid().filter(t => t.governorate === g && t.stage && t.stage !== 'Registered').length, r = n ? Math.round(k / n * 100) : 0;
-        return `<li class="drill" tabindex="0" role="button" data-drill="gov" data-v="${esc(g)}"><span class="k">${esc(g)}</span><span class="t" role="img" aria-label="${r}% passed"><i style="width:${r}%"></i></span><span class="r"><b>${num(k)} of ${num(n)}</b> teams passed</span><span class="p${r === 100 ? ' full' : r === 0 ? ' none' : ''}">${r}%</span></li>`; }).join('')}</ul>
+        return `<li class="drill" tabindex="0" role="button" data-drill="gov" data-v="${esc(g)}"><span class="k">${esc(g)}</span><span class="t" role="img" aria-label="${r}% passed"><i style="width:${r}%"></i></span><span class="r"><b>${num(k)} of ${num(n)}</b> ${n === 1 ? 'team' : 'teams'} passed</span><span class="p${r === 100 ? ' full' : r === 0 ? ' none' : ''}">${r}%</span></li>`; }).join('')}</ul>
         <p class="axis gov-key"><span><i class="sw pass"></i>Passed</span><span><i class="sw left"></i>Did not pass (yet)</span></p>`,
       info: 'Per governorate: teams in the After filtration sheet ÷ teams that registered from it (after removing tests and duplicates).' }) : '';
 

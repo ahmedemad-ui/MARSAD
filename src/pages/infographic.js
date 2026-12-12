@@ -2,7 +2,7 @@
 // plus crisp white A4 printable styling when exported to PDF via infographicDoc().
 import { metrics, NOTES, daysSinceOpen, beforeAfter, pct, split100, LEVEL_NAMES } from '../lib/insight.js';
 import { esc, num } from './ui.js';
-import { lyLines, lyLinesText } from './lyChart.js';
+import { lyLines, lyLinesText, narrowScreen } from './lyChart.js';
 
 const C = {
   ink: '#111827', soft: '#6b7280', line: '#e5e7eb', bg: '#f8fafc',
@@ -71,6 +71,8 @@ const BASE_IG = `
 
 export const IG_SCREEN_CSS = BASE_IG + `
 .ig{color:var(--ink);--ig-all:#C7CBEA;--ig-all2:rgba(199,203,234,.38)}
+.ig .lg{font-size:12.5px}
+@media(min-width:900px){.ig .lg{font-size:13.5px}.ig .lg i{width:11px;height:11px}}
 .ig .hd{background:rgba(255,255,255,.04);border:1px solid var(--line)}
 .ig .kpi,.ig .ch{background:rgba(255,255,255,.028);border:1px solid var(--line)}
 .ig .kpi span,.ig .ch .q,.ig .gauge small,.ig .lg,.ig .note b,.ig .ft,.ig .kx,.ig .sub,.ig details.ex>summary,.ig .tgl{color:var(--mute)}
@@ -149,7 +151,8 @@ function hbar(label, v, max, { color = C.all, parts, lo, hi, ly, right } = {}) {
 function trendSvg(days, word = 'teams') {
   const total = days.reduce((a, d) => a + d[1], 0);
   if (!total) return `<p class="q">No ${word} yet since opening. The bars appear with the first one.</p>`;
-  const W = 680, H = 170, padL = 16, padR = 16, padT = 12, padB = 40;
+  const nar = narrowScreen(), f = nar ? 1.3 : 1;
+  const W = nar ? 500 : 680, H = nar ? 180 : 170, padL = 16, padR = 16, padT = 12, padB = nar ? 48 : 40;
   const cw = W - padL - padR, ch = H - padT - padB;
   const n = Math.max(1, days.length);
   const maxDay = Math.max(1, ...days.map(d => d[1]));
@@ -158,21 +161,21 @@ function trendSvg(days, word = 'teams') {
   const maxCum = Math.max(1, cum);
   const slot = cw / n, xAt = i => padL + slot * (i + 0.5);
   const bw = Math.max(4, Math.min(40, slot * 0.62));
-  const every = n <= 14 ? 1 : Math.ceil(n / 10);              // which days get a date under them
+  const every = nar ? (n <= 8 ? 1 : Math.ceil(n / 6)) : n <= 14 ? 1 : Math.ceil(n / 10); // which days get a date under them
   const label = d => new Date(d + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
   const bars = days.map(([d, v], i) => {
     const h = (v / maxDay) * ch;
     const x = xAt(i) - bw / 2, y = padT + ch - h, last = i === n - 1;
-    const num_ = n <= 31 || v === maxDay || last ? `<text class="ig-num" x="${xAt(i).toFixed(1)}" y="${(padT + ch + 14).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="700">${num(v)}</text>` : '';
-    const date = i % every === 0 || last ? `<text class="ig-mut" x="${xAt(i).toFixed(1)}" y="${H - 4}" text-anchor="middle" font-size="9.5"${last ? ' font-weight="700"' : ''}>${last ? 'Today' : esc(label(d))}</text>` : '';
+    const num_ = n <= (nar ? 14 : 31) || v === maxDay || last ? `<text class="ig-num" x="${xAt(i).toFixed(1)}" y="${(padT + ch + 14 * f).toFixed(1)}" text-anchor="middle" font-size="${11.5 * f}" font-weight="700">${num(v)}</text>` : '';
+    const date = i % every === 0 || last ? `<text class="ig-mut" x="${xAt(i).toFixed(1)}" y="${H - 4}" text-anchor="middle" font-size="${9.5 * f}"${last ? ' font-weight="700"' : ''}>${last ? 'Today' : esc(label(d))}</text>` : '';
     return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(v ? 2 : 0, h).toFixed(1)}" rx="3" style="fill:${last ? C.v2 : C.v}"/>${num_}${date}`;
   }).join('');
 
   const H2 = 92, t2 = 18, c2 = H2 - t2 - 10;
   const yC = c => t2 + c2 - (c / maxCum) * c2;
   const pts = cums.map((c, i) => `${xAt(i).toFixed(1)},${yC(c).toFixed(1)}`).join(' ');
-  const end = n - 1, endTxt = `<text class="ig-num" x="${Math.min(xAt(end), W - padR - 30).toFixed(1)}" y="${(yC(cums[end] || 0) - 8).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700">${num(cum)} total</text>`;
+  const end = n - 1, endTxt = `<text class="ig-num" x="${Math.min(xAt(end), W - padR - 30).toFixed(1)}" y="${(yC(cums[end] || 0) - 8).toFixed(1)}" text-anchor="middle" font-size="${10.5 * f}" font-weight="700">${num(cum)} total</text>`;
 
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;overflow:visible" role="img" aria-label="New teams per day">
     <line class="ig-grid" x1="${padL}" y1="${padT + ch}" x2="${W - padR}" y2="${padT + ch}"/>
