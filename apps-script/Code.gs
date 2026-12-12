@@ -420,44 +420,40 @@ function warmAll() {
   }
   return 'ok';
 }
-// Only the projects whose sheets changed are read again, so the run stays short however big the sheets get.
-// A project is "changed" when any of its sheets (registration, GP, filtration) or the app's own data sheet
-// was edited since its last read. Every project is still read once an hour, whatever happens.
-// Time guard: a run stops starting new projects after 4 minutes (Google stops a run at 6); the rest go next run.
+// Every run rereads every open project (measured Dec 12: about 1 second a project now, 2.4 s for a
+// 3000-row × 118-column sheet), so the numbers are never more than 15 minutes old.
+// The slow part is the filtration update, so it runs only when a registration sheet got new rows
+// (it only adds new teams) and at least once an hour anyway.
+// Time guard: a run stops starting new projects after 4 minutes (Google stops a run at 6); the rest go next run,
+// oldest first, and the app keeps showing the last saved numbers meanwhile.
 function warmRun_() {
-  var P = PropertiesService.getScriptProperties(), t0 = Date.now(), done = 0, ids = openIds_();
-  var sig = {}, old = P.getProperties(), data = old.DATA_SHEET || '';
-  ids.forEach(function (id) { sig[id] = warmSig_(id, data); }); // read before the work: an edit made during it is caught next run
-  var todo = ids.filter(function (id) {
-    var o = String(old['WARM_SIG_' + id] || '').split('|');
-    return o[0] !== sig[id] || t0 - Number(o[1] || 0) > 3600000 || !CacheService.getScriptCache().get('proj:' + id);
-  });
-  todo.sort(function (a, b) { return Number(String(old['WARM_SIG_' + a] || '0|0').split('|')[1]) - Number(String(old['WARM_SIG_' + b] || '0|0').split('|')[1]); });
-  var lock = LockService.getScriptLock(), locked = todo.length && lock.tryLock(5000); // the Refresh data button may be filtering right now: then this round only rereads the sheets
+  var P = PropertiesService.getScriptProperties(), t0 = Date.now(), old = P.getProperties(), done = 0;
+  var ids = openIds_().sort(function (a, b) { return Number(old['WARM_AT_' + a] || 0) - Number(old['WARM_AT_' + b] || 0); });
+  var lock = LockService.getScriptLock(), locked = lock.tryLock(5000); // the Refresh data button may be filtering right now: then this round only rereads the sheets
   try {
     var owner = { email: Session.getEffectiveUser().getEmail(), owner: true, admin: true };
-    todo.forEach(function (id) {
+    ids.forEach(function (id) {
       if (Date.now() - t0 > 240000) return; // left for the next run
-      if (locked) { try { var c = config_(id); if (c.filterMode && (c.filSheet || c.filSheetGp)) createFiltrationSheet_(owner, id, { update: true, auto: true }); } catch (e) {} }
+      try {
+        var c = config_(id), rows = warmRows_(c), was = String(old['WARM_FIL_' + id] || '|0').split('|');
+        if (locked && c.filterMode && (c.filSheet || c.filSheetGp) && (rows !== was[0] || t0 - Number(was[1]) > 3600000)) {
+          createFiltrationSheet_(owner, id, { update: true, auto: true });
+          P.setProperty('WARM_FIL_' + id, rows + '|' + Date.now());
+        }
+      } catch (e) {}
       try { project_(id, true); analysis_(id, false); } catch (e) {}
-      // The filtration and data sheets are written by this run itself, so their time is taken after the work
-      // (else every run would see its own writes as a change). Registration sheets keep the time read before.
-      P.setProperty('WARM_SIG_' + id, sig[id].split(',')[0] + ',' + warmSig_(id, data).split(',')[1] + '|' + Date.now()); done++;
+      P.setProperty('WARM_AT_' + id, String(Date.now())); done++;
     });
   } finally { if (locked) lock.releaseLock(); }
-  if (done || !CacheService.getScriptCache().get('summary')) summary_(true);
+  summary_(true);
   try { P.setProperties({ LAST_REFRESH: new Date().toISOString(), LAST_REFRESH_BY: 'auto' }); } catch (e) {}
   return done;
 }
-// When were this project's sheets last edited: "registration sheets,filtration + data sheets" (two numbers).
-function warmSig_(id, data) {
-  var c = {}; try { c = config_(id); } catch (e) {}
-  function last(list) {
-    return String(Math.max.apply(null, list.map(sheetId_).filter(String).map(function (f) {
-      try { return DriveApp.getFileById(f).getLastUpdated().getTime(); } catch (e) { return 0; }
-    }).concat([0])));
-  }
-  return last([c.sheet, c.gpSheet]) + ',' + last([c.filSheet, c.filSheetGp, data]);
+// How many rows the project's registration sheets have (all tabs). Changes when a new team registers.
+function warmRows_(c) {
+  return [c.sheet, c.gpSheet].map(sheetId_).filter(String).map(function (f) {
+    try { return openSheet_(f).getSheets().map(function (s) { return s.getLastRow(); }).join('+'); } catch (e) { return 'x'; } // same opened copy project_ reuses
+  }).join(',');
 }
 // Every 10 minutes: add new registrations to each open project's filtration sheet (append-only, as Update does).
 // Runs in the background, so the dashboard never waits for it. Install once: run installAutoUpdate() in the editor.
