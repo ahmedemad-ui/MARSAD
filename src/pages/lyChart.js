@@ -27,7 +27,6 @@ export function lyLines(sd, { word = 'teams' } = {}) {
     <text x="${L - 6}" y="${T + ch + 4}" font-size="${10.5 * f}" text-anchor="end" fill="currentColor" fill-opacity=".6">0</text>
     ${ticks.map(t => `<text x="${x(t).toFixed(1)}" y="${H - 12}" font-size="${10.5 * f}" text-anchor="middle" fill="currentColor" fill-opacity=".6">Day ${t}</text>`).join('')}
     <line x1="${x(sd.day).toFixed(1)}" y1="${T}" x2="${x(sd.day).toFixed(1)}" y2="${T + ch}" stroke="currentColor" stroke-opacity=".3" stroke-dasharray="2 3"/>
-    ${nar ? '' : `<text x="${(x(sd.day) - 6).toFixed(1)}" y="${T - 5}" font-size="${10.5 * f}" text-anchor="end" fill="currentColor" fill-opacity=".75">Today = day ${num(sd.day)} of registration</text>`}
     <polyline points="${pts(last)}" fill="none" stroke="${LAST}" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round"/>
     <polyline points="${pts(thisCum)}" fill="none" stroke="${NOW}" stroke-width="2.5" stroke-linejoin="round"/>
     <circle cx="${x(sd.day).toFixed(1)}" cy="${y(lyAtDay).toFixed(1)}" r="4" fill="${LAST}"/>
@@ -36,7 +35,7 @@ export function lyLines(sd, { word = 'teams' } = {}) {
     ${label(x(sd.day) + 8, Math.min(y(lyAtDay) + 16, T + ch - 4), `${num(lyAtDay)} ${word} last year`, LAST)}
     ${N > sd.day + 3 ? `<circle cx="${x(N).toFixed(1)}" cy="${y(lyEnd).toFixed(1)}" r="3.5" fill="${LAST}"/>${label(x(N) + 6, y(lyEnd) + 4, `${num(lyEnd)} ${word}`, LAST)}` : ''}
   </svg>
-  <p class="lg lyl"><span><i style="background:${NOW}"></i>This year: ${num(nowV)} ${word} in total in the first ${num(sd.day)} days</span><span><i style="background:${LAST}"></i>Last year: ${num(lyAtDay)} ${word} in total in the first ${num(sd.day)} days, ${num(lyEnd)} ${word} in the first ${num(N)} days</span>${nar ? `<span>Dotted line = today, day ${num(sd.day)} of registration</span>` : ''}</p>`;
+  <p class="lg lyl"><span><i style="background:${NOW}"></i>This year: ${num(nowV)} ${word} in total in the first ${num(sd.day)} days</span><span><i style="background:${LAST}"></i>Last year: ${num(lyAtDay)} ${word} in total in the first ${num(sd.day)} days, ${num(lyEnd)} ${word} in the first ${num(N)} days</span><span>Dotted line = today, day ${num(sd.day)} of registration</span></p>`;
 }
 
 /** One plain sentence under the chart: what the two lines say. */
