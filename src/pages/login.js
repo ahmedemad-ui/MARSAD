@@ -35,8 +35,19 @@ export function renderLogin(root) {
   const sky = startSky(root);
   const err = root.querySelector('#err');
 
-  // After sign-in: dive into a star, then hand that point to the intro.
+  // Signed in with Google: the sign-in screen gives way at once to a clear "Opening MARSAD" screen
+  // while the app session is made and the first numbers load, instead of staying on Sign in.
+  const opening = who => {
+    const pl = root.querySelector('.plaque'); if (!pl || pl.classList.contains('opening')) return;
+    const name = String(who || '').replace(/[<>&"]/g, '');
+    pl.classList.add('opening'); pl.setAttribute('aria-busy', 'true');
+    pl.innerHTML = `<h1 id="h">Opening MARSAD${name ? `,<br>${name}` : ''}</h1>
+      <p class="now" role="status">Signed in. Loading the live numbers…</p>
+      <div class="bar" role="progressbar" aria-label="Opening MARSAD"><i></i></div>`;
+  };
+  // After sign-in: start loading the numbers, dive into a star, then hand that point to the intro.
   const enter = async () => {
+    opening(); import('../lib/api.js').then(a => { a.getMe().catch(() => {}); a.getSummary(false).catch(() => {}); }).catch(() => {});
     const p = await sky.dive();
     try { sessionStorage.setItem('marsad.dive', JSON.stringify(p)); } catch { /* intro starts normally */ }
     location.hash = '/';
@@ -44,10 +55,12 @@ export function renderLogin(root) {
 
   if (desk) root.querySelector('#gd').onclick = async e => {
     e.currentTarget.disabled = true; err.textContent = '';
-    try { await signInDesktop(); enter(); } catch (x) { err.textContent = x.message; e.currentTarget.disabled = false; }
+    const btn = e.currentTarget, fine = root.querySelector('.fine');
+    if (fine) fine.textContent = 'Finish signing in in your browser. MARSAD opens here right after.';
+    try { const s = await signInDesktop(); opening(s?.name); enter(); } catch (x) { err.textContent = x.message; btn.disabled = false; }
   };
   else if (demo) root.querySelector('#go').onclick = () => { signInDemo(); enter(); };
-  else renderGoogleButton(root.querySelector('#gbtn')).then(enter).catch(e => { err.textContent = e.message; });
+  else renderGoogleButton(root.querySelector('#gbtn'), s => opening(s.name)).then(enter).catch(e => { err.textContent = e.message; });
 
   return () => { sky.destroy(); document.body.classList.remove('immersive'); document.getElementById('login-css')?.remove(); };
 }

@@ -39,3 +39,10 @@
 /* Google's own sign-in button: same left edge as the text, and no white box around it on the dark page */
 .plaque #gbtn{justify-content:flex-start;margin:0;min-height:44px;color-scheme:light}
 .plaque #gbtn iframe{color-scheme:light}
+
+/* Signed in: "Opening MARSAD" with a moving bar while the session and the first numbers load */
+.plaque.opening h1{margin-bottom:10px}
+.plaque .bar{position:relative;height:4px;width:min(300px,100%);border-radius:99px;background:rgba(242,240,255,.14);overflow:hidden}
+.plaque .bar i{position:absolute;inset:0 auto 0 0;width:38%;border-radius:99px;background:linear-gradient(90deg,var(--v),#fff);animation:mrs-open 1.1s cubic-bezier(.45,0,.2,1) infinite}
+@keyframes mrs-open{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
+@media (prefers-reduced-motion:reduce){.plaque .bar i{animation:none;width:100%;opacity:.6}}

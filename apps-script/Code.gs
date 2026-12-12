@@ -79,8 +79,8 @@ function doPost(e) {
     roles_(user, req.viewAs);
     switch (req.action) {
       case 'me': out = { ok: true, email: user.email, admin: user.admin, viewer: user.viewer, view: user.view, superAdmin: user.superAdmin, owner: !!user.owner, open: openIds_(), lastRefresh: PropertiesService.getScriptProperties().getProperty('LAST_REFRESH') || '' }; break;
-      case 'summary': if (req.fresh) cacheDel_('summary'); out = { ok: true, projects: onlyOpen_(summary_(), user), updated: new Date().toISOString() }; break;
-      case 'project': canSee_(user, req.id); if (req.fresh) { cacheDel_('proj:' + req.id); cacheDel_('summary'); } out = { ok: true, project: forUser_(project_(req.id), user) }; break;
+      case 'summary': if (req.fresh) cacheDel_('summary'); out = { ok: true, projects: onlyOpen_(summary_(), user), updated: new Date().toISOString(), lastRefresh: lastRefresh_() }; break;
+      case 'project': canSee_(user, req.id); if (req.fresh) { cacheDel_('proj:' + req.id); cacheDel_('summary'); } out = { ok: true, project: forUser_(project_(req.id), user), lastRefresh: lastRefresh_() }; break;
       case 'refresh': out = refreshAll_(user); break;
       case 'draftReply': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = { ok: true, draft: draftReply_(req.id, req.msg || {}) }; break;
       case 'sendReply': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = sendReply_(user, req.id, req.msg || {}, req.subject, req.body, false); break;
@@ -337,8 +337,8 @@ function readTab_(url, tab) {
   return out;
 }
 
-function project_(id) {
-  var out = cacheGet_('proj:' + id);
+function project_(id, rebuild) {
+  var out = rebuild ? null : cacheGet_('proj:' + id); // rebuild: read the sheets again and overwrite the copy (no gap with an empty cache)
   if (!out) {
     var c = config_(id);
     if (!c.sheet && !c.gpSheet) return null;
@@ -376,13 +376,14 @@ function project_(id) {
   return out;
 }
 
+function lastRefresh_() { try { return PropertiesService.getScriptProperties().getProperty('LAST_REFRESH') || ''; } catch (e) { return ''; } }
 function allIds_() {
   var ids = Object.keys(PRESETS).concat(Object.keys(PropertiesService.getScriptProperties().getProperties())
     .filter(function (k) { return k.indexOf('settings:') === 0 && k !== 'settings:_app'; }).map(function (k) { return k.slice(9); }));
   return ids.filter(function (v, i) { return ids.indexOf(v) === i; });
 }
-function summary_() {
-  var hit = cacheGet_('summary');
+function summary_(rebuild) {
+  var hit = rebuild ? null : cacheGet_('summary');
   if (hit) return hit;
   var out = {};
   allIds_().forEach(function (id) {
@@ -396,12 +397,25 @@ function summary_() {
   return out;
 }
 // Optional 5-min background warm trigger (run installWarmTrigger() once in Apps Script) so Home, projects & AI load instantly.
+// The automatic refresh (every 5 minutes, see installWarmTrigger): the same as the Refresh data button, so the
+// numbers before and after filtration stay current without anyone pressing it. 1) add new registrations to each
+// open project's filtration sheet, 2) read every sheet again and overwrite the saved copies (never emptied first,
+// so a page opened meanwhile is still instant), 3) note the time, which every page shows under Refresh data.
 function warmAll() {
-  cacheDel_('summary');
+  var lock = LockService.getScriptLock();
+  if (lock.tryLock(5000)) { // the Refresh data button may be filtering right now: then this round only rereads the sheets
+    try {
+      var owner = { email: Session.getEffectiveUser().getEmail(), owner: true, admin: true };
+      openIds_().forEach(function (id) {
+        try { var c = config_(id); if (c.filterMode && (c.filSheet || c.filSheetGp)) createFiltrationSheet_(owner, id, { update: true, auto: true }); } catch (e) {}
+      });
+    } finally { lock.releaseLock(); }
+  }
   openIds_().forEach(function (id) {
-    try { cacheDel_('proj:' + id); project_(id); analysis_(id, false); } catch (e) {}
+    try { project_(id, true); analysis_(id, false); } catch (e) {}
   });
-  summary_();
+  summary_(true);
+  try { PropertiesService.getScriptProperties().setProperty('LAST_REFRESH', new Date().toISOString()); } catch (e) {}
 }
 // Every 10 minutes: add new registrations to each open project's filtration sheet (append-only, as Update does).
 // Runs in the background, so the dashboard never waits for it. Install once: run installAutoUpdate() in the editor.
@@ -431,7 +445,9 @@ function refreshAll_(user) {
   try { PropertiesService.getScriptProperties().setProperty('LAST_REFRESH', at); } catch (e) {}
   return { ok: true, filtered: filtered, busy: busy, at: at };
 }
-function autoUpdateFiltration() {
+// Older 10-minute trigger: the filtration update is now part of the automatic refresh (warmAll), so this does nothing.
+function autoUpdateFiltration() { return 'part of warmAll'; }
+function autoUpdateFiltrationOld_() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return 'busy';
   try {
@@ -448,9 +464,10 @@ function installAutoUpdate() {
   return 'ok';
 }
 
-function installWarmTrigger() {
+function installWarmTrigger(minutes) {
+  var m = [1, 5, 10, 15, 30].indexOf(Number(minutes)) >= 0 ? Number(minutes) : 5; // the steps Apps Script allows
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'warmAll') ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('warmAll').timeBased().everyMinutes(5).create();
+  ScriptApp.newTrigger('warmAll').timeBased().everyMinutes(m).create();
   return 'ok';
 }
 

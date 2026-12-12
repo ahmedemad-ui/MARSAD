@@ -109,6 +109,6 @@ export function renderHome(root) {
   const tick = setInterval(() => {
     if (document.hidden) return;
     getSummary(false).then(sum => { if (alive && sum) paint(peekMe() || {}, sum); }).catch(() => {});
-  }, 120000);
+  }, 60000);
   return () => { alive = false; clearInterval(tick); };
 }

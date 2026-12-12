@@ -80,7 +80,8 @@ export function signOut() {
 }
 
 // Renders the Google button inside `el`; resolves with the session or rejects with a reason.
-export function renderGoogleButton(el) {
+// onPick runs the moment Google hands back the account, so the page can show that MARSAD is opening.
+export function renderGoogleButton(el, onPick) {
   return new Promise((resolve, reject) => {
     const s = document.createElement('script');
     s.src = 'https://accounts.google.com/gsi/client';
@@ -95,6 +96,7 @@ export function renderGoogleButton(el) {
           const p = decode(credential);
           if (!allowed(p.email)) return reject(new Error('Use your GIE account (gie.xyz or gie.ae).'));
           const s = { email: p.email, name: p.given_name || p.name, picture: p.picture, idToken: credential, exp: p.exp };
+          try { onPick?.(s); } catch { /* the sign-in goes on */ }
           resolve(longSession(credential).then(ls => keep(ls ? Object.assign(s, ls) : s)));
         }
       });

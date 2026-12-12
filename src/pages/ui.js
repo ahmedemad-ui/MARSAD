@@ -15,11 +15,17 @@ function setLastRef(t, onlyIfNewer) {
   const v = t ? new Date(t) : new Date(); if (isNaN(v)) return;
   try { const old = new Date(localStorage.getItem(REF_KEY) || 0); if (onlyIfNewer && old >= v) return; localStorage.setItem(REF_KEY, v.toISOString()); } catch { /* this page only */ }
 }
+// The automatic refresh moves the line under Refresh data too (one listener for the whole app), so it never looks stuck.
+addEventListener('marsad:refreshed', e => {
+  setLastRef(e.detail?.at, true);
+  const at = document.getElementById('ref-at');
+  if (at && !at.classList.contains('bad') && !document.getElementById('refresh')?.disabled) at.textContent = lastRefText();
+});
 export function lastRefText() {
   let t = null; try { t = localStorage.getItem(REF_KEY); } catch {}
   if (!t) return 'Last refreshed: not yet';
   const d = new Date(t);
-  return 'Last refreshed: ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return 'Last refreshed: ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' · updates by itself';
 }
 
 export function topbar(active = '') {
