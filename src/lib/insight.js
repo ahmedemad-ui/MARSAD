@@ -258,9 +258,17 @@ export function decisionsOf(live) {
     if (s.ideaToCheck) out.push({ id, short, score: 65 + s.ideaToCheck, text: `Open the filtration sheet and decide on ${pl(s.ideaToCheck, 'team idea', 'team ideas')} marked “MARSAD check” (MARSAD is not sure the idea fits the topic): keep the row or delete it.` });
     if (s.toCheck) out.push({ id, short, score: 60 + s.toCheck, text: `Check ${pl(s.toCheck, 'team', 'teams')} by hand in More details → Data checks.` });
     const range = p.target?.range;
-    if (range && s.byLevel) for (const [lv, [lo]] of Object.entries(range)) {
-      const n = s.byLevel[lv] || 0;
-      if (lo && n < lo * 0.25) out.push({ id, short, score: 55, text: lv === 'GP' ? `Only ${fmt(n)} of ${fmt(lo)} university graduation-project (GP) teams so far (${Math.round(n / lo * 100)}%): contact universities and student activity clubs this week to bring more GP teams.` : lv === 'STEM' ? `Only ${fmt(n)} of ${fmt(lo)} school (STEM) teams so far (${Math.round(n / lo * 100)}%): contact STEM schools and their teachers this week to bring more school teams.` : `Only ${fmt(n)} of ${fmt(lo)} ${lv} teams so far (${Math.round(n / lo * 100)}%): reach out this week to bring more ${lv} teams.` });
+    // Tracks under 25% of their minimum target. The one furthest behind (lowest %) is named first; if both are behind, one line names both.
+    if (range && s.byLevel) {
+      const WHO = { GP: ['university graduation-project (GP)', 'universities and student activity clubs'], STEM: ['school (STEM)', 'STEM schools and their teachers'] };
+      const behind = Object.entries(range).map(([lv, [lo]]) => ({ lv, lo, n: s.byLevel[lv] || 0 })).filter(x => x.lo && x.n < x.lo * 0.25)
+        .map(x => ({ ...x, p: Math.round(x.n / x.lo * 100) })).sort((a, b) => a.p - b.p || a.lv.localeCompare(b.lv));
+      const name = x => (WHO[x.lv] || [`${x.lv}`])[0], whom = x => (WHO[x.lv] || [, `${x.lv} teams`])[1];
+      if (behind.length === 1) { const x = behind[0];
+        out.push({ id, short, score: 55, text: `Only ${fmt(x.n)} of ${fmt(x.lo)} ${name(x)} teams so far (${x.p}% of the minimum target): contact ${whom(x)} this week to bring more ${x.lv} teams.` });
+      } else if (behind.length > 1) { const [a, b] = behind;
+        out.push({ id, short, score: 56, text: `Both tracks are behind. ${a.lv} is furthest behind: ${fmt(a.n)} of ${fmt(a.lo)} ${name(a)} teams (${a.p}% of its minimum target); ${b.lv}: ${fmt(b.n)} of ${fmt(b.lo)} teams (${b.p}%). This week contact ${whom(a)} first, then ${whom(b)}.` });
+      }
     }
     if (s.prevWeekNew >= 5 && (s.weekNew || 0) < s.prevWeekNew * 0.6) out.push({ id, short, score: 50, text: `Registrations slowed: ${fmt(s.weekNew || 0)} teams this week vs ${fmt(s.prevWeekNew)} teams the week before. Send a reminder to schools and universities this week.` });
     if (s.girlsPct != null && s.people >= 20 && (s.girlsPct < 35 || s.girlsPct > 65)) {

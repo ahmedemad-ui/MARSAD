@@ -72,7 +72,7 @@ export function renderHome(root) {
       </div>
       <div class="grid q-grid">
         ${qcard({ q: 'Messages from the websites', desc: 'Contact us messages of the open projects. Tap a project to read and reply.', cls: 'wide',
-          body: (() => { const ms = live.filter(r => r.s.questions); return ms.length ? `<ul class="list msgs">${ms.map(r => { const q = r.s.questions; return `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><span>${num(q.week)} messages this week · ${num(q.total)} messages in total</span><b class="${q.waiting ? 'warnt' : ''}">${num(q.waiting ?? 0)} waiting for a reply</b><span class="okt">${num(q.replied ?? 0)} answered${q.auto ? ` (${num(q.auto)} auto)` : ''}</span></li>`; }).join('')}</ul>` : '<p class="ph">No website messages yet.</p>'; })(),
+          body: (() => { const ms = live.filter(r => r.s.questions); return ms.length ? `<ul class="list msgs">${ms.map(r => { const q = r.s.questions; return `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><span>${num(q.week)} ${q.week === 1 ? 'message' : 'messages'} this week · ${num(q.total)} ${q.total === 1 ? 'message' : 'messages'} in total</span><b class="${q.waiting ? 'warnt' : ''}">${num(q.waiting ?? 0)} waiting for a reply</b><span class="okt">${num(q.replied ?? 0)} answered${q.auto ? ` (${num(q.auto)} auto)` : ''}</span></li>`; }).join('')}</ul>` : '<p class="ph">No website messages yet.</p>'; })(),
           info: 'Counted from the day MARSAD first saw each message (the form has no date). Answered = replied from MARSAD, by hand or automatically.' })}
       </div>
 

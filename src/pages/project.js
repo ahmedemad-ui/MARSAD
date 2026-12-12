@@ -390,7 +390,8 @@ export function renderProject(root, id) {
     const m = metrics(p, srcData), v = m.v, sd = !filtered ? metrics(p, data).sd : null;
     // Overview: last year is compared over the first N days of registration (its own card below), so no
     // "last year's final count" mark on the Overview target bars. After filtration keeps its mark (last year's final count).
-    const last = filtered || !data.lastYearLive ? m.last : null;
+    // Last year's final count always comes from the cleaned last-year tab (tests and duplicates removed), same as every other page.
+    const full = metrics(p, data), last = filtered || !data.lastYearLive ? full.last : null;
     const topTrack = Object.entries(srcData.byTrack || {}).sort((a, b) => b[1] - a[1])[0];
     const cards = [];
 
@@ -401,7 +402,7 @@ export function renderProject(root, id) {
         info: `Total target = GP target + STEM target (${num(R.low)} to ${num(R.high)} teams). % = teams so far ÷ the minimum target (${num(R.low)} teams).${last ? ` Grey line = last year's final count (${num(last)} teams).` : ''}`,
         note: NOTES.target(m) }));
       ['GP', 'STEM'].forEach(k => {
-        const r = P[k], lv = m.byLevel?.[k] || 0, ly = last ? m.lastByLevel?.[k] : null;
+        const r = P[k], lv = m.byLevel?.[k] || 0, ly = last ? full.lastByLevel?.[k] : null;
         cards.push(qcard({ q: filtered ? `${k} approved vs target` : `${k} target`, desc: `${filtered ? 'Teams that passed filtration' : 'Registered teams'} from ${k === 'GP' ? 'universities (graduation projects)' : 'schools (STEM)'}, against a target of ${r[0]} to ${r[1]} teams.`,
           body: `${big(num(lv), 'level', lv >= r[0] ? 'good' : '', k)}<span class="of">${pct(lv, r[0])}% of the minimum target (${r[0]} teams)${lv < r[0] ? ` · ${num(r[0] - lv)} teams still needed` : ''}</span>${rbar(lv, r[0], r[1], ly)}`,
           info: `Teams whose track is ${k}. Target: ${r[0]} to ${r[1]} teams. % = ${k} teams ÷ ${r[0]} teams.${ly && last ? ` Grey line = last year's final ${k} count (${num(ly)} teams).` : ''}`,
