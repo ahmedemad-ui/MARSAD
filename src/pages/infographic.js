@@ -253,7 +253,7 @@ export function infographic(p, data, who = '') {
       `A full bar = that row's target (its lower number). % of target = teams ÷ that number. The coloured bar is this year's teams in the first ${dd} days of registration; the grey bar under it is last year's teams in its own first ${dd} days, on the same scale.`,
       `<p class="tgl lead">Teams registered in the first ${dd} days of registration, this year and last year. A full bar = the target (its lower number).</p>`
         + row('All teams', m.v, m.range.low, m.range.high, sd.at.all, C.all) + row(LEVEL_NAMES.GP, gpN, P.GP[0], P.GP[1], sd.at.GP, C.gp) + row(LEVEL_NAMES.STEM, stN, P.STEM[0], P.STEM[1], sd.at.STEM, C.stem)
-        + `<p class="tgl">Last year ended with ${num(sd.total)} teams (GP ${num(sd.byLevel.GP)} teams · STEM ${num(sd.byLevel.STEM)} teams), with the same target.</p>`,
+        + `<p class="tgl">Last year had the same target, and we exceeded it.</p>`,
       NOTES.target(m)));
   } else out.push(chart(tgtLow ? `${pct(m.v, tgtLow)}% of the target so far` : 'Teams against target', `% = teams so far ÷ ${m.range ? 'the minimum target' : 'the target'}. All bars share one scale; the lines on each row are that row's own target${m.weeksLeft != null ? ` · ${num(m.weeksLeft)} weeks left` : ''}.`,
     targetBars,

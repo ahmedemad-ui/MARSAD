@@ -410,8 +410,8 @@ export function renderProject(root, id) {
       cards.push(qcard({ q: `First ${num(sd.day)} days: this year vs last year`, desc: `Teams registered in total during the first ${num(sd.day)} days since registration opened, in each year.`,
         body: `<table class="lyt"><thead><tr><th></th><th>This year (teams)</th><th>Last year (teams)</th><th>Difference</th></tr></thead><tbody>
           ${row('All teams', v, sd.at.all)}${m.byLevel ? row(LEVEL_NAMES.GP, gp, sd.at.GP) + row(LEVEL_NAMES.STEM, st, sd.at.STEM) : ''}</tbody></table>
-          <p class="ex-line">Last year ended with <b>${num(sd.total)}</b> teams (GP ${num(sd.byLevel.GP)} teams · STEM ${num(sd.byLevel.STEM)} teams), with the same target of ${m.range ? `${num(m.range.low)} to ${num(m.range.high)}` : num(m.target)} teams.</p>`,
-        take: `Our first ${num(sd.day)} days of registration brought ${num(v)} teams in total; last year's first ${num(sd.day)} days brought ${num(sd.at.all)} teams. Last year's first ${num(sd.day)} days were only ${pct(sd.at.all, sd.total)}% of its final ${num(sd.total)} teams.`,
+          `,
+        take: `Our first ${num(sd.day)} days of registration brought ${num(v)} teams in total; last year's first ${num(sd.day)} days brought ${num(sd.at.all)} teams.`,
         info: `Day 1 = the day registration opened (Settings, or the first registration). Last year = the 2025-2026 tab of the same sheets, from its first registration (${sd.openedText}) to its last (${sd.closedText}), with test rows and repeated teams removed the same way as this year.${sd.laterRows ? ` ${num(sd.laterRows)} rows sent on last year's form this season are not counted.` : ''}`,
         note: NOTES.vsLast(m) }));
       cards.push(qcard({ q: 'Running total: this year vs last year', desc: 'Total teams registered so far, added up day by day since registration opened, in each year.', cls: 'wide',

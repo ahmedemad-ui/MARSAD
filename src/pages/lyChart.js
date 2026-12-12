@@ -33,12 +33,12 @@ export function lyLines(sd, { word = 'teams' } = {}) {
     ${label(x(sd.day) + 8, Math.min(y(lyAtDay) + 16, T + ch - 4), `${num(lyAtDay)} ${word} last year`, LAST)}
     ${N > sd.day + 3 ? `<circle cx="${x(N).toFixed(1)}" cy="${y(lyEnd).toFixed(1)}" r="3.5" fill="${LAST}"/>${label(x(N) + 6, y(lyEnd) + 4, `${num(lyEnd)} ${word}`, LAST)}` : ''}
   </svg>
-  <p class="lg lyl"><span><i style="background:${NOW}"></i>This year: ${num(nowV)} ${word} in total in the first ${num(sd.day)} days</span><span><i style="background:${LAST}"></i>Last year: ${num(lyAtDay)} ${word} in total in the first ${num(sd.day)} days, ${num(lyEnd)} ${word} in the first ${num(N)} days, ${num(sd.total)} ${word} at the end (after ${num(sd.seasonDays)} days)</span></p>`;
+  <p class="lg lyl"><span><i style="background:${NOW}"></i>This year: ${num(nowV)} ${word} in total in the first ${num(sd.day)} days</span><span><i style="background:${LAST}"></i>Last year: ${num(lyAtDay)} ${word} in total in the first ${num(sd.day)} days, ${num(lyEnd)} ${word} in the first ${num(N)} days</span></p>`;
 }
 
 /** One plain sentence under the chart: what the two lines say. */
 export function lyLinesText(sd, v) {
   if (!sd) return '';
   const d = v - sd.at.all, open = sd.days[0] ? new Date(sd.days[0][0] + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-  return `Day 1 is the day registration opened (this year ${open}; last year ${sd.openedText}, its first registration). Our first ${num(sd.day)} days of registration brought ${num(v)} teams in total; last year's first ${num(sd.day)} days brought ${num(sd.at.all)} teams, so ${d >= 0 ? `${num(d)} teams more this year` : `${num(-d)} teams fewer this year`}. Last year ended with ${num(sd.total)} teams on ${sd.closedText}, so ${sd.afterPct}% of its teams registered after its first ${num(sd.day)} days. Test rows and repeated teams are removed in both years.`;
+  return `Day 1 is the day registration opened (this year ${open}; last year ${sd.openedText}, its first registration). Our first ${num(sd.day)} days of registration brought ${num(v)} teams in total; last year's first ${num(sd.day)} days brought ${num(sd.at.all)} teams, so ${d >= 0 ? `${num(d)} teams more this year` : `${num(-d)} teams fewer this year`}. Test rows and repeated teams are removed in both years.`;
 }

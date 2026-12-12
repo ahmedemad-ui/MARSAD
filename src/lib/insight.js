@@ -114,7 +114,7 @@ export const NOTES = {
     const left = Math.max(0, m.target - m.v);
     return left
       ? { miss: `${n(left)} ${m.unit} still needed to reach ${m.range ? `the minimum target (${n(m.range.low)} ${m.unit})` : `the target (${n(m.target)} ${m.unit})`}${m.range ? `, and ${n(m.range.high - m.v)} ${m.unit} to reach the maximum target (${n(m.range.high)} ${m.unit})` : ''}.`,
-        means: m.sd ? `Last year, the first ${n(m.sd.day)} days of registration brought ${n(m.sd.at.all)} teams in total, and the season ended with ${n(m.sd.total)} teams: ${m.sd.afterPct}% of its teams registered after its first ${n(m.sd.day)} days. Its busiest 7 days were ${m.sd.peak.fromText} to ${m.sd.peak.toText} (${n(m.sd.peak.n)} teams).` : 'Most teams usually register in the last weeks, so early numbers look small.',
+        means: m.sd ? `Last year, the first ${n(m.sd.day)} days of registration brought ${n(m.sd.at.all)} teams in total. Its busiest 7 days were ${m.sd.peak.fromText} to ${m.sd.peak.toText} (${n(m.sd.peak.n)} teams).` : 'Most teams usually register in the last weeks, so early numbers look small.',
         todo: m.promised ? `Follow up the ${n(m.promised)} promised teams in the pipeline, and keep outreach going.` : 'Keep outreach going every week — do not wait for the last-minute rush.' }
       : { miss: 'Nothing — the target is reached.', means: m.range && m.v < m.range.high ? `${n(m.range.high - m.v)} ${m.unit} more reach the maximum target (${n(m.range.high)} ${m.unit}).` : 'We are above target.', todo: 'Keep the quality high and watch duplicates.' };
   },
@@ -171,7 +171,7 @@ export const NOTES = {
     const sd = m.sd; if (!sd) return null;
     const d = m.v - sd.at.all, w = sd.thisWeek - sd.week.all;
     return { miss: d >= 0 ? `No gap with last year: ${n(m.v)} teams in our first ${n(sd.day)} days of registration, ${n(d)} teams more than the ${n(sd.at.all)} teams of last year's first ${n(sd.day)} days.` : `${n(-d)} teams fewer than last year: ${n(m.v)} teams in our first ${n(sd.day)} days of registration vs ${n(sd.at.all)} teams in last year's first ${n(sd.day)} days.`,
-      means: `Last year's first ${n(sd.day)} days brought ${n(sd.at.all)} of its ${n(sd.total)} teams (${pct(sd.at.all, sd.total)}%), so being ahead now does not yet mean the target is safe.`,
+      means: `Last year's first ${n(sd.day)} days brought ${n(sd.at.all)} teams and most teams registered later, so being ahead now does not yet mean the target is safe.`,
       todo: w < 0 ? `Our last 7 days brought ${n(-w)} teams fewer than the same 7 days of last year's season: contact schools and universities again this week.` : 'Keep contacting schools and universities every week; last year most teams registered in the late weeks.' };
   },
   filtration(m) {
