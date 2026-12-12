@@ -3,6 +3,8 @@
 import { metrics, NOTES, daysSinceOpen, beforeAfter, pct, split100, LEVEL_NAMES } from '../lib/insight.js';
 import { esc, num } from './ui.js';
 import { lyLines, lyLinesText, narrowScreen } from './lyChart.js';
+import { highDays } from '../lib/highDays.js';
+import { getSettings } from '../lib/store.js';
 
 const C = {
   ink: '#111827', soft: '#6b7280', line: '#e5e7eb', bg: '#f8fafc',
@@ -149,7 +151,7 @@ function hbar(label, v, max, { color = C.all, parts, lo, hi, ly, right } = {}) {
 
 // Two charts, one scale each (never two scales on one chart): the day's new teams as bars with their numbers,
 // then the running total as a line under it, on the same days.
-function trendSvg(days, word = 'teams') {
+function trendSvg(days, word = 'teams', hi = null) {
   const total = days.reduce((a, d) => a + d[1], 0);
   if (!total) return `<p class="q">No ${word} yet since opening. The bars appear with the first one.</p>`;
   const nar = narrowScreen(), f = nar ? 1.3 : 1;
@@ -170,7 +172,9 @@ function trendSvg(days, word = 'teams') {
     const x = xAt(i) - bw / 2, y = padT + ch - h, last = i === n - 1;
     const num_ = n <= (nar ? 14 : 31) || v === maxDay || last ? `<text class="ig-num" x="${xAt(i).toFixed(1)}" y="${(padT + ch + 14 * f).toFixed(1)}" text-anchor="middle" font-size="${11.5 * f}" font-weight="700">${num(v)}</text>` : '';
     const date = i % every === 0 || last ? `<text class="ig-mut" x="${xAt(i).toFixed(1)}" y="${H - 4}" text-anchor="middle" font-size="${9.5 * f}"${last ? ' font-weight="700"' : ''}>${last ? 'Today' : esc(label(d))}</text>` : '';
-    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(v ? 2 : 0, h).toFixed(1)}" rx="3" style="fill:${last ? C.v2 : C.v}"/>${num_}${date}`;
+    const high = hi && v >= hi.need; // a high day (Ahmed's number for the project) is amber
+    // The whole column is tappable (small bars are hard to hit); it opens that day's teams and why.
+    return `<g class="ig-day" data-drill="day" data-v="${d}" role="button" aria-label="${esc(label(d))}: ${num(v)} ${word}"><rect x="${(xAt(i) - slot / 2).toFixed(1)}" y="${padT}" width="${slot.toFixed(1)}" height="${(ch + 2).toFixed(1)}" fill="transparent"/><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(v ? 2 : 0, h).toFixed(1)}" rx="3" style="fill:${high ? C.warn : last ? C.v2 : C.v}"/></g>${num_}${date}`;
   }).join('');
 
   const H2 = 92, t2 = 18, c2 = H2 - t2 - 10;
@@ -182,13 +186,14 @@ function trendSvg(days, word = 'teams') {
     <line class="ig-grid" x1="${padL}" y1="${padT + ch}" x2="${W - padR}" y2="${padT + ch}"/>
     ${bars}
   </svg>
-  <p class="lg"><span><i style="background:${C.v}"></i>${word[0].toUpperCase() + word.slice(1)} that day (number under each bar)</span><span><i style="background:${C.v2}"></i>Today (still counting)</span><span>Best day: ${num(maxDay)} ${maxDay === 1 ? word.replace(/s$/, '') : word}</span></p>
+  <p class="lg"><span><i style="background:${C.v}"></i>${word[0].toUpperCase() + word.slice(1)} that day (number under each bar)</span><span><i style="background:${C.v2}"></i>Today (still counting)</span>${hi ? `<span><i style="background:${C.warn}"></i>High day (${num(hi.need)}+ ${word} a day)</span>` : ''}<span>Best day: ${num(maxDay)} ${maxDay === 1 ? word.replace(/s$/, '') : word}</span></p>
   <svg viewBox="0 0 ${W} ${H2}" width="100%" style="display:block;overflow:visible;margin-top:8px" role="img" aria-label="Running total of teams">
     <line class="ig-grid" x1="${padL}" y1="${t2 + c2}" x2="${W - padR}" y2="${t2 + c2}"/>
     <polyline points="${pts}" fill="none" style="stroke:${C.all}" stroke-width="2" stroke-linejoin="round"/>
     <circle cx="${xAt(end).toFixed(1)}" cy="${yC(cums[end] || 0).toFixed(1)}" r="4" style="fill:${C.all}"/>
     ${endTxt}
   </svg>
+  <p class="lg ig-tap">Tap a day to see its ${word} and what they have in common.</p>
   <p class="lg"><span><i style="background:${C.all}"></i>Running total since opening (its own scale: 0 to ${num(cum)} ${word})</span></p>`;
 }
 
@@ -272,7 +277,7 @@ export function infographic(p, data, who = '') {
   out.push(chart(firstWeek ? `${num(last7)} new ${tw} in the first ${num(days.length)} day${days.length === 1 ? '' : 's'} of registration`
       : prev7 != null ? `${num(last7)} new ${tw} in the last 7 days, after ${num(prev7)} in the 7 days before` : `${num(last7)} new ${tw} in the last 7 days`,
     `Each day's new ${tw}, and the running total since ${openTxt}. ${firstWeek ? `Days 1–${num(days.length)} of registration: ${num(last7)} ${tw}` : `Last 7 days, today included: ${num(last7)}${prev7 != null ? ` (the 7 days before: ${num(prev7)})` : ''}`}.`,
-    trendSvg(days, tw), NOTES.speed(m)));
+    trendSvg(days, tw, (hd => hd.fromSettings ? hd : null)(highDays(p, data, days, m, getSettings(p.id).highDay))), NOTES.speed(m)));
 
   const halves = [];
   if (!(m.byLevel && (m.byLevel.GP || m.byLevel.STEM)) && Object.keys(data.byTrack || {}).length) {
@@ -319,7 +324,7 @@ export function infographic(p, data, who = '') {
   return `<div class="ig">${out.join('')}</div>`;
 }
 
-export const IG_CSS = IG_SCREEN_CSS;
+export const IG_CSS = IG_SCREEN_CSS + '.ig .ig-day{cursor:pointer}.ig .ig-day:hover rect+rect{opacity:.8}.ig .ig-day:focus{outline:none}';
 /** The infographic as a printable light-background page (for PDF export). */
 // PDF makers do not all read CSS variables inside SVG, so the PDF gets the real colours.
-export const infographicDoc = (p, data, who) => `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:10mm}body{margin:0;background:#fff}${IG_PDF_CSS}</style></head><body>${infographic(p, data, who).replaceAll('var(--ig-all2)', '#cbd5e1').replaceAll('var(--ig-all)', '#475569').replaceAll('<details class="ex', '<details open class="ex')}</body></html>`;
+export const infographicDoc = (p, data, who) => `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:10mm}body{margin:0;background:#fff}${IG_PDF_CSS}.ig-tap{display:none}</style></head><body>${infographic(p, data, who).replaceAll('var(--ig-all2)', '#cbd5e1').replaceAll('var(--ig-all)', '#475569').replaceAll('<details class="ex', '<details open class="ex')}</body></html>`;

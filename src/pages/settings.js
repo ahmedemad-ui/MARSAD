@@ -5,6 +5,7 @@ import { saveProjectSettings, getMe, isDemo } from '../lib/api.js';
 import { topbar, wireTopbar, esc } from './ui.js';
 import { statusOf } from '../lib/status.js';
 import { logoImg, logoSrc, shapeLogo, uploadLogo, resetLogo, hasCustomLogo } from '../lib/logos.js';
+import { highDayOf } from '../lib/highDays.js';
 
 export function renderSettings(root) {
   getMe().then(m => { const canSet = isDemo() ? !!m.admin : !!(m.owner ?? (m.superAdmin && m.view === 'admin')); if (!canSet) location.hash = '/home'; else if (m.open?.length) root.querySelectorAll('#open input').forEach(c => { c.checked = m.open.includes(c.value); }); }).catch(() => {});
@@ -57,6 +58,7 @@ export function renderSettings(root) {
           <fieldset class="set-sec"><legend>Targets, Dates${p.kind === 'robotics' ? ' &amp; Kits' : ''}</legend>
             <div class="set-grid">
               <label>Target (teams)<input type="number" name="target" value="${esc(s.target || '')}" placeholder="${p.target?.total || (p.lastYear?.total ? Math.round(p.lastYear.total * 1.1) : '')}"></label>
+              <label>High day from (teams)<input type="number" min="1" name="highDay" value="${esc(s.highDay || '')}" placeholder="${highDayOf(p) || 'No number yet'}"></label>
               <label>Opens<input type="date" name="opens" value="${esc(d.opens || '')}"></label>
               <label>Closes<input type="date" name="closes" value="${esc(d.closes || '')}"></label>
               <label>Event / done<input type="date" name="done" value="${esc(d.done || '')}"></label>
@@ -132,7 +134,7 @@ export function renderSettings(root) {
     const box = btn.closest('[data-id]'), id = box.dataset.id, f = n => box.querySelector(`[name=${n}]`)?.value || '';
     const dates = { opens: f('opens'), closes: f('closes'), done: f('done') };
     Object.keys(dates).forEach(k => { if (!dates[k]) delete dates[k]; });
-    const patch = { filTeam: f('filTeam') || undefined, filEmail: f('filEmail') || undefined, member1Email: f('member1Email') || undefined, filMember1Email: f('filMember1Email') || undefined, level: f('level') || undefined, teamsTab: f('teamsTab') || undefined, gpTab: f('gpTab') || undefined, usdRate: +f('usdRate') || undefined, regSheet: f('regSheet'), regSheetGp: f('regSheetGp'), filSheet: f('filSheet'), filSheetGp: f('filSheetGp'), lastSheet: f('lastSheet'), target: +f('target') || null, ministry: f('ministry'), dates: Object.keys(dates).length ? dates : undefined };
+    const patch = { filTeam: f('filTeam') || undefined, filEmail: f('filEmail') || undefined, member1Email: f('member1Email') || undefined, filMember1Email: f('filMember1Email') || undefined, level: f('level') || undefined, teamsTab: f('teamsTab') || undefined, gpTab: f('gpTab') || undefined, usdRate: +f('usdRate') || undefined, regSheet: f('regSheet'), regSheetGp: f('regSheetGp'), filSheet: f('filSheet'), filSheetGp: f('filSheetGp'), lastSheet: f('lastSheet'), target: +f('target') || null, highDay: +f('highDay') || null, ministry: f('ministry'), dates: Object.keys(dates).length ? dates : undefined };
     Object.assign(patch, { replyFrom: f('replyFrom').trim(), replyCc: f('replyCc').trim(), knowledge: f('knowledge'), kitNumbers: f('kitNumbers') || undefined, autoReply: !!box.querySelector('[name=autoReply]')?.checked });
     setSettings(id, patch);
     const msg = box.querySelector('.saved');

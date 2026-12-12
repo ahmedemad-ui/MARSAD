@@ -12,8 +12,8 @@
 Change **only** what Ahmed asked for. Never remove, alter, restyle or "tidy" anything else while you apply a change: no other text, chart, number, page, setting, sheet, trigger or file. When he says «قولي قبل ما تنفذ», explain the plan and change nothing until he says go. Every number on screen must say what it counts, over what days and compared with what; sentences management reads stay gentle and positive (never "behind", "slowed", "fewer", "only").
 
 ### 0.2 Live state right now
-- **Desktop app released:** `0.2.18` (Dec 13: the busiest day and its reasons, §0.4 / §17; Windows + Mac in `MARSAD-downloads`). Previous: `0.2.17` (the four agreed changes of §0.3). Do not bump `package.json` without Ahmed's yes (the bump builds Windows).
-- **Web app:** `https://ahmedemad-ui.github.io/MARSAD/`, live from commit `415c5db` (0.2.18) (pushes to `main` that touch `src/`, `public/`, `index.html`, `vite.config.js` or `package.json` redeploy the web; `.md` files do not).
+- **Desktop app released:** `0.2.19` (Dec 13: high days on the Infographic's daily chart, §18; Windows + Mac in `MARSAD-downloads`). Previous: `0.2.18`. Do not bump `package.json` without Ahmed's yes (the bump builds Windows).
+- **Web app:** `https://ahmedemad-ui.github.io/MARSAD/`, live from the 0.2.19 commit (pushes to `main` that touch `src/`, `public/`, `index.html`, `vite.config.js` or `package.json` redeploy the web; `.md` files do not).
 - **Apps Script backend:** deployment **Version 32** "MARSAD 0.2.18 - governorate auto-fix (spellings, other members, school/university)", same `/exec` deployment. Rollback = **Version 31**. `verify_()`, `CLIENT_ID`, `Session.gs` (30-day sign-in) untouched — keep it that way.
 - **Web-only rounds after 0.2.16** (all live, no new installers): `53267ea` → `939d8d7` — gentle wording everywhere, first-N-days comparison with last year (no last-year final count anywhere), infographic fixes, After filtration before → after cards, orange review dot on anything still needing review, governorates fix themselves (spellings, other members' city, school/university name; `governorate_()` / `GOV_PLACES` in `Code.gs`), governorates after filtration sorted by pass rate.
 - Windows/Mac users get these web-side changes in the next desktop release only (0.2.17 when Ahmed says).
@@ -40,11 +40,13 @@ What was built is in §17. Ahmed, Dec 13: «الساعه مش هتفرق», so t
 - Any reason not confirmed by a record is labelled **"possible reason"** («سبب محتمل»).
 - Searching Facebook automatically is not reliable. Better: a log of posts / paid ads with date and link that the app matches to the day.
 
+### 0.4b High days — reworked and RELEASED in 0.2.19 (Dec 13). See §18.
+
 ### 0.5 How a release goes out and how Ahmed gets the links (only on his go, e.g. «نزّل مرصاد» / «ارفع»)
 1. Web: push to `main` (Pages). Backend: paste `apps-script/Code.gs` into **MARSAD Backend**, Deploy → Manage deployments → edit → **New version** (same URL). Never touch `verify_()` / `CLIENT_ID` / `Session.gs`.
 2. Desktop: bump `package.json` → Windows builds (`release.yml`); Mac: Actions → Release → Run workflow with "mac" ticked. Check the assets on `ahmedemad-ui/MARSAD-downloads` tag `v<version>`.
 3. **Drive copy** (account `ahmed.emad@gie.xyz`, folder **"MARSAD - GIE"**, id `1dmmy5Avyn0S55pyOAJjt-wOYTTM8S9Hj`): upload `MARSAD-Setup-<version>.exe` and `MARSAD-mac-<version>.dmg` with **Composio `GOOGLEDRIVE_UPLOAD_FROM_URL`** from the public GitHub release URLs (the Drive connector refuses files over about 7 MB). Check the sizes match. Trash the previous version's exe/dmg in that folder via Composio only after the new ones are there; leave anything else in the folder alone. Sharing comes from the folder (anyone with the link can view) — add no new shares.
-   - Now in the folder (Dec 13): only `MARSAD-Setup-0.2.18.exe` and `MARSAD-mac-0.2.18.dmg`. The 0.2.17, 0.2.15 and old `-2` files were moved to trash on Ahmed's word «اي ملفات قديمه امسحها وخلي اخر ملفات بس». The folder sits inside "Apps - Developed by Ahmed Emad" on the GIE Drive; never use the other connected Drive account ("AFC drive").
+   - Now in the folder (Dec 13): only `MARSAD-Setup-0.2.19.exe` and `MARSAD-mac-0.2.19.dmg`. The 0.2.18, 0.2.17, 0.2.15 and old `-2` files were moved to trash on Ahmed's word «اي ملفات قديمه امسحها وخلي اخر ملفات بس». The folder sits inside "Apps - Developed by Ahmed Emad" on the GIE Drive; never use the other connected Drive account ("AFC drive").
    - Other apps' folders (same account): Wasel → "Wasl-GIE/Windows" (`10W2MbQpHK4WDEFpcuuMOC3PbCZBB7-bS`) and "Wasl-GIE/Macbook" (`1zqwKyC9imq_1cUaSq1lSrxNdg344TPxN`); Pulse → "GIE Pulse" (`1N0uc4VQQRer4eNLtzcCQghhy1i4SbRWv`).
 4. **Give Ahmed the links**, short, in Egyptian Arabic: the Drive file view links (`https://drive.google.com/file/d/<id>/view`) for Windows and Mac, plus the always-latest GitHub links `…/MARSAD-downloads/releases/latest/download/MARSAD-Setup.exe` and `…/MARSAD-mac.dmg`, and the web `https://ahmedemad-ui.github.io/MARSAD/`.
 
@@ -52,8 +54,8 @@ What was built is in §17. Ahmed, Dec 13: «الساعه مش هتفرق», so t
 
 ## 1. Current Version & Sync Status
 
-- **Latest released version on `origin/main`:** `0.2.18` (§17) (web live from `415c5db`, backend Version 32 — see §0.2)
-- **Previous version:** `0.2.17`
+- **Latest released version on `origin/main`:** `0.2.19` (§18) (web live from the 0.2.19 commit, backend Version 32 — see §0.2)
+- **Previous version:** `0.2.18`
 - **Web app (phones + browsers):** `https://ahmedemad-ui.github.io/MARSAD/` — built by `.github/workflows/pages.yml` on every push to `main`.
 - **Downloads (always the latest):** Windows `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-Setup.exe` · Mac `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-mac.dmg`. The repo is public, so Actions minutes are free: Mac is built on GitHub (Actions → Release → Run workflow, "mac" ticked).
 - **Latest backend-only commits after `0.2.10`:** `7a51737`, `5245a22` (owner / Settings fix in `roles_()` — see §10 "Backend hotfixes").
@@ -255,6 +257,13 @@ Whenever `apps-script/Code.gs` is updated:
 - Windows builds through `.github/workflows/release.yml` on the version bump; Mac is built on Ahmed's Mac.
 
 ---
+
+## 18. Released in `0.2.19` (Dec 13, on Ahmed's go «الاختيار الاول نفذ وارفع ماك وويندز»)
+Frontend only (`src/`); `Code.gs`, `verify_()`, `CLIENT_ID`, `Session.gs` untouched, no Apps Script deployment needed.
+- The 0.2.18 Overview card "Which day brought the most teams, and why?" is **removed** (Ahmed: his busiest day had 14 teams so it showed nothing, and 10–15 high days in one card would be crowded).
+- **Infographic → daily chart:** every day is tappable (the whole column, small bars too) and opens that day's teams; the list's description says whether it was a high day and why (`DRILLS.day` in `project.js`, reasons from `highDays().why(date)`). Days at or above the project's number are **amber**, with the legend "High day (N+ teams a day)". The same tap works on the Overview daily chart. The PDF keeps the colours and hides the "Tap a day" line.
+- **Ahmed's numbers** (`HIGH_DAY` / `highDayOf()` in `src/lib/highDays.js`): 10 teams a day for Safe AI Cup, Deep Tech Geeks Egypt, Egypt AI & IoT, UAE AI & IoT Challenge; 3 paid teams a day for SeaPerch North Africa, Minesweepers, Metal Monsters, and SeaPerch West Asia (matched by id `seaperch-wa` or the name; not in `src/data/projects.js` yet). The rest have no number: no amber days, but tapping a day still shows why. A number written in Settings → Targets, Dates → "High day from (teams)" wins.
+- Reasons need 3+ teams from one school, supervisor, governorate or track, or 2 that are a quarter of the day. No hour, no posts log, no social reading (Ahmed, Dec 13).
 
 ## 17. Released in `0.2.18` (Dec 13, on Ahmed's ask «فين تعديل اكتر يوم ؟! واسبابه !» and «يعني تحدد لينا سبب الزيادة بشكل ادق؟»)
 Frontend only (`src/`); `Code.gs`, `verify_()`, `CLIENT_ID`, `Session.gs` untouched, no Apps Script deployment needed.
