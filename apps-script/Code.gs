@@ -377,7 +377,10 @@ function project_(id, rebuild) {
 }
 
 // Who made the last refresh: 'auto' (the automatic refresh every few minutes) or 'button' (Refresh data).
-function lastRefreshBy_() { try { return PropertiesService.getScriptProperties().getProperty('LAST_REFRESH_BY') || ''; } catch (e) { return ''; } }
+function lastRefreshBy_() {
+  try { var p = PropertiesService.getScriptProperties(), by = p.getProperty('LAST_REFRESH_BY') || '';
+    return by === 'auto' ? 'auto:' + (p.getProperty('WARM_EVERY') || '5') : by; } catch (e) { return ''; }
+}
 function lastRefresh_() { try { return PropertiesService.getScriptProperties().getProperty('LAST_REFRESH') || ''; } catch (e) { return ''; } }
 function allIds_() {
   var ids = Object.keys(PRESETS).concat(Object.keys(PropertiesService.getScriptProperties().getProperties())
@@ -403,7 +406,21 @@ function summary_(rebuild) {
 // numbers before and after filtration stay current without anyone pressing it. 1) add new registrations to each
 // open project's filtration sheet, 2) read every sheet again and overwrite the saved copies (never emptied first,
 // so a page opened meanwhile is still instant), 3) note the time, which every page shows under Refresh data.
+// Safety brake: Google allows 6 hours a day of automatic runs per account. warmAll keeps a running total for the
+// day (Cairo time). Past 4 hours it updates every 10 minutes, past 5 hours every 15, so it never hits the limit.
+var WARM_SLOW_ = [[18000, 15], [14400, 10]];
 function warmAll() {
+  var P = PropertiesService.getScriptProperties(), t0 = Date.now();
+  var day = Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd'), st = P.getProperties();
+  var used = st.WARM_DAY === day ? Number(st.WARM_SECS || 0) : 0, every = 5;
+  WARM_SLOW_.forEach(function (r) { if (used > r[0] && every === 5) every = r[1]; });
+  if (every > 5 && st.LAST_REFRESH && t0 - new Date(st.LAST_REFRESH).getTime() < (every - 1) * 60000) return 'slowed: every ' + every + ' min';
+  try { warmRun_(); } finally {
+    P.setProperties({ WARM_DAY: day, WARM_SECS: String(Math.round(used + (Date.now() - t0) / 1000)), WARM_EVERY: String(every) });
+  }
+  return 'ok';
+}
+function warmRun_() {
   var lock = LockService.getScriptLock();
   if (lock.tryLock(5000)) { // the Refresh data button may be filtering right now: then this round only rereads the sheets
     try {
