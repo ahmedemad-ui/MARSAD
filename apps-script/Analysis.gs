@@ -5,6 +5,8 @@
 // 2) the AI writes from those numbers only; 3) groundAnalysis_ drops any line that fails; 4) a section left empty is
 // filled from the data engine (pmpFallbackAnalysis_), which is built from the same numbers.
 var EG_GOVS_ = 27;
+// Harsh words management should never read; a line with one is dropped and the data engine tops the section up.
+var AI_HARSH_ = /\b(behind|lagging|late|falling|fell|dropped|weak\w*|poor\w*|fail\w*|scandal|disappoint\w*|alarming|critical\w*)\b/i;
 var AI_FILLER_ = /responsiveness|synerg|robust|leverag|ecosystem|footprint|holistic|world[- ]class|best[- ]in[- ]class|best practice|impressive|excellent|outstanding|remarkable|strong foundation|solid foundation|baseline|s-curve|stakeholder engagement|brand (awareness|visibility)|thought leader|game[- ]chang|cutting[- ]edge|innovative spirit|vibrant|dynamic|commitment to|passion|social media|marketing campaign|influencer|ambassador|alumni|testimonial|media coverage|press|newsletter/i;
 function pct_(a, b) { return b ? Math.round(a / b * 100) : null; }
 function topOf_(obj, skip) {
@@ -69,7 +71,7 @@ function lineNums_(line) {
 }
 function groundLine_(line, ok) {
   var t = String(line || '').replace(/\s+/g, ' ').trim();
-  if (!t || AI_FILLER_.test(t) || /\b[a-z]+[A-Z][A-Za-z]*\b/.test(t)) return null;   // filler, or a raw field name from the data (dayOfSeason, sharePct) → not for a manager
+  if (!t || AI_FILLER_.test(t) || AI_HARSH_.test(t) || /\b[a-z]+[A-Z][A-Za-z]*\b/.test(t)) return null;   // filler, or a raw field name from the data (dayOfSeason, sharePct) → not for a manager
   var nums = lineNums_(t);
   if (!nums.filter(function (x) { return x !== '0'; }).length) return null;     // no real number from the data (a bare 0 says nothing) → not a fact
   for (var i = 0; i < nums.length; i++) if (!ok[nums[i]]) return null;         // a number the data does not have
@@ -108,9 +110,9 @@ function pmpFallbackAnalysis_(f) {
   if (f.members) L.push(n(f.members) + ' student members registered so far, ' + f.membersPerTeam + ' per team on average.');
   if (f.governoratesWithTeams) L.push('Teams come from ' + f.governoratesWithTeams + ' of Egypt\'s ' + f.egyptGovernorates + ' governorates.');
   if (robo && f.registeredNotPaid) W.push(n(f.registeredNotPaid) + ' registered ' + (f.registeredNotPaid === 1 ? 'team has' : 'teams have') + ' not paid yet' + (f.teams ? '; ' + f.paidSharePct + '% of ' + n(f.registeredAll) + ' registrations are paid.' : ', so the paid count is still 0.'));
-  if (f.target && f.pctOfTarget < 50) W.push(n(f.teamsStillNeeded) + ' more teams are needed to reach the ' + n(f.target) + ' target.');
-  if (low && low.teams < low.targetLow) W.push(low.level + ' is the furthest behind: ' + n(low.teams) + ' of a ' + n(low.targetLow) + ' low target (' + low.pctOfLow + '%).');
-  if (f.weekChange < 0) W.push('New teams fell from ' + n(f.newWeekBefore) + ' to ' + n(f.newThisWeek) + ' this week.');
+  if (f.target && f.pctOfTarget < 50) W.push(n(f.teamsStillNeeded) + ' more teams will reach the ' + n(f.target) + ' target.');
+  if (low && low.teams < low.targetLow) W.push(low.level + ' has the most room to grow: ' + n(low.teams) + ' teams so far, toward a low target of ' + n(low.targetLow) + '.');
+  if (f.weekChange < 0) W.push(n(f.newThisWeek) + ' new teams this week, after ' + n(f.newWeekBefore) + ' the week before: a good week for reminders.');
   if (f.top3GovernoratesSharePct >= 60 && f.teams >= 10) W.push(f.top3GovernoratesSharePct + '% of teams come from 3 governorates, led by ' + f.topGovernorates[0].name + ' (' + n(f.topGovernorates[0].teams) + ').');
   if (f.notApprovedYet > 0 && f.approved != null) W.push(n(f.notApprovedYet) + ' of ' + n(f.teams) + ' teams are not approved yet.');
   if (f.websiteMessagesWaiting) W.push(n(f.websiteMessagesWaiting) + ' website ' + (f.websiteMessagesWaiting === 1 ? 'message is' : 'messages are') + ' waiting for a reply.');
@@ -142,7 +144,7 @@ function analysis_(id, fresh) {
   try { p = project_(id); } catch (e) {}
   if (!p) return emptyAnalysis_(id, c, c.sheet ? 'no data could be read from the registration sheet' : 'registration sheet not connected yet');
   if (!p.teams && !p.pending) return emptyAnalysis_(id, c, 'no teams registered yet');
-  var key = 'ai11:' + id + ':' + [p.teams, p.pending, p.weekNew, p.funnel && p.funnel[1] ? p.funnel[1].n : '', p.people].join('-');
+  var key = 'ai12:' + id + ':' + [p.teams, p.pending, p.weekNew, p.funnel && p.funnel[1] ? p.funnel[1].n : '', p.people].join('-');
   if (!fresh) { var hit = cache.get(key); if (hit) return JSON.parse(hit); }
   var facts = analysisFacts_(id, p, c), base = pmpFallbackAnalysis_(facts);
   // Under 10 registrations there is nothing to analyse beyond the plain numbers: the data engine says it exactly.
@@ -156,6 +158,7 @@ function analysis_(id, fresh) {
     + '4. weaknesses: the biggest gaps, each with its size. fix and grow: one concrete action each — who or where to act on, and the number it moves (e.g. "Call the 2 unpaid teams…").\n'
     + '5. Whole-number percentages only. ' + (facts.kind === 'ideas' ? 'This competition takes no payment: never mention payment. ' : '') + 'Teams not approved yet did not pass filtration yet; never call them pending payment. An empty breakdown is not a weakness.\n'
     + '6. Short lines (max 25 words), plain English. Never write the data field names (like dayOfSeason or sharePct): say the first 7 days of registration, the first 7 days of last year, or a share of teams in %.\n'
+    + '7. Tone: calm and positive, for senior management. Never write behind, late, lagging, falling, fell, dropped, weak, poor, only, fail or risk. Write a gap as room to grow, with the action that grows it. Early in the season never judge progress against the full-season target: compare with lastYearSameDay.\n'
     + 'Return JSON: {"headline": "one line with the key numbers", "strengths": [2-4], "legacy": [1-3: what this season adds to last year, with numbers], "weaknesses": [2-4], "fix": [2-4], "grow": [2-3]}';
   var a;
   try {

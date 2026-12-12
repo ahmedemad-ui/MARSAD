@@ -136,8 +136,8 @@ function focusOf(p, d) {
   if (p.kind === 'robotics' && d.pending) out.push([70, `Follow up ${pl(d.pending, 'team that has', 'teams that have')} not paid yet.`]);
   if (d.ideaToCheck) out.push([65, `Review ${pl(d.ideaToCheck, 'idea', 'ideas')} marked in “MARSAD check”.`]);
   const m = d.matching; if (m && m.review + m.notFound) out.push([60, `Check ${pl(m.review + m.notFound, 'team', 'teams')} by hand (Data checks).`]);
-  for (const [lv, [lo]] of Object.entries(p.target?.range || {})) { const n = d.byLevel?.[lv] || 0; if (lo && n < lo * 0.25) out.push([55, `${lv} has ${n} of ${lo} teams — push ${lv} registration.`]); }
-  if (d.girlsPct != null && d.people >= 20 && (d.girlsPct < 35 || d.girlsPct > 65)) out.push([30, d.girlsPct < 35 ? `Girls are only ${d.girlsPct}% of members.` : `Boys are only ${100 - d.girlsPct}% of members.`]);
+  for (const [lv, [lo]] of Object.entries(p.target?.range || {})) { const n = d.byLevel?.[lv] || 0; if (lo && n < lo * 0.25) out.push([55, `${lv} has ${n} teams so far: reach more ${lv} teams this week.`]); }
+  if (d.girlsPct != null && d.people >= 20 && (d.girlsPct < 35 || d.girlsPct > 65)) out.push([30, d.girlsPct < 35 ? `Girls are ${d.girlsPct}% of members: invite more girls.` : `Boys are ${100 - d.girlsPct}% of members: invite more boys.`]);
   return out.sort((a, b) => b[0] - a[0]).slice(0, 3).map(x => x[1]);
 }
 /** Overview / More details of one or more projects: list = [{ p, d, logo }]. */

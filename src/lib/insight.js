@@ -110,7 +110,7 @@ const n = x => (x ?? 0).toLocaleString('en');
 // ---------- notes (what we're missing · what it means · what to do) ----------
 export const NOTES = {
   target(m) {
-    if (!m.target) return { miss: 'No target set for this project.', means: 'We cannot say if we are ahead or behind.', todo: 'Add the target in Settings.' };
+    if (!m.target) return { miss: 'No target set for this project.', means: 'With a target, MARSAD can show the progress here.', todo: 'Add the target in Settings.' };
     const left = Math.max(0, m.target - m.v);
     return left
       ? { miss: `${n(left)} ${m.unit} still needed to reach ${m.range ? `the minimum target (${n(m.range.low)} ${m.unit})` : `the target (${n(m.target)} ${m.unit})`}${m.range ? `, and ${n(m.range.high - m.v)} ${m.unit} to reach the maximum target (${n(m.range.high)} ${m.unit})` : ''}.`,
@@ -122,7 +122,7 @@ export const NOTES = {
     const r = m.range?.parts?.[key], v = m.byLevel?.[key] || 0;
     if (!r) return null;
     return v >= r[0]
-      ? { miss: v >= r[1] ? 'Nothing — above the range.' : `${n(r[1] - v)} teams more reach the maximum target (${n(r[1])} teams).`, means: `${LEVEL_NAMES[key]} is on target.`, todo: 'Shift some outreach to the other level if it is behind.' }
+      ? { miss: v >= r[1] ? 'Nothing — above the range.' : `${n(r[1] - v)} teams more reach the maximum target (${n(r[1])} teams).`, means: `${LEVEL_NAMES[key]} is on target.`, todo: 'Give some outreach to the other level if it needs more teams.' }
       : { miss: `${n(r[0] - v)} more ${key} teams needed to reach the minimum target (${n(r[0])} teams).`, means: `${LEVEL_NAMES[key]} has ${pct(v, r[0])}% of its minimum target so far (${n(v)} of ${n(r[0])} teams).`, todo: key === 'GP' ? 'Reach universities: graduation-project supervisors and student clubs.' : 'Reach schools: STEM schools and science teachers.' };
   },
   perDay(m) {
@@ -136,7 +136,7 @@ export const NOTES = {
     const small = Math.abs(m.change) <= 2 || (m.changePct != null && Math.abs(m.changePct) < 10);
     if (small) return { miss: 'About the same pace as the 7 days before.', means: `${m.change >= 0 ? '+' : ''}${n(m.change)} teams compared with the 7 days before, too small to call a trend.`, todo: 'Keep outreach steady; look again next week.' };
     return m.change > 0 ? { miss: 'Nothing — momentum is picking up.', means: `${n(m.change)} teams more${m.changePct ? ` (+${m.changePct}%)` : ''} than the 7 days before.`, todo: 'Double down on the channels driving this week’s surge.' }
-      : m.change < 0 ? { miss: `${n(-m.change)} teams fewer than the 7 days before.`, means: `Normal S-curve dip during ${m.phase} before the closing wave.`, todo: 'Trigger targeted reminders to interested centers and unpaid teams.' }
+      : m.change < 0 ? { miss: `The 7 days before brought ${n(-m.change)} teams more.`, means: `A usual quieter week during ${m.phase}, before the closing wave.`, todo: 'Trigger targeted reminders to interested centers and unpaid teams.' }
         : { miss: 'The same number of teams as the 7 days before.', means: `Steady acquisition in ${m.phase}.`, todo: 'Convert warm pipeline leads to build pre-deadline momentum.' };
   },
   pipelineCoverage(m) {
@@ -170,9 +170,9 @@ export const NOTES = {
   vsLast(m) {
     const sd = m.sd; if (!sd) return null;
     const d = m.v - sd.at.all, w = sd.thisWeek - sd.week.all;
-    return { miss: d >= 0 ? `No gap with last year: ${n(m.v)} teams in our first ${n(sd.day)} days of registration, ${n(d)} teams more than the ${n(sd.at.all)} teams of last year's first ${n(sd.day)} days.` : `${n(-d)} teams fewer than last year: ${n(m.v)} teams in our first ${n(sd.day)} days of registration vs ${n(sd.at.all)} teams in last year's first ${n(sd.day)} days.`,
-      means: `Last year's first ${n(sd.day)} days brought ${n(sd.at.all)} teams and most teams registered later, so being ahead now does not yet mean the target is safe.`,
-      todo: w < 0 ? `Our last 7 days brought ${n(-w)} teams fewer than the same 7 days of last year's season: contact schools and universities again this week.` : 'Keep contacting schools and universities every week; last year most teams registered in the late weeks.' };
+    return { miss: d >= 0 ? `No gap with last year: ${n(m.v)} teams in our first ${n(sd.day)} days of registration, ${n(d)} teams more than the ${n(sd.at.all)} teams of last year's first ${n(sd.day)} days.` : `${n(m.v)} teams in our first ${n(sd.day)} days of registration vs ${n(sd.at.all)} teams in last year's first ${n(sd.day)} days: ${n(-d)} teams to catch up.`,
+      means: `Last year's first ${n(sd.day)} days brought ${n(sd.at.all)} teams and most teams registered later, so keep the weekly outreach going to reach the target.`,
+      todo: w < 0 ? `Last year's days ${n(Math.max(1, sd.day - 6))}–${n(sd.day)} of registration brought ${n(-w)} teams more than ours: a good week to contact schools and universities again.` : 'Keep contacting schools and universities every week; last year most teams registered in the late weeks.' };
   },
   filtration(m) {
     if (m.approved == null) return { miss: 'The after-filtration sheet is not linked.', means: 'We cannot compare before and after.', todo: 'Add its link in Settings.' };
@@ -212,7 +212,7 @@ export function speedOf(days, unit = 'teams') {
   const pctTxt = before ? ` (${recent > before ? '+' : '−'}${Math.round(Math.abs(recent - before) / before * 100)}%)` : '';
   // A change under 10% (or of one or two teams) is normal day-to-day noise, not a trend.
   if (recent === before || (before && (Math.abs(recent - before) / before < 0.1 || Math.abs(recent - before) <= 2))) return { key: 'flat', label: 'About the same pace' + (recent === before ? '' : pctTxt), line: vs };
-  return recent > before ? { key: 'up', label: 'Yes, speeding up' + pctTxt, line: vs } : { key: 'down', label: 'No, slowing down' + pctTxt, line: vs };
+  return recent > before ? { key: 'up', label: 'Yes, speeding up' + pctTxt, line: vs } : { key: 'down', label: 'Fewer than the days before' + pctTxt, line: vs };
 }
 
 /** The same Overview numbers, counted on approved teams only (After filtration tab). */
@@ -258,22 +258,27 @@ export function decisionsOf(live) {
     if (s.ideaToCheck) out.push({ id, short, score: 65 + s.ideaToCheck, text: `Open the filtration sheet and decide on ${pl(s.ideaToCheck, 'team idea', 'team ideas')} marked “MARSAD check” (MARSAD is not sure the idea fits the topic): keep the row or delete it.` });
     if (s.toCheck) out.push({ id, short, score: 60 + s.toCheck, text: `Check ${pl(s.toCheck, 'team', 'teams')} by hand in More details → Data checks.` });
     const range = p.target?.range;
-    // Tracks under 25% of their minimum target. The one furthest behind (lowest %) is named first; if both are behind, one line names both.
+    // A track with under 25% of its minimum target gets one line. The wording stays calm and positive for management:
+    // never "behind" or "late", and early in the season no judging against the full-season target. It compares
+    // with last year's first days (a total over the first N days), then names the track with the most room to grow.
     if (range && s.byLevel) {
       const WHO = { GP: ['university graduation-project (GP)', 'universities and student activity clubs'], STEM: ['school (STEM)', 'STEM schools and their teachers'] };
-      const behind = Object.entries(range).map(([lv, [lo]]) => ({ lv, lo, n: s.byLevel[lv] || 0 })).filter(x => x.lo && x.n < x.lo * 0.25)
+      const room = Object.entries(range).map(([lv, [lo]]) => ({ lv, lo, n: s.byLevel[lv] || 0 })).filter(x => x.lo && x.n < x.lo * 0.25)
         .map(x => ({ ...x, p: Math.round(x.n / x.lo * 100) })).sort((a, b) => a.p - b.p || a.lv.localeCompare(b.lv));
       const name = x => (WHO[x.lv] || [`${x.lv}`])[0], whom = x => (WHO[x.lv] || [, `${x.lv} teams`])[1];
-      if (behind.length === 1) { const x = behind[0];
-        out.push({ id, short, score: 55, text: `Only ${fmt(x.n)} of ${fmt(x.lo)} ${name(x)} teams so far (${x.p}% of the minimum target): contact ${whom(x)} this week to bring more ${x.lv} teams.` });
-      } else if (behind.length > 1) { const [a, b] = behind;
-        out.push({ id, short, score: 56, text: `Both tracks are behind. ${a.lv} is furthest behind: ${fmt(a.n)} of ${fmt(a.lo)} ${name(a)} teams (${a.p}% of its minimum target); ${b.lv}: ${fmt(b.n)} of ${fmt(b.lo)} teams (${b.p}%). This week contact ${whom(a)} first, then ${whom(b)}.` });
+      const cap = t => t.charAt(0).toUpperCase() + t.slice(1), sd = r.sd, tot = r.v || 0;
+      const pace = sd ? `${fmt(tot)} teams in the first ${fmt(sd.day)} days of registration, vs ${fmt(sd.at.all)} teams in last year's first ${fmt(sd.day)} days. ` : `${fmt(tot)} teams registered so far. `;
+      const share = x => x.n ? `${cap(name(x))} teams are ${fmt(x.n)} of the ${fmt(tot)}` : `No ${name(x)} teams among the ${fmt(tot)} yet`;
+      if (room.length === 1) { const x = room[0];
+        out.push({ id, short, score: 55, text: `${pace}${share(x)}, so this week reach ${whom(x)} to bring more ${x.lv} teams.` });
+      } else if (room.length > 1) { const [a, b] = room;
+        out.push({ id, short, score: 56, text: `${pace}${share(a)}, so this week reach ${whom(a)} first, then ${whom(b)}.` });
       }
     }
-    if (s.prevWeekNew >= 5 && (s.weekNew || 0) < s.prevWeekNew * 0.6) out.push({ id, short, score: 50, text: `Registrations slowed: ${fmt(s.weekNew || 0)} teams this week vs ${fmt(s.prevWeekNew)} teams the week before. Send a reminder to schools and universities this week.` });
+    if (s.prevWeekNew >= 5 && (s.weekNew || 0) < s.prevWeekNew * 0.6) out.push({ id, short, score: 50, text: `${fmt(s.weekNew || 0)} new teams in the last 7 days, after ${fmt(s.prevWeekNew)} teams in the 7 days before: a good week to send a reminder to schools and universities.` });
     if (s.girlsPct != null && s.people >= 20 && (s.girlsPct < 35 || s.girlsPct > 65)) {
       const low = s.girlsPct < 35 ? 'girls' : 'boys', share = low === 'girls' ? s.girlsPct : 100 - s.girlsPct;
-      out.push({ id, short, score: 30, text: `${low === 'girls' ? 'Girls' : 'Boys'} are only ${share}% of members — reach more ${low}.` });
+      out.push({ id, short, score: 30, text: `${low === 'girls' ? 'Girls' : 'Boys'} are ${share}% of members: a chance to invite more ${low} in this week's outreach.` });
     }
   }
   return out.sort((a, b) => b.score - a.score).slice(0, 3);

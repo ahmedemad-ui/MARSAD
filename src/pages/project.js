@@ -483,7 +483,7 @@ export function renderProject(root, id) {
     const whole = t => String(t || '').replace(/(\d+(?:\.\d+)?)\s?%/g, (_, x) => Math.round(parseFloat(x)) + '%');
     const fit = x => (x || []).filter(l => robo || !/\b(unpaid|not paid|promised|payment|financial)\b/i.test(l)).map(whole);
     const list = (t, x, cls = '') => fit(x).length ? `<div class="ai-part ${cls}"><h4>${t}</h4><ul>${fit(x).map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '';
-    el.innerHTML = `${a.headline ? `<p class="ai-head">${esc(whole(a.headline))}</p>` : ''}<div class="ai-grid">${list('Strengths', a.strengths, 'good')}${list('Legacy', a.legacy)}${list('Weaknesses & Risks', a.weaknesses, 'bad')}${list('Executive Action Plan (How to Fix)', a.fix)}${list('Growth Strategy — Schools, Students & Sponsors', a.grow, 'wide')}</div>
+    el.innerHTML = `${a.headline ? `<p class="ai-head">${esc(whole(a.headline))}</p>` : ''}<div class="ai-grid">${list('Strengths', a.strengths, 'good')}${list('Legacy', a.legacy)}${list('Room to grow', a.weaknesses, 'bad')}${list('Executive Action Plan', a.fix)}${list('Growth Strategy — Schools, Students & Sponsors', a.grow, 'wide')}</div>
       <p class="fine">Based on AI Agent analysis${a.fallback ? ' (instant data engine — click ↻ to refresh AI)' : ''}${a.teams != null ? ` · ${num(a.teams)} teams` : ''}${aiWhen(a)}</p>`;
   }
   function fillAnalysis(fresh = false) {
@@ -552,8 +552,8 @@ export function renderProject(root, id) {
     const summary = qcard({ q: 'What changed after filtration?', cls: 'wide', desc: 'Summary of filtration impact across teams, levels, and governorates.',
       body: `<ul class="list"><li><span>Passed filtration</span><b>${num(a.teams)} of ${num(b.teams)} · ${m.passRate}%</b></li>
         ${lvRate('GP') != null ? `<li><span>GP pass rate</span><b>${lvRate('GP')}%</b></li><li><span>STEM pass rate</span><b>${lvRate('STEM') ?? '—'}%</b></li>` : ''}
-        ${best ? `<li><span>Strongest governorate (3+ teams)</span><b>${esc(best[0])} · ${best[1]}%</b></li>` : ''}
-        ${worst && worst !== best ? `<li><span>Weakest governorate (3+ teams)</span><b>${esc(worst[0])} · ${worst[1]}%</b></li>` : ''}</ul>`,
+        ${best ? `<li><span>Governorate with the highest pass rate (3+ teams)</span><b>${esc(best[0])} · ${best[1]}%</b></li>` : ''}
+        ${worst && worst !== best ? `<li><span>Governorate with the lowest pass rate (3+ teams)</span><b>${esc(worst[0])} · ${worst[1]}%</b></li>` : ''}</ul>`,
       info: af && !data.matching ? 'Computed live by MARSAD automated filtration rules directly on the registration sheet.' : 'Registered = unique registrations. Left after filtration = matched in the after-filtration sheet.',
       note: NOTES.filtration(m) });
     const govBA = Object.entries(data.byGovernorate || {}).filter(([g]) => g !== 'Needs review').sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).slice(0, 10);
