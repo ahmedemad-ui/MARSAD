@@ -67,7 +67,7 @@ function lineNums_(line) {
 }
 function groundLine_(line, ok) {
   var t = String(line || '').replace(/\s+/g, ' ').trim();
-  if (!t || AI_FILLER_.test(t)) return null;
+  if (!t || AI_FILLER_.test(t) || /\b[a-z]+[A-Z][A-Za-z]*\b/.test(t)) return null;   // filler, or a raw field name from the data (dayOfSeason, sharePct) → not for a manager
   var nums = lineNums_(t);
   if (!nums.filter(function (x) { return x !== '0'; }).length) return null;     // no real number from the data (a bare 0 says nothing) → not a fact
   for (var i = 0; i < nums.length; i++) if (!ok[nums[i]]) return null;         // a number the data does not have
@@ -138,7 +138,7 @@ function analysis_(id, fresh) {
   try { p = project_(id); } catch (e) {}
   if (!p) return emptyAnalysis_(id, c, c.sheet ? 'no data could be read from the registration sheet' : 'registration sheet not connected yet');
   if (!p.teams && !p.pending) return emptyAnalysis_(id, c, 'no teams registered yet');
-  var key = 'ai7:' + id + ':' + [p.teams, p.pending, p.weekNew, p.funnel && p.funnel[1] ? p.funnel[1].n : '', p.people].join('-');
+  var key = 'ai8:' + id + ':' + [p.teams, p.pending, p.weekNew, p.funnel && p.funnel[1] ? p.funnel[1].n : '', p.people].join('-');
   if (!fresh) { var hit = cache.get(key); if (hit) return JSON.parse(hit); }
   var facts = analysisFacts_(id, p, c), base = pmpFallbackAnalysis_(facts);
   // Under 10 registrations there is nothing to analyse beyond the plain numbers: the data engine says it exactly.
@@ -151,7 +151,7 @@ function analysis_(id, fresh) {
     + '3. No praise words or filler (excellent, strong, robust, impressive, leverage, ecosystem, responsiveness, momentum, baseline). State the fact and what it means.\n'
     + '4. weaknesses: the biggest gaps, each with its size. fix and grow: one concrete action each — who or where to act on, and the number it moves (e.g. "Call the 2 unpaid teams…").\n'
     + '5. Whole-number percentages only. ' + (facts.kind === 'ideas' ? 'This competition takes no payment: never mention payment. ' : '') + 'Teams not approved yet did not pass filtration yet; never call them pending payment. An empty breakdown is not a weakness.\n'
-    + '6. Short lines (max 25 words), plain English.\n'
+    + '6. Short lines (max 25 words), plain English. Never write the data field names (like dayOfSeason or sharePct): say day 7, last year on the same day, or a share of teams in %.\n'
     + 'Return JSON: {"headline": "one line with the key numbers", "strengths": [2-4], "legacy": [1-3: what this season adds to last year, with numbers], "weaknesses": [2-4], "fix": [2-4], "grow": [2-3]}';
   var a;
   try {

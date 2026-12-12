@@ -170,7 +170,7 @@ export const NOTES = {
   vsLast(m) {
     const sd = m.sd; if (!sd) return null;
     const d = m.v - sd.at.all, w = sd.thisWeek - sd.week.all;
-    return { miss: d >= 0 ? `Nothing on the same day: ${n(d)} more teams than last year on day ${n(sd.day)}.` : `${n(-d)} teams fewer than last year on day ${n(sd.day)}.`,
+    return { miss: d >= 0 ? `No gap with last year on the same day: ${n(d)} more teams than last year had on day ${n(sd.day)}.` : `${n(-d)} teams fewer than last year on day ${n(sd.day)}.`,
       means: `Last year ${n(sd.at.all)} of its ${n(sd.total)} teams (${pct(sd.at.all, sd.total)}%) had registered by day ${n(sd.day)}, so being ahead now does not yet mean the target is safe.`,
       todo: w < 0 ? `This week is ${n(-w)} behind the same week last year: push the outreach this week.` : 'Keep the weekly outreach going; last year most teams came in the late weeks.' };
   },
