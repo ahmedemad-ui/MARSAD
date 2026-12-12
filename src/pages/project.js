@@ -416,15 +416,11 @@ export function renderProject(root, id) {
         take: `Our first ${num(sd.day)} days of registration brought ${num(v)} teams in total; last year's first ${num(sd.day)} days brought ${num(sd.at.all)} teams.`,
         info: `Day 1 = the day registration opened (Settings, or the first registration). Last year = the 2025-2026 tab of the same sheets, from its first registration (${sd.openedText}) to its last (${sd.closedText}), with test rows and repeated teams removed the same way as this year.${sd.laterRows ? ` ${num(sd.laterRows)} rows sent on last year's form this season are not counted.` : ''}`,
         note: NOTES.vsLast(m) }));
-      cards.push(qcard({ q: 'Running total: this year vs last year', desc: 'Total teams registered so far, added up day by day since registration opened, in each year.', cls: 'wide',
-        body: lyLines(sd) + `<p class="ex-line">${esc(lyLinesText(sd, v))}</p>`,
-        info: 'Each line adds up the teams day by day from the opening day. The dotted line is today. One scale for both lines.' }));
     }
 
     cards.push(qcard({ q: filtered ? 'Approved teams per day' : 'Are we speeding up?',
       desc: filtered ? 'Approved teams, by the day they registered. Tap a bar to see the teams.' : robo ? 'Paid teams, by the day they registered. Tap a bar to see the teams.' : 'Teams that registered each day since opening. Tap a bar to see the teams.',
       body: daily(p, srcData, filtered ? 'approved teams' : U),
-      take: sd ? `Days ${num(Math.max(1, sd.day - 6))}–${num(sd.day)} of registration brought ${num(sd.thisWeek)} teams in total. Days ${num(Math.max(1, sd.day - 6))}–${num(sd.day)} of last year's registration brought ${num(sd.week.all)} teams.` : '',
       info: 'Compares the last full days with the same number of days just before them (up to 7 + 7). Today is left out of the comparison because it is still being counted. Days start from the opening date in Settings, or the first registration in the sheet.',
       note: NOTES.speed(m) }));
 

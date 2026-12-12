@@ -12,14 +12,14 @@
 Change **only** what Ahmed asked for. Never remove, alter, restyle or "tidy" anything else while you apply a change: no other text, chart, number, page, setting, sheet, trigger or file. When he says «قولي قبل ما تنفذ», explain the plan and change nothing until he says go. Every number on screen must say what it counts, over what days and compared with what; sentences management reads stay gentle and positive (never "behind", "slowed", "fewer", "only").
 
 ### 0.2 Live state right now
-- **Desktop app released:** `0.2.16` (Windows + Mac in `MARSAD-downloads`). Do not bump `package.json` without Ahmed's yes (the bump builds Windows).
+- **Desktop app released:** `0.2.17` (Dec 13: the four agreed changes of §0.3; Windows + Mac in `MARSAD-downloads`). Previous: `0.2.16`. Do not bump `package.json` without Ahmed's yes (the bump builds Windows).
 - **Web app:** `https://ahmedemad-ui.github.io/MARSAD/`, live from commit `939d8d7` (pushes to `main` that touch `src/`, `public/`, `index.html`, `vite.config.js` or `package.json` redeploy the web; `.md` files do not).
 - **Apps Script backend:** deployment **Version 32** "MARSAD 0.2.18 - governorate auto-fix (spellings, other members, school/university)", same `/exec` deployment. Rollback = **Version 31**. `verify_()`, `CLIENT_ID`, `Session.gs` (30-day sign-in) untouched — keep it that way.
 - **Web-only rounds after 0.2.16** (all live, no new installers): `53267ea` → `939d8d7` — gentle wording everywhere, first-N-days comparison with last year (no last-year final count anywhere), infographic fixes, After filtration before → after cards, orange review dot on anything still needing review, governorates fix themselves (spellings, other members' city, school/university name; `governorate_()` / `GOV_PLACES` in `Code.gs`), governorates after filtration sorted by pass rate.
 - Windows/Mac users get these web-side changes in the next desktop release only (0.2.17 when Ahmed says).
 
-### 0.3 Agreed changes — NOT APPLIED YET (wait for Ahmed's go)
-Ahmed asked Dec 12 22:46 and 23:02 (screenshots of the project page and Infographic). Apply all four together, on the web only, and change nothing else:
+### 0.3 Agreed changes — APPLIED in 0.2.17 (Dec 13, on Ahmed's go «اعملها كلها … وارفع نسخة»)
+Ahmed asked Dec 12 22:46 and 23:02 (screenshots of the project page and Infographic). What was done is in §16. The four as agreed:
 1. **One "+50" card only.** The project page and the Infographic each show two cards with the same meaning (this year's first days vs last year's same days). Keep **one** card in each place. His words: «انا عايز كارت واحد من الاتنين لانهم نفس المعنى عندي».
 2. **Always count from day 1.** Ranges read `Day 1-8`, never `Day 2-8` (or any range that starts after day 1). His words: «ودايما خليها Day 1-8 … ليه من تاني يوم».
 3. **Remove every "days 2-8" repeat**, including the line in the Takeaway.
@@ -51,7 +51,7 @@ Ahmed asked Dec 12 22:46 and 23:02 (screenshots of the project page and Infograp
 
 ## 1. Current Version & Sync Status
 
-- **Latest released version on `origin/main`:** `0.2.16` (web live from `939d8d7`, backend Version 32 — see §0.2)
+- **Latest released version on `origin/main`:** `0.2.17` (§16) (web live from `939d8d7`, backend Version 32 — see §0.2)
 - **Previous version:** `0.2.15`
 - **Web app (phones + browsers):** `https://ahmedemad-ui.github.io/MARSAD/` — built by `.github/workflows/pages.yml` on every push to `main`.
 - **Downloads (always the latest):** Windows `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-Setup.exe` · Mac `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-mac.dmg`. The repo is public, so Actions minutes are free: Mac is built on GitHub (Actions → Release → Run workflow, "mac" ticked).
@@ -252,6 +252,15 @@ Whenever `apps-script/Code.gs` is updated:
 ### 0.2.11 deployment
 - Apps Script: paste `apps-script/Code.gs` into **MARSAD Backend** and deploy a **new version** of the same web app (Execute as: Me · Anyone). `verify_()` and `CLIENT_ID` untouched. The `Logos` tab is created on the first upload.
 - Windows builds through `.github/workflows/release.yml` on the version bump; Mac is built on Ahmed's Mac.
+
+---
+
+## 16. Released in `0.2.17` (Dec 13, on Ahmed's go «اعملها كلها … وارفع نسخة»)
+Frontend only (`src/`); `Code.gs`, `verify_()`, `CLIENT_ID` untouched, no Apps Script deployment needed.
+1. **One "+50" card:** project page keeps "First N days: this year vs last year" (the table with the difference) and drops the "Running total: this year vs last year" chart card; the Infographic keeps the "+50" KPI and drops the "Running total" chart.
+2. **Counting from day 1:** the Infographic "How these numbers are counted" line now reads "Days 1–N = every day since registration opened".
+3. **No "days 2–8" anywhere:** removed the Infographic KPI "new teams in days 2–8 · last year's days 2–8" (the KPI row is 3 cards when last year exists), the "; days 2–8 of last year's registration" end of the daily chart line, the "Are we speeding up?" Takeaway (days 2–8 vs last year), and the "Last year's days 2–8 brought N more than ours" action in `NOTES.vsLast` (it now always says keep contacting every week).
+4. **Orange speed title reworded** in `speedOf()` (`insight.js`), so the Overview, After filtration and the voice all change: "Fewer than the days before (−32%)" → "Last 7 full days added 46 teams (−32% vs the 7 days before)". Same number, same orange colour.
 
 ---
 

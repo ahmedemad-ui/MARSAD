@@ -169,10 +169,10 @@ export const NOTES = {
 
   vsLast(m) {
     const sd = m.sd; if (!sd) return null;
-    const d = m.v - sd.at.all, w = sd.thisWeek - sd.week.all;
+    const d = m.v - sd.at.all;
     return { miss: d >= 0 ? `No gap with last year: ${n(m.v)} teams in our first ${n(sd.day)} days of registration, ${n(d)} teams more than the ${n(sd.at.all)} teams of last year's first ${n(sd.day)} days.` : `${n(m.v)} teams in our first ${n(sd.day)} days of registration vs ${n(sd.at.all)} teams in last year's first ${n(sd.day)} days: ${n(-d)} teams to catch up.`,
       means: `Last year's first ${n(sd.day)} days brought ${n(sd.at.all)} teams and most teams registered later, so keep the weekly outreach going to reach the target.`,
-      todo: w < 0 ? `Last year's days ${n(Math.max(1, sd.day - 6))}–${n(sd.day)} of registration brought ${n(-w)} teams more than ours: a good week to contact schools and universities again.` : 'Keep contacting schools and universities every week; last year most teams registered in the late weeks.' };
+      todo: 'Keep contacting schools and universities every week; last year most teams registered in the late weeks.' };
   },
   filtration(m) {
     if (m.approved == null) return { miss: 'The after-filtration sheet is not linked.', means: 'We cannot compare before and after.', todo: 'Add its link in Settings.' };
@@ -212,7 +212,7 @@ export function speedOf(days, unit = 'teams') {
   const pctTxt = before ? ` (${recent > before ? '+' : '−'}${Math.round(Math.abs(recent - before) / before * 100)}%)` : '';
   // A change under 10% (or of one or two teams) is normal day-to-day noise, not a trend.
   if (recent === before || (before && (Math.abs(recent - before) / before < 0.1 || Math.abs(recent - before) <= 2))) return { key: 'flat', label: 'About the same pace' + (recent === before ? '' : pctTxt), line: vs };
-  return recent > before ? { key: 'up', label: 'Yes, speeding up' + pctTxt, line: vs } : { key: 'down', label: 'Fewer than the days before' + pctTxt, line: vs };
+  return recent > before ? { key: 'up', label: 'Yes, speeding up' + pctTxt, line: vs } : { key: 'down', label: `${span[0]} added ${n(recent)} ${recent === 1 ? 'team' : 'teams'}${before ? ` (−${Math.round((before - recent) / before * 100)}% vs ${span[1]})` : ''}`, line: vs };
 }
 
 /** The same Overview numbers, counted on approved teams only (After filtration tab). */

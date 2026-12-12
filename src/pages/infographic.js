@@ -209,15 +209,14 @@ export function infographic(p, data, who = '') {
   out.push(`<div class="hd"><div><span class="mk">M A R S A D · VISUAL ANALYTICS</span><h2>${esc(p.name)}</h2></div><div class="dt">${esc(m.phase)}<br>${esc(when)}</div></div>`);
 
   const sd = m.sd, dly = sd ? m.v - sd.at.all : 0;
-  const d7 = sd ? `${num(Math.max(1, sd.day - 6))}–${num(sd.day)}` : '';
-  out.push(`<div class="kpis${sd && sd.day <= 7 ? ' k3' : ''}">
+  out.push(`<div class="kpis${sd ? ' k3' : ''}">
     <div class="kpi"><div><b>${num(m.v)}</b><span>${sd ? `${esc(m.unit)} registered so far` : `${esc(m.unit)}${m.last != null ? ` · last year ${num(m.last)}` : ''}`}</span></div></div>
     <div class="kpi"><div><b>${m.target ? pct(m.v, m.target) + '%' : '—'}</b><span>${m.target ? `of the ${m.range ? 'minimum ' : ''}target (${num(m.target)} ${esc(m.unit)})${m.v < m.target ? ` · ${num(m.target - m.v)} ${esc(m.unit)} still needed` : ''}` : 'No target set'}</span></div></div>
-    ${sd && sd.day <= 7 ? '' : `<div class="kpi"><div><b>${num(sd ? sd.thisWeek : m.weekNew)}</b><span>${sd ? `new ${esc(m.unit)} in days ${d7} of registration · last year's days ${d7}: ${num(sd.week.all)} ${esc(m.unit)}` : `New in the last 7 days · ${m.daysOpen != null && m.daysOpen < 14 ? `opened ${num(m.daysOpen)} day${m.daysOpen === 1 ? '' : 's'} ago` : `${num(m.prev || 0)} the 7 days before`}`}</span></div></div>`}
+    ${sd ? '' : `<div class="kpi"><div><b>${num(m.weekNew)}</b><span>New in the last 7 days · ${m.daysOpen != null && m.daysOpen < 14 ? `opened ${num(m.daysOpen)} day${m.daysOpen === 1 ? '' : 's'} ago` : `${num(m.prev || 0)} the 7 days before`}</span></div></div>`}
     ${sd ? `<div class="kpi"><div><b>${dly >= 0 ? '+' : '−'}${num(Math.abs(dly))}</b><span>${num(m.v)} ${esc(m.unit)} in the first ${num(sd.day)} days · last year's first ${num(sd.day)} days: ${num(sd.at.all)} ${esc(m.unit)}</span></div></div>`
       : `<div class="kpi"><div><b>${m.girlsPct != null ? `${m.girlsPct}%` : (m.people ? num(m.people) : '—')}</b><span>${m.girlsPct != null ? `Girls (${num(m.girls)} of ${num(m.gendered ?? m.people)} members)` : 'Members'}</span></div></div>`}
   </div>
-  ${fold(`<p class="kx">Teams = unique teams registered, with test rows and repeated teams removed. % of target = teams ÷ ${m.range ? 'the minimum target' : 'the target'}${m.target ? ` (${num(m.target)} teams)` : ''}. ${sd ? `Days ${d7} = the ${num(Math.min(7, sd.day))} days up to today since registration opened, today included. Last year is compared over its own first ${num(sd.day)} days of registration (the total of those days).` : 'Last 7 days = the last 7 days, today included.'}</p>`, 'How these numbers are counted').replace('class="ex"', 'class="ex kxd"')}`);
+  ${fold(`<p class="kx">Teams = unique teams registered, with test rows and repeated teams removed. % of target = teams ÷ ${m.range ? 'the minimum target' : 'the target'}${m.target ? ` (${num(m.target)} teams)` : ''}. ${sd ? `Days 1–${num(sd.day)} = every day since registration opened, today included. Last year is compared over its own first ${num(sd.day)} days of registration (the total of those days).` : 'Last 7 days = the last 7 days, today included.'}</p>`, 'How these numbers are counted').replace('class="ex"', 'class="ex kxd"')}`);
 
   const gpN = m.byLevel?.GP || 0, stN = m.byLevel?.STEM || 0, restN = Math.max(0, m.v - gpN - stN);
   const split = [{ v: gpN, c: C.gp }, { v: stN, c: C.stem }, { v: restN, c: C.all }];
@@ -272,9 +271,8 @@ export function infographic(p, data, who = '') {
   const firstWeek = days.length <= 7;
   out.push(chart(firstWeek ? `${num(last7)} new ${tw} in the first ${num(days.length)} day${days.length === 1 ? '' : 's'} of registration`
       : prev7 != null ? `${num(last7)} new ${tw} in the last 7 days, after ${num(prev7)} in the 7 days before` : `${num(last7)} new ${tw} in the last 7 days`,
-    `Each day's new ${tw}, and the running total since ${openTxt}. ${firstWeek ? `Days 1–${num(days.length)} of registration: ${num(last7)} ${tw}` : `Last 7 days, today included: ${num(last7)}${prev7 != null ? ` (the 7 days before: ${num(prev7)})` : ''}`}${sd ? `; days ${num(Math.max(1, sd.day - 6))}–${num(sd.day)} of last year's registration: ${num(sd.week.all)} ${tw}` : ''}.`,
+    `Each day's new ${tw}, and the running total since ${openTxt}. ${firstWeek ? `Days 1–${num(days.length)} of registration: ${num(last7)} ${tw}` : `Last 7 days, today included: ${num(last7)}${prev7 != null ? ` (the 7 days before: ${num(prev7)})` : ''}`}.`,
     trendSvg(days, tw), NOTES.speed(m)));
-  if (sd) out.push(chart(`Running total: ${num(m.v)} teams in our first ${num(sd.day)} days vs ${num(sd.at.all)} teams in last year's first ${num(sd.day)} days`, lyLinesText(sd, m.v), lyLines(sd, { word: tw }), NOTES.vsLast(m)));
 
   const halves = [];
   if (!(m.byLevel && (m.byLevel.GP || m.byLevel.STEM)) && Object.keys(data.byTrack || {}).length) {
