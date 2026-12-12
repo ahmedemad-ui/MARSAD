@@ -682,3 +682,5 @@ main.page{padding-bottom:120px}
 .v-type{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
 .v-type input{flex:1;min-width:0;height:38px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:inherit;padding:0 12px;font:400 14px Readex Pro,sans-serif}
 .v-type input:focus{outline:none;border-color:var(--ok)}
+.pcard .wk.warnt{color:var(--warn)}
+.opennow label{display:flex;align-items:center;gap:8px;margin:0;flex-wrap:nowrap}.opennow label input{flex:none;margin:0}

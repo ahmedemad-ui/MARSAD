@@ -124,7 +124,9 @@ function hbar(label, v, max, { color = C.all, parts, lo, hi, ly, right } = {}) {
 
 // Two charts, one scale each (never two scales on one chart): the day's new teams as bars with their numbers,
 // then the running total as a line under it, on the same days.
-function trendSvg(days) {
+function trendSvg(days, word = 'teams') {
+  const total = days.reduce((a, d) => a + d[1], 0);
+  if (!total) return `<p class="q">No ${word} yet since opening. The bars appear with the first one.</p>`;
   const W = 680, H = 170, padL = 16, padR = 16, padT = 12, padB = 40;
   const cw = W - padL - padR, ch = H - padT - padB;
   const n = Math.max(1, days.length);
@@ -154,14 +156,14 @@ function trendSvg(days) {
     <line class="ig-grid" x1="${padL}" y1="${padT + ch}" x2="${W - padR}" y2="${padT + ch}"/>
     ${bars}
   </svg>
-  <p class="lg"><span><i style="background:${C.all2}"></i>Teams registered that day (number under each bar; darker = today)</span><span>Best day: ${num(maxDay)} teams</span></p>
+  <p class="lg"><span><i style="background:${C.all2}"></i>${word[0].toUpperCase() + word.slice(1)} that day (number under each bar; darker = today)</span><span>Best day: ${num(maxDay)} ${maxDay === 1 ? word.replace(/s$/, '') : word}</span></p>
   <svg viewBox="0 0 ${W} ${H2}" width="100%" style="display:block;overflow:visible;margin-top:8px" role="img" aria-label="Running total of teams">
     <line class="ig-grid" x1="${padL}" y1="${t2 + c2}" x2="${W - padR}" y2="${t2 + c2}"/>
     <polyline points="${pts}" fill="none" style="stroke:${C.all}" stroke-width="2" stroke-linejoin="round"/>
     <circle cx="${xAt(end).toFixed(1)}" cy="${yC(cums[end] || 0).toFixed(1)}" r="4" style="fill:${C.all}"/>
     ${endTxt}
   </svg>
-  <p class="lg"><span><i style="background:${C.all}"></i>Running total since opening (its own scale: 0 to ${num(cum)})</span></p>`;
+  <p class="lg"><span><i style="background:${C.all}"></i>Running total since opening (its own scale: 0 to ${num(cum)} ${word})</span></p>`;
 }
 
 // A class keeps the same colour whatever its rank: colours go by class name in A–Z order; past four, "Other".
@@ -182,7 +184,7 @@ export function infographic(p, data, who = '') {
   out.push(`<div class="kpis">
     <div class="kpi"><div><b>${num(m.v)}</b><span>${esc(m.unit)}${m.last != null ? ` · last year ${num(m.last)}` : ''}</span></div></div>
     <div class="kpi"><div><b>${m.target ? pct(m.v, m.target) + '%' : '—'}</b><span>${m.target ? `of target (${num(m.v)} of ${num(m.target)})` : 'No target set'}</span></div></div>
-    <div class="kpi"><div><b>${num(m.weekNew)}</b><span>New in the last 7 days · ${num(m.prev || 0)} the 7 days before</span></div></div>
+    <div class="kpi"><div><b>${num(m.weekNew)}</b><span>New in the last 7 days · ${m.daysOpen != null && m.daysOpen < 14 ? `opened ${num(m.daysOpen)} day${m.daysOpen === 1 ? '' : 's'} ago` : `${num(m.prev || 0)} the 7 days before`}</span></div></div>
     <div class="kpi"><div><b>${m.girlsPct != null ? `${m.girlsPct}%` : (m.people ? num(m.people) : '—')}</b><span>${m.girlsPct != null ? `Girls (${num(m.girls)} of ${num(m.gendered ?? m.people)} members)` : 'Members'}</span></div></div>
   </div>`);
 
@@ -212,8 +214,9 @@ export function infographic(p, data, who = '') {
     targetBars,
     NOTES.target(m)));
 
-  out.push(chart(m.prev ? `${num(m.weekNew)} new teams this week, ${m.weekNew >= m.prev ? 'up' : 'down'} from ${num(m.prev)}` : `${num(m.weekNew)} new teams in the last 7 days`, `Each day's new teams, and the running total since ${days[0] ? new Date(days[0][0] + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'opening'}. Last 7 days: ${num(m.weekNew)}${m.prev ? ` (the 7 days before: ${num(m.prev)})` : ''}.`,
-    trendSvg(days), NOTES.speed(m)));
+  const tw = p.kind === 'robotics' ? 'paid teams' : 'teams';
+  out.push(chart(m.prev ? `${num(m.weekNew)} new ${tw} this week, ${m.weekNew >= m.prev ? 'up' : 'down'} from ${num(m.prev)}` : `${num(m.weekNew)} new ${tw} in the last 7 days`, `Each day's new ${tw}, and the running total since ${days[0] ? new Date(days[0][0] + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'opening'}. Last 7 days: ${num(m.weekNew)}${m.prev ? ` (the 7 days before: ${num(m.prev)})` : ''}.`,
+    trendSvg(days, tw), NOTES.speed(m)));
 
   const halves = [];
   if (!(m.byLevel && (m.byLevel.GP || m.byLevel.STEM)) && Object.keys(data.byTrack || {}).length) {
@@ -242,7 +245,7 @@ export function infographic(p, data, who = '') {
           return `<div class="row"><span class="k">${esc(k)}</span><div class="trk"><i style="width:${w(o.GP + o.STEM)}%;background:${C.stem}"></i><i style="width:${w(o.GP)}%;background:${C.gp}"></i></div><span class="n">${num(v)} <small>teams · GP ${num(o.GP)} · STEM ${num(o.STEM)}</small></span></div>`; }).join('')
         + `<p class="lg"><span><i style="background:${C.gp}"></i>GP (university)</span><span><i style="background:${C.stem}"></i>STEM (school)</span></p>`
       : g.map(([k, v]) => hbar(k, v, max)).join('');
-    row4.push(chart(g[1] && g[1][1] === g[0][1] ? `${g[0][0]} and ${g[1][0]} lead with ${pct(g[0][1], m.v)}% of teams each` : `${g[0][0]} leads with ${pct(g[0][1], m.v)}% of teams`, `Top governorates · ${num(m.govs.length)} governorate(s) so far${split ? ' — total, GP and STEM' : ''}.`, bars, NOTES.govs(m)));
+    row4.push(chart(g[1] && g[1][1] === g[0][1] ? `${g[0][0]} and ${g[1][0]} lead with ${pct(g[0][1], m.v)}% of teams each` : `${g[0][0]} leads with ${pct(g[0][1], m.v)}% of teams`, `Top governorates · ${num(m.govs.length)} governorate${m.govs.length === 1 ? '' : 's'} so far${split ? ' — total, GP and STEM' : ''}${m.v - m.govs.reduce((t, x) => t + x[1], 0) > 0 ? ` · ${num(m.v - m.govs.reduce((t, x) => t + x[1], 0))} teams with no clear governorate are left out of the bars` : ''}.`, bars, NOTES.govs(m)));
   } else if (Object.keys(data.byEmirate || {}).length) {
     const em = Object.entries(data.byEmirate).sort((a, b) => b[1] - a[1]);
     const max = em[0]?.[1] || 1;

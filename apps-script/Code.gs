@@ -1493,14 +1493,14 @@ function analysis_(id, fresh) {
   // The saved analysis belongs to the numbers it was made from: when the numbers change, a new one is made
   // (it used to stay 12 hours, so it could talk about 51 teams while the page showed 55).
   var cache = CacheService.getScriptCache(), p = project_(id) || {}, c = config_(id);
-  var key = 'ai3:' + id + ':' + [p.teams, p.pending, p.weekNew, p.funnel && p.funnel[1] ? p.funnel[1].n : '', p.people].join('-');
+  var key = 'ai4:' + id + ':' + [p.teams, p.pending, p.weekNew, p.funnel && p.funnel[1] ? p.funnel[1].n : '', p.people].join('-');
   if (!fresh) { var hit = cache.get(key); if (hit) return JSON.parse(hit); }
   var facts = { project: NAMES[id] || id, kind: c.kind || 'robotics', teams: p.teams, notPaidYet: p.pending, promised: p.promised || 0, target: s_target_(c), targetRange: c.targetRange || null, lastYear: c.lastYear || null,
     newThisWeek: p.weekNew, weekBefore: p.prevWeekNew, byTrack: p.byTrack, byLevel: p.byLevel, byGovernorate: p.byGovernorate, byCountry: p.byCountry,
     girlsPct: p.girlsPct, boysPct: p.boysPct, girls: p.girls, boys: p.boys, members: p.people, kits: p.kits, funnel: p.funnel, autoFiltration: p.autoFiltration || null, websiteMessages: p.questions };
   var prompt = 'You are a PMP-certified project management & data analyst for GIE (Egypt), which runs student competitions. Using ONLY these numbers, write an executive, scientific analysis for senior management.\n' + JSON.stringify(facts) + '\n'
     + 'Context: Student competitions follow a late-wave S-curve where most registrations arrive near the deadline; evaluate momentum, conversion gaps, geographic/track balance, and risk fairly.\n'
-    + 'No outside sources, no other countries\' projects, no invented numbers. Plain English, concise bullet points. '
+    + 'No outside sources, no other countries\' projects, no invented numbers. Plain English, concise bullet points. Write every percentage as a whole number (12%, never 12.2%). Teams registered but not in funnel[1] did NOT pass filtration; never call them pending. If kind is not robotics, never mention payments. Never list empty breakdowns (tracks, governorates, gender, kits) as a weakness; they fill in as teams join. Use the target field exactly as given. '
     + 'Return JSON: {"headline": "one sharp executive line", "strengths": [3-4 lines], "legacy": [2-3 lines: what this project builds over the years for GIE and the students], '
     + '"weaknesses": [3-4 lines], "fix": [3-4 concrete PMP actions to fix risks/gaps], "grow": [3-4 concrete ways to reach more schools, students and sponsors]}';
   var a;

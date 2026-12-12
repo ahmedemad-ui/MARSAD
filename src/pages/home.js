@@ -38,8 +38,10 @@ export function renderHome(root) {
         <span class="logo">${logoImg(r.p)}</span>
         <span class="nm">${esc(r.p.name)}</span>
         ${r.linked ? `<span class="big">${num(r.v)}</span>
-        <span class="of">${r.target ? 'of ' + num(r.target) + ' target' : 'teams registered'}</span>
-        ${r.target ? bar(r.v, r.target, r.p.lastYear?.total) : ''}` : `<span class="big dim">—</span>
+        <span class="of">${r.p.kind === 'robotics' ? 'paid teams' : 'teams'}${r.target ? ' · of ' + num(r.target) + ' target · ' + Math.round(r.v / r.target * 100) + '%' : ' registered'}</span>
+        ${r.target ? bar(r.v, r.target, r.p.lastYear?.total) : ''}
+        ${r.target && r.p.lastYear?.total ? `<span class="of">White mark = last year (${num(r.p.lastYear.total)})</span>` : ''}
+        ${r.p.kind === 'robotics' && r.s.pending ? `<span class="wk warnt">+${num(r.s.pending)} registered, not paid yet</span>` : ''}` : `<span class="big dim">—</span>
         <span class="of">Registration sheet not connected yet</span>`}
         ${r.s.weekNew ? `<span class="wk">+${num(r.s.weekNew)} this week</span>` : ''}
       </a>`;
@@ -60,7 +62,9 @@ export function renderHome(root) {
           info: 'Picked from the live numbers of the open projects, most urgent first: unanswered website messages, teams that have not paid, ideas to check, teams to check by hand, a track far behind its target, a sharp weekly drop, a sheet not connected, then the girls / boys balance.', cls: 'wide' })}
       </div>
       <div class="grid home-kpis">
-        ${qcard({ q: 'How many joined this season?', desc: 'Teams registered across all open projects.', body: `<span class="big">${num(season)}</span><span class="of">teams</span>`, take: live.length ? `${live.map(r => r.p.short + ' ' + (r.linked ? num(r.v) : 'not connected')).join(' · ')}` : '', info: 'Counts teams in projects that are open now. Closed projects are not included.' })}
+        ${qcard({ q: 'How many joined this season?', desc: 'Teams registered across all open projects.', body: `<span class="big">${num(season)}</span><span class="of">teams</span>`, take: (() => { const lk = live.filter(r => r.linked && r.target), tg = lk.reduce((t, r) => t + r.target, 0), got = lk.reduce((t, r) => t + r.v, 0);
+          return tg ? `${num(got)} of a combined ${num(tg)} target (${Math.round(got / tg * 100)}%). ${live.map(r => r.p.short + ' ' + (r.linked ? num(r.v) : 'not connected')).join(' · ')}` : live.map(r => r.p.short + ' ' + (r.linked ? num(r.v) : 'not connected')).join(' · '); })(),
+          info: 'Counts teams in projects that are open now. Closed projects are not included. Robotics projects (like SeaPerch) count paid teams only; the others count every registered team.' })}
         ${qcard({ q: 'Which projects are behind?', desc: 'Open projects under half of their target.', body: behind.length || unlinked.length ? `<ul class="list">${behind.map(r => `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><b>${Math.round(r.pct * 100)}%</b></li>`).join('')}${unlinked.map(r => `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><span class="of">sheet not connected</span></li>`).join('')}</ul>` : '<p class="ok">✓ All open projects are on track.</p>', take: behind.length ? `Push registration for ${behind[0].p.short} first.` : unlinked.length ? 'Connect the missing sheets to see their numbers.' : 'No action needed now.', info: 'Target = the target in Settings, or last year + 10% when none is set.' })}
         ${qcard({ q: 'What closes next?', desc: 'Registration deadlines coming up.', body: closing.length ? `<ul class="list">${closing.map(r => `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><b>${new Date(r.st.closes).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</b></li>`).join('')}</ul>` : '<p class="ph">Add closing dates in Settings.</p>' })}
       </div>

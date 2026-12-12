@@ -26,9 +26,9 @@ import { logoImg } from '../lib/logos.js';
 const DAY = 864e5;
 const fmtDay = s => new Date(s + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
-function rows(map, { last = {}, limit = 12, drill = '', sort = true } = {}) {
+function rows(map, { last = {}, limit = 12, drill = '', sort = true, empty = 'No registrations yet.' } = {}) {
   const list = (sort ? Object.entries(map || {}).sort((a, b) => b[1] - a[1]) : Object.entries(map || {})).slice(0, limit);
-  if (!list.length) return '<p class="ph">No registrations yet.</p>';
+  if (!list.length) return `<p class="ph">${empty}</p>`;
   const top = Math.max(...list.map(r => r[1]), ...Object.values(last), 1);
   return `<ul class="hbars">${list.map(([k, v]) => `<li${drill ? ` class="drill" tabindex="0" role="button" data-drill="${drill}" data-v="${esc(k)}" aria-label="Show ${esc(k)}"` : ''}><span class="k">${esc(k)}</span><span class="t"><i style="width:${v / top * 100}%"></i>${last[k] != null ? `<em style="left:${last[k] / top * 100}%" title="Last year ${num(last[k])}"></em>` : ''}</span><b>${num(v)}</b></li>`).join('')}</ul>`;
 }
@@ -38,7 +38,7 @@ function daily(p, srcData, unit = 'teams') {
   const m = Math.max(1, ...days.map(d => d[1]));
   const peak = days.slice(0, -1).reduce((b, d) => (d[1] > b[1] ? d : b), ['', 0]);
   const every = days.length <= 10 ? 1 : Math.ceil(days.length / 8);
-  const sp = speedOf(days), today = days[days.length - 1][1];
+  const sp = speedOf(days, unit), today = days[days.length - 1][1];
   const head = `<div class="spd ${sp.key}"><b>${esc(sp.label)}</b><span>${esc(sp.line)}</span>
       <span class="spd-sub">${peak[1] ? `Best day: ${fmtDay(peak[0])} (${num(peak[1])}) · ` : ''}Today so far: ${num(today)}</span></div>`;
   const bars = days.map(([k, v], i) => {
@@ -404,14 +404,14 @@ export function renderProject(root, id) {
           note: NOTES.level(m, k) }));
       });
     } else {
-      cards.push(qcard({ q: filtered ? 'Approved vs target' : 'Are we on target?', desc: `${filtered ? 'Approved teams' : UC} against this year’s target. White mark = last year.`,
+      cards.push(qcard({ q: filtered ? 'Approved vs target' : 'Are we on target?', desc: `${filtered ? 'Approved teams' : UC} against this year’s target.${last ? ' White mark = last year.' : ''}`,
         body: `${big(num(v), 'teams')}<span class="of">${m.target ? `of ${num(m.target)} target · ${pct(v, m.target)}%${v < m.target ? ` · ${num(m.target - v)} to go` : ' · target reached'}` : U}</span>${m.target ? bar(v, m.target, last) : ''}${!filtered && m.promised ? `<p class="of">+ ${num(m.promised)} promised in the pipeline → <b>${num(v + m.promised)}</b> expected (${m.coveragePct}% coverage)</p>` : ''}`,
         info: `${robo ? 'A team counts when its Order ID is a number (0 with voucher counts; "Ordered" is pending).' : 'Every unique registered team counts (latest submission kept).'}`,
         note: NOTES.target(m) }));
     }
 
     cards.push(qcard({ q: filtered ? 'Are approvals coming faster?' : 'Are we speeding up?',
-      desc: filtered ? 'Approved teams, by the day they registered. Tap a bar to see the teams.' : 'Teams that registered each day since opening. Tap a bar to see the teams.',
+      desc: filtered ? 'Approved teams, by the day they registered. Tap a bar to see the teams.' : robo ? 'Paid teams, by the day they registered. Tap a bar to see the teams.' : 'Teams that registered each day since opening. Tap a bar to see the teams.',
       body: daily(p, srcData, filtered ? 'approved teams' : U),
       info: 'Compares the last full days with the same number of days just before them (up to 7 + 7). Today is left out of the comparison because it is still being counted. Days start from the opening date in Settings, or the first registration in the sheet.',
       note: NOTES.speed(m) }));
@@ -461,8 +461,11 @@ export function renderProject(root, id) {
   function renderAiBody(a) {
     const el = root.querySelector('#ai-body'); if (!el) return;
     if (!a) { el.innerHTML = '<p class="ph">Connect the backend to generate AI Agent analysis.</p>'; return; }
-    const list = (t, x, cls = '') => x?.length ? `<div class="ai-part ${cls}"><h4>${t}</h4><ul>${x.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '';
-    el.innerHTML = `${a.headline ? `<p class="ai-head">${esc(a.headline)}</p>` : ''}<div class="ai-grid">${list('Strengths', a.strengths, 'good')}${list('Legacy', a.legacy)}${list('Weaknesses & Risks', a.weaknesses, 'bad')}${list('Executive Action Plan (How to Fix)', a.fix)}${list('Growth Strategy — Schools, Students & Sponsors', a.grow, 'wide')}</div>
+    // Whole-number percentages only (12.2% → 12%), and no payment lines for projects that take no payment.
+    const whole = t => String(t || '').replace(/(\d+(?:\.\d+)?)\s?%/g, (_, x) => Math.round(parseFloat(x)) + '%');
+    const fit = x => (x || []).filter(l => robo || !/\b(unpaid|not paid|promised|payment|financial)\b/i.test(l)).map(whole);
+    const list = (t, x, cls = '') => fit(x).length ? `<div class="ai-part ${cls}"><h4>${t}</h4><ul>${fit(x).map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '';
+    el.innerHTML = `${a.headline ? `<p class="ai-head">${esc(whole(a.headline))}</p>` : ''}<div class="ai-grid">${list('Strengths', a.strengths, 'good')}${list('Legacy', a.legacy)}${list('Weaknesses & Risks', a.weaknesses, 'bad')}${list('Executive Action Plan (How to Fix)', a.fix)}${list('Growth Strategy — Schools, Students & Sponsors', a.grow, 'wide')}</div>
       <p class="fine">Based on AI Agent analysis${a.fallback ? ' (instant data engine — click ↻ to refresh AI)' : ''}${a.teams != null ? ` · ${num(a.teams)} teams` : ''} · ${a.at ? new Date(a.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</p>`;
   }
   function fillAnalysis(fresh = false) {
@@ -480,7 +483,7 @@ export function renderProject(root, id) {
   function filtration() {
     const m = metrics(p, data), af = data.autoFiltration, sFil = getSettings(p.id).filSheet || '';
     const genCard = hasAutoFil && !me.viewer ? qcard({ q: 'Filtration Sheet on Google Drive', cls: 'wide',
-      desc: 'One Google Sheet: the Summary page first (English + Arabic), After filtration - GP and - STEM, then a tab for each group of removed teams with the reason. New registrations are added by themselves every 10 minutes.',
+      desc: 'One Google Sheet: the Summary page first (English + Arabic), After filtration - GP and - STEM, then a tab for each group of removed teams with the reason. New registrations are added by themselves every 15 minutes.',
       body: `<div class="fil-actions">
           ${sFil ? `<a class="primary" href="${esc(sFil)}" target="_blank" rel="noopener">Open sheet after filtration</a>` : ''}
           <button class="${sFil ? 'ghost' : 'primary'}" type="button" id="gen-fil">${sFil ? 'Update same sheet' : 'Generate Filtration Sheet on Drive'}</button>
@@ -543,9 +546,9 @@ export function renderProject(root, id) {
 
     const readAt = data.updated ? new Date(data.updated).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
     const rulesCard = qcard({ q: 'How we filter', cls: 'wide', desc: 'The rules MARSAD uses for this project, before the coordinator’s review.', body: filterRules(p, af),
-      info: 'The same rules are written on the first page of the filtration sheet. New registrations are added to the sheet automatically every 10 minutes; rows the coordinator deleted never come back.' });
+      info: 'The same rules are written on the first page of the filtration sheet. New registrations are added to the sheet automatically every 15 minutes; rows the coordinator deleted never come back.' });
     return `<h2 class="sec" style="margin-top:6px">After-filtration numbers (same Overview metrics)</h2>
-      ${readAt ? `<p class="read-at">Read from the sheet at ${readAt} · updates by itself every 2 minutes</p>` : ''}
+      ${readAt ? `<p class="read-at">Read from the sheet at ${readAt} · checked again every 2 minutes · new registrations join the sheet every 15 minutes</p>` : ''}
       <div class="grid details-grid">${balanceGrid(filteredOverview)}</div>
       <h2 class="sec">What changed after filtration?</h2>
       <div class="grid ba-grid" style="${baCols(blocks.length)}">${baFill(blocks).join('')}</div>
@@ -608,8 +611,8 @@ export function renderProject(root, id) {
     if (robo && (ks || Object.keys(data.kits || {}).length)) {
       parts.push(qcard({ q: 'Kits — Shipping & Breakdown', cls: 'wide', desc: 'Unified kit tracking: paid teams needing shipping, and counts by kit code (1385 Drive pack · 1386 Kit without battery · 1387 Full kit · No kit).',
         body: `${ks?.need ? `<div class="duo"><div>${big(num(ks.left), 'kitleft', ks.left ? 'warn' : 'good')}<span class="of">not shipped yet</span></div><div>${big(num(ks.shipped), 'kitsent', 'dim')}<span class="of">shipped of ${num(ks.need)} needing shipping</span></div></div>${bar(ks.shipped, ks.need)}` : ''}
-          <div style="margin-top:14px">${rows(data.kits || {}, { drill: 'kit' })}</div>`,
-        take: ks?.need ? (ks.left ? `${num(ks.left)} kits still to ship.` : 'Every requested kit has been shipped.') : 'Kit breakdown includes teams with No kit.',
+          <div style="margin-top:14px">${rows(data.kits || {}, { drill: 'kit', empty: 'No paid teams yet, so no kits to count.' })}</div>`,
+        take: ks?.need ? (ks.left ? `${num(ks.left)} kits still to ship.` : 'Every requested kit has been shipped.') : (Object.keys(data.kits || {}).length ? 'The counts include teams that chose No kit.' : null),
         info: 'Kit type reads option code (1385/1386/1387), text, or payment amount. "No kit" is included in the counts above.' }));
     } else {
       if (p.kitPlan) {
@@ -658,7 +661,7 @@ export function renderProject(root, id) {
         <li class="drill" role="button" tabindex="0" data-drill="issues" data-v=""><span>All of them together</span><b>${num(data.dataIssues.people)} people · ${num(data.dataIssues.teams)} teams</b></li>` : ''}
       ${data.questions ? `<li class="drill" role="button" tabindex="0" data-drill="questions" data-v="waiting"><span>Sent a message on the website, not answered yet</span><b>${num(data.questions.waiting ?? data.questions.total)}</b></li>` : ''}</ul>` }));
 
-    if (p.governorates === 'details') parts.push(qcard({ q: 'Teams by governorate', desc: 'Egyptian teams. Arabic or English spellings are matched to one name.', body: rows(data.byGovernorate, { drill: 'gov' }) }));
+    if (p.governorates === 'details') parts.push(qcard({ q: 'Teams by governorate', desc: 'Egyptian teams. Arabic or English spellings are matched to one name.', body: rows(data.byGovernorate, { drill: 'gov', empty: robo ? 'No paid teams yet.' : 'No registrations yet.' }) }));
     if (data.byCountry && Object.keys(data.byCountry).length) parts.push(qcard({ q: 'Teams by country', desc: 'Where paid teams registered from.', body: rows(data.byCountry, { drill: 'country' }) }));
     parts.push(qcard({ q: 'Data checks', desc: 'Things to clean in the sheet.', body: `<ul class="list">
       ${data.matching ? `<li><span>Approved teams matched for sure (${esc((data.matching.keys || []).join(' + '))})</span><b>${num(data.matching.sure)}</b></li>

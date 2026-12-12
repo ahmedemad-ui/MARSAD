@@ -112,7 +112,9 @@ export const NOTES = {
   speed(m) {
     if (m.daysOpen < 14) return { miss: `Registration opened ${n(m.daysOpen)} day${m.daysOpen === 1 ? '' : 's'} ago — too soon for a week-on-week view.`, means: 'The day-by-day bars above are the fair comparison for now; student competitions usually surge near the deadline.', todo: 'Keep outreach steady and check again once two full weeks have passed.' };
     if (m.change == null) return { miss: 'Baseline week still building.', means: `Currently in ${m.phase} — student competitions typically surge late in the cycle.`, todo: 'Focus on pipeline outreach and follow-up; avoid judging early linear run-rate alone.' };
-    return m.change > 0 ? { miss: 'Nothing — momentum is accelerating.', means: `Up ${n(m.change)}${m.changePct ? ` (+${m.changePct}%)` : ''} vs the 7 days before.`, todo: 'Double down on the channels driving this week’s surge.' }
+    const small = Math.abs(m.change) <= 2 || (m.changePct != null && Math.abs(m.changePct) < 10);
+    if (small) return { miss: 'About the same pace as the 7 days before.', means: `${m.change >= 0 ? '+' : ''}${n(m.change)} vs the 7 days before, too small to call a trend.`, todo: 'Keep outreach steady; look again next week.' };
+    return m.change > 0 ? { miss: 'Nothing — momentum is picking up.', means: `Up ${n(m.change)}${m.changePct ? ` (+${m.changePct}%)` : ''} vs the 7 days before.`, todo: 'Double down on the channels driving this week’s surge.' }
       : m.change < 0 ? { miss: `${n(-m.change)} fewer than prior 7 days.`, means: `Normal S-curve dip during ${m.phase} before the closing wave.`, todo: 'Trigger targeted reminders to interested centers and unpaid teams.' }
         : { miss: 'Flat week-over-week pace.', means: `Steady acquisition in ${m.phase}.`, todo: 'Convert warm pipeline leads to build pre-deadline momentum.' };
   },
@@ -125,9 +127,10 @@ export const NOTES = {
   },
   govs(m) {
     const known = m.govs.filter(g => g[0] && g[0] !== 'Needs review'), unk = m.govs.filter(g => !g[0] || g[0] === 'Needs review').reduce((s, g) => s + g[1], 0);
-    const top = known[0], all = m.govs.reduce((s, g) => s + g[1], 0);
+    const top = known[0], sum = m.govs.reduce((s, g) => s + g[1], 0), all = Math.max(sum, m.v || 0), unclear = Math.max(unk, all - sum + unk);
     if (!top) return { miss: 'No governorates yet.', means: '—', todo: 'Check the governorate column in the sheet.' };
-    return { miss: `${n(known.length)} of 27 governorates so far.`, means: `${top[0]} gives ${pct(top[1], all)}% of all teams${unk ? ` (${n(unk)} teams have no clear governorate yet)` : ''}.`, todo: 'Plan outreach in the governorates with few or no teams.' };
+    // Same base as the chart title (all teams), so the two numbers never disagree.
+    return { miss: `${n(known.length)} of 27 governorates so far.`, means: `${top[0]} gives ${pct(top[1], all)}% of all teams${unclear ? ` (${n(unclear)} teams have no clear governorate yet)` : ''}.`, todo: 'Plan outreach in the governorates with few or no teams.' };
   },
   levels(m) {
     const g = m.byLevel?.GP || 0, s = m.byLevel?.STEM || 0;
@@ -139,7 +142,7 @@ export const NOTES = {
     if (m.girlsPct == null) return { miss: 'Genders are not filled yet.', means: '—', todo: 'Check the gender columns in the form.' };
     const gap = Math.abs((m.girlsPct ?? 0) - (m.boysPct ?? 0));
     return { miss: m.genderMissing ? `${n(m.genderMissing)} members have no gender in the form.` : (gap <= 10 ? 'Nothing — girls and boys are close to even.' : `${gap} points between girls and boys.`),
-      means: `Girls ${m.girlsPct}% (${n(m.girls)}) · Boys ${m.boysPct ?? '—'}% (${m.boys != null ? n(m.boys) : '—'}).`,
+      means: m.girls && m.boys ? (m.girls < m.boys ? `About 1 girl for every ${Math.round(m.boys / m.girls)} boys.` : m.girls > m.boys ? `About 1 boy for every ${Math.round(m.girls / m.boys)} girls.` : 'As many girls as boys.') : `Girls ${m.girlsPct}% (${n(m.girls)}) · Boys ${m.boysPct ?? '—'}% (${m.boys != null ? n(m.boys) : '—'}).`,
       todo: m.girlsPct < 40 ? 'Reach girls’ schools and women-in-tech groups.' : m.boysPct != null && m.boysPct < 40 ? 'Reach boys’ schools and tech clubs.' : 'Keep the balance in the next outreach.' };
   },
 
@@ -169,16 +172,18 @@ export function beforeAfter(data) {
 
 // "Are we speeding up?" — one plain answer, then the days with their numbers.
 // Today is still being counted, so it is shown but never used in the comparison.
-export function speedOf(days) {
-  if (!days.some(d => d[1])) return { key: 'early', label: 'No teams yet', line: 'No team has registered since opening. The bars fill in as teams come.' };
+export function speedOf(days, unit = 'teams') {
+  const paid = /paid/.test(unit);
+  if (!days.some(d => d[1])) return { key: 'early', label: paid ? 'No paid team yet' : 'No teams yet', line: paid ? 'No team has paid since opening. The bars fill in as teams pay.' : 'No team has registered since opening. The bars fill in as teams come.' };
   const full = days.slice(0, -1), w = Math.min(7, Math.floor(full.length / 2));
   if (w < 1) return { key: 'early', label: 'Too early to tell', line: `Registration opened ${days.length === 1 ? 'today' : 'yesterday'}. We need two full days to compare.` };
   const sum = a => a.reduce((t, d) => t + d[1], 0);
   const recent = sum(full.slice(-w)), before = sum(full.slice(-2 * w, -w));
   const span = w === 1 ? ['Yesterday', 'the day before'] : [`Last ${w} days`, `the ${w} days before`];
   const vs = `${span[0]}: ${n(recent)} ${recent === 1 ? 'team' : 'teams'} · ${span[1]}: ${n(before)}.`;
-  if (recent === before) return { key: 'flat', label: 'Same pace', line: vs };
   const pctTxt = before ? ` (${recent > before ? '+' : '−'}${Math.round(Math.abs(recent - before) / before * 100)}%)` : '';
+  // A change under 10% (or of one or two teams) is normal day-to-day noise, not a trend.
+  if (recent === before || (before && (Math.abs(recent - before) / before < 0.1 || Math.abs(recent - before) <= 2))) return { key: 'flat', label: 'About the same pace' + (recent === before ? '' : pctTxt), line: vs };
   return recent > before ? { key: 'up', label: 'Yes, speeding up' + pctTxt, line: vs } : { key: 'down', label: 'No, slowing down' + pctTxt, line: vs };
 }
 
