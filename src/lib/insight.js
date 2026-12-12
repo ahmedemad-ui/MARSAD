@@ -5,7 +5,7 @@ import { statusOf, targetOf, rangeOf } from './status.js';
 import { getSettings } from './store.js';
 
 const DAY = 864e5;
-export const pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
+export const pct = (a, b) => (b ? Math.round(a / b * 1000) / 10 : 0); // one decimal: 10.5%, not 11%
 export const unitOf = p => (p.kind === 'robotics' ? 'paid teams' : 'teams');
 export const LEVEL_NAMES = { GP: 'GP (university)', STEM: 'STEM (school)' };
 export const todayIso = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -41,7 +41,7 @@ export function genderOf(d = {}) {
   if (b == null && g != null && d.girlsPct) b = Math.max(0, Math.round(g * 100 / d.girlsPct) - g);
   if (b == null && g != null && d.girlsPct === 0 && d.people) b = d.people;
   const known = g != null && b != null ? g + b : null;
-  return { boys: b, gendered: known, boysPct: known ? 100 - Math.round(g / known * 100) : null,
+  return { boys: b, gendered: known, boysPct: known ? Math.round((100 - g / known * 100) * 10) / 10 : null,
     genderMissing: known != null && d.people ? Math.max(0, d.people - known) : 0 };
 }
 
@@ -193,8 +193,8 @@ export function afterData(data = {}) {
     people: ppl || null,
     girls: g + b ? g : null,
     boys: g + b ? b : null,
-    girlsPct: g + b ? Math.round(g / (g + b) * 100) : null,
-    boysPct: g + b ? 100 - Math.round(g / (g + b) * 100) : null,
+    girlsPct: g + b ? (Math.round(g / (g + b) * 1000) / 10) : null,
+    boysPct: g + b ? Math.round((100 - g / (g + b) * 100) * 10) / 10 : null,
     lists: { ...data.lists, teams: ok }
   };
 }

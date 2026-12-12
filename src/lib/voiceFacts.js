@@ -121,9 +121,9 @@ export function homeFacts(projects, sum) {
   const live = rows.filter(r => r.st.key === 'live');
   return clean({
     open_now: live.length,
-    live: live.map(r => ({ project: r.p.name, teams: r.linked ? r.v : 'sheet not connected', target: r.target || null, percent_of_target: r.target && r.linked ? Math.round(r.v / r.target * 100) : null, new_this_week: r.s.weekNew || 0, closes: r.st.closes || null })),
+    live: live.map(r => ({ project: r.p.name, teams: r.linked ? r.v : 'sheet not connected', target: r.target || null, percent_of_target: r.target && r.linked ? Math.round(r.v / r.target * 1000) / 10 : null, new_this_week: r.s.weekNew || 0, closes: r.st.closes || null })),
     season_total_teams: live.reduce((n, r) => n + r.v, 0),
-    behind_half_target: live.filter(r => r.linked && r.pct !== null && r.pct < 0.5).sort((a, b) => a.pct - b.pct).map(r => ({ project: r.p.name, percent: Math.round(r.pct * 100) })),
+    behind_half_target: live.filter(r => r.linked && r.pct !== null && r.pct < 0.5).sort((a, b) => a.pct - b.pct).map(r => ({ project: r.p.name, percent: Math.round(r.pct * 1000) / 10 })),
     this_week_focus: decisionsOf(live).map(d => `${d.short}: ${d.text}`),
     website_messages: live.filter(r => r.s.questions).map(r => ({ project: r.p.name, this_week: r.s.questions.week, total: r.s.questions.total, waiting: r.s.questions.waiting || 0 })),
     coming_soon: rows.filter(r => r.st.key === 'soon' || r.st.key === 'unknown').map(r => ({ project: r.p.name, opens: r.st.opens || null, target: r.target || null, last_year: r.p.lastYear?.total || null })),

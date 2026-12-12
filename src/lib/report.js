@@ -148,7 +148,7 @@ export function projectsDoc(list, part = 'overview') {
     let h = `<div class="pl"><span>${logo ? `<img src="${esc(logo)}" alt="">` : ''}<span class="nm">${esc(p.name)}</span></span><span class="lv">${esc(lvl)}</span></div>`;
     if (part !== 'details') {
       const approved = d.matching ? d.matching.sure : d.autoFiltration?.counts?.passed;
-      h += `<div class="ks">${k(n(d.teams), unit)}${k(tgt ? `${Math.round((d.teams || 0) / tgt * 100)}%` : '—', 'of target' + (tgt ? ` (${n(tgt)})` : ''))}${approved != null ? k(n(approved), 'after filtration') : ''}${k(n(d.weekNew), 'new this week')}${k(d.girlsPct == null ? '—' : `${d.girlsPct}% · ${d.boysPct ?? 100 - d.girlsPct}%`, 'girls · boys')}</div>`;
+      h += `<div class="ks">${k(n(d.teams), unit)}${k(tgt ? `${Math.round((d.teams || 0) / tgt * 1000) / 10}%` : '—', 'of target' + (tgt ? ` (${n(tgt)})` : ''))}${approved != null ? k(n(approved), 'after filtration') : ''}${k(n(d.weekNew), 'new this week')}${k(d.girlsPct == null ? '—' : `${d.girlsPct}% · ${d.boysPct ?? 100 - d.girlsPct}%`, 'girls · boys')}</div>`;
       const f = focusOf(p, d);
       if (f.length) h += `<div class="focus"><b>This week's focus</b><ol>${f.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>`;
       if (d.byTrack && !d.byLevel) h += '<p><b>By class</b></p>' + kv(d.byTrack);

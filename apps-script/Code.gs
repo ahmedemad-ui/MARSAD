@@ -1154,8 +1154,8 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
     people: people || null,
     girls: gendered ? girls : null,
     boys: gendered ? boys : null,
-    girlsPct: gendered ? Math.round(girls / gendered * 100) : null,
-    boysPct: gendered ? Math.round(boys / gendered * 100) : null,
+    girlsPct: gendered ? Math.round(girls / gendered * 1000) / 10 : null,
+    boysPct: gendered ? Math.round((100 - girls / gendered * 100) * 10) / 10 : null, // boys = 100 − girls, so the two always add up
     byTrack: c.levels ? count_(paidRecs, function (t) { return t.track; }) : count_(paid, function (r) { return cleanTrack_(r[c.track]); }),
     byCountry: c.country ? count_(paid, function (r) { return String(r[c.country] || 'Not set').trim(); }) : {},
     byGovernorate: c.place ? count_(paid.filter(egypt), function (r) { return governorate_(r[c.place], r[c.city]); }) : {},

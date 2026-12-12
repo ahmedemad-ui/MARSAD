@@ -24,7 +24,7 @@ import { themeArt } from './themeArt.js';
 import { logoImg } from '../lib/logos.js';
 
 const DAY = 864e5;
-const pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
+const pct = (a, b) => (b ? Math.round(a / b * 1000) / 10 : 0);
 const fmtDay = s => new Date(s + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 function rows(map, { last = {}, limit = 12, drill = '', sort = true } = {}) {
