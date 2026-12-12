@@ -24,10 +24,11 @@ addEventListener('marsad:refreshed', e => {
 });
 export function lastRefText() {
   let t = null; try { t = localStorage.getItem(REF_KEY); } catch {}
-  if (!t) return `Last update: not yet · updates by itself every ${AUTO_MIN} min`;
+  if (!t) return `Updates by itself every ${AUTO_MIN} min`;
   let by = ''; try { by = localStorage.getItem(BY_KEY) || ''; } catch {}
-  const d = new Date(t), how = by === 'button' ? 'Refresh data button' : by === 'auto' ? 'automatic' : '';
-  return 'Last update: ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + (how ? ` (${how})` : '') + ` · updates by itself every ${AUTO_MIN} min`;
+  const d = new Date(t), today = d.toDateString() === new Date().toDateString();
+  const when = (today ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ') + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return `Last update ${when} · ` + (by === 'button' ? 'Refresh button' : `auto, every ${AUTO_MIN} min`);
 }
 
 export function topbar(active = '') {
