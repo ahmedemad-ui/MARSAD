@@ -19,7 +19,7 @@ export function renderSettings(root) {
       <label class="set-blk">Overview only — these people see the overview and nothing else. Tarek Salah and Mohamed Abboud are always included. Add more, one email per line<textarea id="vw" rows="3" placeholder="name@gie.xyz">${esc((a.viewers || []).join('\n'))}</textarea></label>
       <fieldset class="opennow" id="open"><legend>Open now — Management and the Team see only these projects. You (super admin) see all of them.</legend>
         ${PROJECTS.map(p => `<label class="check"><input type="checkbox" value="${p.id}" ${statusOf(p).key === 'live' ? 'checked' : ''}> ${esc(p.name)}</label>`).join('')}</fieldset>
-      <label class="check"><input type="checkbox" id="ht" ${a.hideTests ? 'checked' : ''}> Hide test registrations <span>GIE emails, and teams or schools named "test" or "GIE". Keep off while IT is testing.</span></label>
+      <label class="check"><input type="checkbox" id="ht" ${a.hideTests !== false ? 'checked' : ''}> Hide test registrations <span>GIE emails, and teams or schools named "test" or "GIE". On unless you turn it off (turn it off only while IT is testing).</span></label>
     </section>
     ${PROJECTS.map(p => {
       const s = getSettings(p.id), d = { ...(p.dates || {}), ...(s.dates || {}) };

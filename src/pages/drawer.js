@@ -96,7 +96,7 @@ export function openDrawer(opt) {
 
 // Common column renderers
 export const col = {
-  phone: { key: 'phone', label: 'Mobile', cls: 'nowrap', html: r => r.phone ? `<a href="tel:${esc(String(r.phone).replace(/[^+\d]/g, ''))}">${esc(r.phone)}</a>` : '' },
+  phone: { key: 'phone', label: 'Mobile', cls: 'nowrap', html: r => r.phone ? telLink(r.phone) : '' },
   email: { key: 'email', label: 'Email', html: r => r.email ? `<a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : '' },
   team: { key: 'team', label: 'Team' },
   supervisor: { key: 'supervisor', label: 'Supervisor' },
@@ -110,3 +110,6 @@ export const col = {
 export function copyText(text) {
   return navigator.clipboard?.writeText(text).then(() => true, () => false) ?? Promise.resolve(false);
 }
+
+// Some forms keep the 0 after +20 ("+20 01144467487"): show and dial it without that 0.
+export function telLink(n) { const t = String(n).replace(/^\+20\s*0(1\d)\s*/, '+20 $1 '); return `<a href="tel:${esc(t.replace(/[^+\d]/g, ''))}">${esc(t)}</a>`; }

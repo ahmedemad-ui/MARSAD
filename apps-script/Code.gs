@@ -648,7 +648,7 @@ function pdf_(name, html) {
 // Pure part (no Google services) — also run by tests/summarize.test.mjs
 // =====================================================================
 
-var TEST_WORD = /(^|[^a-z])(test|gie)([^a-z]|$)|تجرب[ةه]|تست/i;   // a team / person / school named "test", "GIE", or "تجربة"
+var TEST_WORD = /(^|[^a-z])(te+s+t+|gie)([^a-z]|$)|تجرب[ةه]|تست/i;   // a team / person / school named "test", "GIE", or "تجربة"
 
 // A row is a test when any email is @gie.xyz / @gie.ae (or starts with test@), or team / supervisor / school / org says "test" or "GIE".
 // Enabled by default so test rows never pollute live numbers.

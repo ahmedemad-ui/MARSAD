@@ -679,3 +679,6 @@ main.page{padding-bottom:120px}
 }
 
 .dw-panel>header>button,.dw-panel>header .ghost,.cm-panel>header>button{flex:none;align-self:flex-start;height:auto;min-height:40px}
+.v-type{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
+.v-type input{flex:1;min-width:0;height:38px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:inherit;padding:0 12px;font:400 14px Readex Pro,sans-serif}
+.v-type input:focus{outline:none;border-color:var(--ok)}

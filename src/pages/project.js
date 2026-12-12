@@ -15,7 +15,7 @@ import {
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num, loader } from './ui.js';
 import { metrics, NOTES, beforeAfter, daysSinceOpen, todayIso, approvedOf, LEVEL_NAMES } from '../lib/insight.js';
 import { infographic, infographicDoc, IG_CSS } from './infographic.js';
-import { openDrawer, col, copyText } from './drawer.js';
+import { openDrawer, col, copyText, telLink } from './drawer.js';
 import { openCompose } from './mail.js';
 import { reportDoc, reportMessage, today } from '../lib/report.js';
 import { session } from '../lib/auth.js';
@@ -91,15 +91,17 @@ function genderBody(m) {
 }
 
 // Governorates as Total + GP + STEM (one tappable row each). Falls back to one number when teams have no level.
-function govTable(list, limit = 12) {
-  const by = {};
-  for (const t of list) { const g = t.governorate; if (!g || g === 'Needs review') continue; const o = by[g] ||= { n: 0, GP: 0, STEM: 0 }; o.n++; if (t.level === 'GP' || t.level === 'STEM') o[t.level]++; }
+// Every governorate is shown, and teams whose governorate is not clear yet get their own last row, so the rows add up to the total.
+function govTable(list, limit = 30) {
+  const by = {}, unk = { n: 0, GP: 0, STEM: 0 };
+  for (const t of list) { const g = t.governorate; const o = (!g || g === 'Needs review') ? unk : (by[g] ||= { n: 0, GP: 0, STEM: 0 }); o.n++; if (t.level === 'GP' || t.level === 'STEM') o[t.level]++; }
   const rowsG = Object.entries(by).sort((a, b) => b[1].n - a[1].n).slice(0, limit);
+  if (unk.n) rowsG.push(['Needs review', unk]);
   if (!rowsG.length) return '<p class="ph">No governorates yet.</p>';
   const lv = rowsG.some(([, o]) => o.GP || o.STEM), top = Math.max(1, ...rowsG.map(([, o]) => o.n));
   return `<div class="gov-t${lv ? '' : ' one'}"><div class="gov-h"><span>Governorate</span><span>Total</span>${lv ? '<span>GP</span><span>STEM</span>' : ''}</div>
-    ${rowsG.map(([g, o]) => `<div class="gov-r drill" tabindex="0" role="button" data-drill="gov" data-v="${esc(g)}" aria-label="Show teams from ${esc(g)}">
-      <span class="k">${esc(g)}<i class="gov-bar"><i class="gp" style="width:${(lv ? o.GP : o.n) / top * 100}%"></i>${lv ? `<i class="st" style="width:${o.STEM / top * 100}%"></i>` : ''}</i></span>
+    ${rowsG.map(([g, o]) => `<div class="gov-r drill" tabindex="0" role="button" data-drill="gov" data-v="${esc(g)}" aria-label="Show teams from ${esc(g === 'Needs review' ? 'an unclear governorate' : g)}">
+      <span class="k">${esc(g === 'Needs review' ? 'Not clear yet (needs review)' : g)}<i class="gov-bar"><i class="gp" style="width:${(lv ? o.GP : o.n) / top * 100}%"></i>${lv ? `<i class="st" style="width:${o.STEM / top * 100}%"></i>` : ''}</i></span>
       <b>${num(o.n)}</b>${lv ? `<span class="gp-n">${num(o.GP)}</span><span class="st-n">${num(o.STEM)}</span>` : ''}</div>`).join('')}
     ${lv ? '<p class="axis gov-key"><span><i class="sw gp"></i>GP (university)</span><span><i class="sw st"></i>STEM (school)</span></p>' : ''}</div>`;
 }
@@ -272,7 +274,7 @@ export function renderProject(root, id) {
       const list = (data.lists?.issues || []).filter(x => !v || x.kinds.includes(v));
       const isSup = r => r.who === 'Supervisor';
       const whoText = r => isSup(r) ? 'Supervisor' : `Team member ${String(r.who).replace(/^Member\s*/i, '')}`;
-      const tel = (n) => n ? `<a href="tel:${esc(String(n).replace(/[^+\d]/g, ''))}">${esc(n)}</a>` : '<span class="mute">Not in the form</span>';
+      const tel = (n) => n ? telLink(n) : '<span class="mute">Not in the form</span>';
       const probsOf = r => r.problems.filter(t => !v || r.kinds[r.problems.indexOf(t)] === v);
       const hasId = r => r.kinds.includes('id');
       const cols = [col.team,

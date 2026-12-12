@@ -112,9 +112,10 @@ export const NOTES = {
         todo: m.promised ? `Prioritize converting the ${n(m.promised)} promised teams and expanding pipeline outreach.` : 'Build pipeline commitments from schools, universities, and training centers.' };
   },
   govs(m) {
-    const top = m.govs[0], all = m.govs.reduce((s, g) => s + g[1], 0);
+    const known = m.govs.filter(g => g[0] && g[0] !== 'Needs review'), unk = m.govs.filter(g => !g[0] || g[0] === 'Needs review').reduce((s, g) => s + g[1], 0);
+    const top = known[0], all = m.govs.reduce((s, g) => s + g[1], 0);
     if (!top) return { miss: 'No governorates yet.', means: '—', todo: 'Check the governorate column in the sheet.' };
-    return { miss: `${n(m.govs.length)} of 27 governorates so far.`, means: `${top[0]} gives ${pct(top[1], all)}% of the teams.`, todo: 'Plan outreach in the governorates with few or no teams.' };
+    return { miss: `${n(known.length)} of 27 governorates so far.`, means: `${top[0]} gives ${pct(top[1], all)}% of all teams${unk ? ` (${n(unk)} teams have no clear governorate yet)` : ''}.`, todo: 'Plan outreach in the governorates with few or no teams.' };
   },
   levels(m) {
     const g = m.byLevel?.GP || 0, s = m.byLevel?.STEM || 0;

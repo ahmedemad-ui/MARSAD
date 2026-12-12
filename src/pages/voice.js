@@ -44,7 +44,7 @@ function vSystem() {
     'TRUTH: every number must come from a tool. Never invent or estimate. If you are not sure what you heard, which project, which list or who to send to, ask ONE short question instead of guessing. Never act on half-heard words.',
     'BEFORE A TOOL: say a short polite line like "لحظة واحدة أراجع الأرقام" so there is no silence.',
     'NAVIGATION: when the user wants to see something, call open_view so the screen goes there, then answer briefly. Lists are opened one level deeper each time: project → list → (filter by class or governorate).',
-    'SENDING: send_report builds a PDF and emails it from the user\'s own Gmail. send_email sends a custom email (without PDF) to any email address or name the user gives. Both first return a confirmation card. Read the summary in one sentence (what, to whom) and ask "أبعت؟". Call again with confirmed=true only after a clear yes (تمام، أيوه، ابعت). If they change anything, call again without confirmed.',
+    'SENDING: send_report builds a PDF and emails it from the user\'s own Gmail. send_email sends a custom email (without PDF) to any email address or name the user gives. Both first return a confirmation card. Read the summary in one sentence (what, to whom) and ask "أبعت؟". Call again with confirmed=true only after a clear yes (تمام، أيوه، ابعت). If they change anything, call again without confirmed. If they say no (لأ، الغيها، متبعتش), call cancel_card.',
     'The email has a formal text and the user\'s name; never add your own sign-off.',
     'Robotics projects: a team has paid when it has an order ID. Idea projects: approved means the team is in the after-filtration sheet.',
     viewer ? 'THIS USER SEES THE OVERVIEW ONLY: never give names of supervisors, mobiles, emails, money, kits or questions, and never mention that more details exist. Only overview numbers and overview reports.' : 'This user may see everything, including More details (names, mobiles, money, kits, questions).',
@@ -83,7 +83,8 @@ function vDecls() {
         cc: { type: 'ARRAY', items: { type: 'STRING' } },
         subject: { type: 'STRING', description: 'Email subject' },
         body: { type: 'STRING', description: 'Email body text' },
-        confirmed: { type: 'BOOLEAN' } }, required: ['to', 'subject', 'body'] } }
+        confirmed: { type: 'BOOLEAN' } }, required: ['to', 'subject', 'body'] } },
+    { name: 'cancel_card', description: 'Cancel the send card on screen when the user says no (لأ، الغيها، متبعتش). Nothing is sent.' }
   ];
 }
 
@@ -126,6 +127,7 @@ function colsFor(list) {
 const topOf = (map, n = 3) => Object.entries(map || {}).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => ({ name: k, teams: v }));
 
 const TOOLS = {
+  cancel_card: async () => { const p = VO.pending; if (!p || p.card.state !== 'pending') return { status: 'no_open_card' }; p.card.state = 'cancelled'; VO.pending = null; render(); return { status: 'cancelled', note: 'Say in a few words that nothing was sent.' }; },
   async projects_overview() {
     const s = await summary();
     return { projects: VIS().map(p => { const st = statusOf(p), d = s[p.id] || {}; return { name: p.name, status: st.key === 'live' ? 'open' : 'closed', paid_teams: d.teams ?? null, target: targetOf(p) || null, new_this_week: d.weekNew ?? null }; }).filter(x => x.paid_teams != null || x.status === 'open') };
@@ -478,11 +480,15 @@ async function start() {
     VO.me = await getMe().catch(() => ({ viewer: true }));
     summary().catch(() => {}); // numbers ready before the first question
     const pid = (location.hash.match(/^#\/p\/([\w-]+)/) || [])[1]; if (pid) proj(pid).catch(() => {});
-    await Promise.all([VO.stream ? null : micOn(), connect()]);
+    // The mic is not required: if it fails, the session still works by typing (and the reason shows in the panel).
+    const mic = VO.stream ? Promise.resolve() : micOn().then(() => null, e => e);
+    await connect();
+    const micErr = await mic;
+    if (micErr) { VO.micP = null; VO.muted = true; }
     VO.lastAct = Date.now(); clearInterval(VO.idleT);
     // quiet for 2 minutes → pause (saves the free quota); one tap brings it back
     VO.idleT = setInterval(() => { if (VO.ready && !VO.sources.length && Date.now() - VO.lastAct > 120000) { end(); state('ended'); } }, 5000);
-    state('listening'); $('#vBtn')?.classList.add('live');
+    state('listening', micErr ? errText(micErr) + ' تقدر تكتب سؤالك تحت.' : undefined); $('#vBtn')?.classList.add('live');
     setTimeout(() => { if (VO.ready && !VO.muted && VO.stream && !VO.heard) state(VO.state, 'المايك متوصل بس مفيش صوت داخل منه. راجع صلاحية المايك لمرصد من إعدادات الجهاز.'); }, 4000);
     if (VO.saidEarly) VO.greeted = true;
     else if (!VO.greeted) { VO.greeted = true; const n = say(session()?.name) || firstName(session()?.name); sendText(`[The user just opened MARSAD Voice${pid ? ' on the ' + (vById(pid)?.name || '') + ' page' : ''}. Greet ${n || 'them'} politely in a few formal Egyptian Arabic words and ask how you can help. No numbers yet.]`); }
@@ -500,7 +506,7 @@ function errText(e) {
   if (/voice_not_configured/.test(m)) return 'المساعد الصوتي لسه مش متفعّل على السيرفر.';
   if (/voice_daily_limit/.test(m)) return 'وصلت للحد اليومي للمساعد الصوتي. يرجع بكرة.';
   if (/NotFound|no.*device/i.test(m)) return 'مفيش مايك متوصل بالجهاز.';
-  return 'مقدرتش أتوصل دلوقتي. جرّب تاني بعد شوية.';
+  return 'مقدرتش أتوصل دلوقتي. جرّب تاني بعد شوية.' + (m && m !== 'undefined' ? ' (' + m.slice(0, 60) + ')' : '');
 }
 
 /* ======================= panel ======================= */
@@ -530,6 +536,12 @@ function openPanel() {
   $('#vBtn').classList.add('on'); render();
   if (!['listening', 'speaking', 'thinking', 'connecting'].includes(VO.state)) start();
 }
+// Typed question: same session and tools as the voice; works without a mic.
+async function typed(t) {
+  if (!VO.ready) { if (VO.state !== 'connecting') await start(); else await new Promise(r => setTimeout(r, 1500)); if (!VO.ready) return; }
+  VO.cur = {}; line('me', t); VO.cur = {}; VO.lastAct = Date.now();
+  state('thinking'); sendText(t);
+}
 function closePanel() {
   VO.open = false; end(); $('#vBtn')?.classList.remove('on', 'live');
   const dock = $('#vDock'); dock?.classList.remove('in'); setTimeout(() => { if (!VO.open && dock) dock.hidden = true; }, 220);
@@ -545,7 +557,7 @@ export function mountVoice() {
   if ($('#vBtn')) return () => {};
   document.body.insertAdjacentHTML('beforeend', `<button id="vBtn" class="v-btn v-globe" type="button" aria-label="Talk to MARSAD"><canvas aria-hidden="true"></canvas><span class="v-tip">Talk to MARSAD</span></button>
     <aside id="vDock" class="v-dock" hidden aria-label="MARSAD Voice" dir="rtl"><header><div><b>MARSAD Voice</b><span class="v-state" aria-live="polite"></span></div><div><button class="ghost sm" id="vMute" type="button" hidden>Mute</button><button class="ghost sm" id="vX" type="button">Close</button></div></header>
-    <p class="v-note" hidden></p><div class="v-log" aria-live="polite"></div></aside>`);
+    <p class="v-note" hidden></p><div class="v-log" aria-live="polite"></div><form class="v-type" id="vForm" autocomplete="off"><input id="vText" type="text" dir="auto" placeholder="أو اكتب سؤالك هنا" aria-label="Type a message"><button class="primary sm" type="submit">Send</button></form></aside>`);
   const btn = $('#vBtn'), dock = $('#vDock'), stopGlobe = mountGlobe(btn);
   // the token is asked for as soon as the pointer comes near (saves ~1 s when you click)
   btn.addEventListener('pointerenter', () => { if (VO.pre || VO.ready) return; const p = voiceSession(); VO.pre = { p, at: Date.now() }; p.catch(() => { if (VO.pre?.p === p) VO.pre = null; }); });
@@ -557,5 +569,7 @@ export function mountVoice() {
     if (e.target.closest('[data-vno]') && VO.pending) { VO.pending.card.state = 'cancelled'; VO.pending = null; render(); sendText('[The user pressed Cancel on the card. Acknowledge in a few words.]'); return; }
     if (['ended', 'error'].includes(VO.state) && e.target.closest('.v-state')) start();
   });
+  $('#vForm').addEventListener('submit', e => { e.preventDefault(); const i = $('#vText'), t = i.value.trim(); if (t) { i.value = ''; typed(t); } });
+  $('#vText').addEventListener('keydown', e => e.stopPropagation());
   return () => { closePanel(); stopGlobe(); btn.remove(); dock.remove(); };
 }
