@@ -210,6 +210,16 @@ Whenever `apps-script/Code.gs` is updated:
 
 ---
 
+## 15. Released in `0.2.16` (Dec 12, on Ahmed's go «نزّل مرصاد»)
+Commits cedf070 → this one. Apps Script deployment **version 20** (19 is the rollback). Code.gs pasted whole from this commit.
+1. **Auto update every 15 min** (`warmAll`, `WARM_BASE_` 15, brake to 30 after 4 h of runs in a Cairo day). Every run rereads every open project (about 1 s each; a 3000-row × 118-column sheet reads in 2.4 s, measured Dec 12). The filtration update runs only when a registration sheet's row counts changed, and at least hourly (`warmRun_`, `WARM_FIL_` properties). A run stops starting new projects after 4 min. `installWarmTrigger()` also removes the old 10-min `autoUpdateFiltration` trigger (that function now just returns).
+2. **Last update line:** "Last update HH:MM · auto, every 15 min" or "· Refresh button" (`LAST_REFRESH_BY`). Loading screen after sign-in (`opening()` in login.js).
+3. **Percentages are whole numbers** everywhere (`pct()` in insight.js, capped at 99 below the target); parts that make a whole add to exactly 100 (`split100`, largest remainder; `genderPcts`). Backend girlsPct/boysPct whole too. Counts shown beside shares.
+4. **Infographic (analyst review):** no ring gauges or GP/STEM donut (they repeated the bars); target bars on one scale; KPI cards each with a comparison; titles state the takeaway; governorates and filtration full width; PDF gets real colours (no CSS variables); class colours #7C63FF #f47230 #00b894 #d28e05 (colour-blind check passed, no pink/blue).
+5. **Overview:** "registered today" card removed (it is in the speed card); coverage card only when there are promised teams; target cards say how many to go. A project with no sheet shows one "No registration sheet linked yet" card, never zeros (Deep Tech now).
+
+---
+
 ## 14. Released in `0.2.15` (Dec 12, on Ahmed's go)
 Commits b190a5d → this one. Pushing to `main` publishes the web, so push only with the release.
 Live: web + Windows from f5d7b9a (Actions 15:10 UTC+0), Mac by hand the same day, Apps Script deployment **version 19** (same `/exec` URL; edited in place, saved code matched the repo Code.gs except the 4 new helper functions sit on one line before `analysis_`). Version 18 is the rollback.

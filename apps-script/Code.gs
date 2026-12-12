@@ -504,7 +504,7 @@ function installAutoUpdate() {
 
 function installWarmTrigger(minutes) {
   var m = [1, 5, 10, 15, 30].indexOf(Number(minutes)) >= 0 ? Number(minutes) : WARM_BASE_; // the steps Apps Script allows
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'warmAll') ScriptApp.deleteTrigger(t); });
+  ScriptApp.getProjectTriggers().forEach(function (t) { var h = t.getHandlerFunction(); if (h === 'warmAll' || h === 'autoUpdateFiltration') ScriptApp.deleteTrigger(t); }); // the old 10-min filtration trigger is now part of warmAll
   ScriptApp.newTrigger('warmAll').timeBased().everyMinutes(m).create();
   return 'ok';
 }
