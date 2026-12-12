@@ -13,7 +13,7 @@ Change **only** what Ahmed asked for. Never remove, alter, restyle or "tidy" any
 
 ### 0.2 Live state right now
 - **Desktop app released:** `0.2.18` (Dec 13: the busiest day and its reasons, §0.4 / §17; Windows + Mac in `MARSAD-downloads`). Previous: `0.2.17` (the four agreed changes of §0.3). Do not bump `package.json` without Ahmed's yes (the bump builds Windows).
-- **Web app:** `https://ahmedemad-ui.github.io/MARSAD/`, live from commit `939d8d7` (pushes to `main` that touch `src/`, `public/`, `index.html`, `vite.config.js` or `package.json` redeploy the web; `.md` files do not).
+- **Web app:** `https://ahmedemad-ui.github.io/MARSAD/`, live from commit `415c5db` (0.2.18) (pushes to `main` that touch `src/`, `public/`, `index.html`, `vite.config.js` or `package.json` redeploy the web; `.md` files do not).
 - **Apps Script backend:** deployment **Version 32** "MARSAD 0.2.18 - governorate auto-fix (spellings, other members, school/university)", same `/exec` deployment. Rollback = **Version 31**. `verify_()`, `CLIENT_ID`, `Session.gs` (30-day sign-in) untouched — keep it that way.
 - **Web-only rounds after 0.2.16** (all live, no new installers): `53267ea` → `939d8d7` — gentle wording everywhere, first-N-days comparison with last year (no last-year final count anywhere), infographic fixes, After filtration before → after cards, orange review dot on anything still needing review, governorates fix themselves (spellings, other members' city, school/university name; `governorate_()` / `GOV_PLACES` in `Code.gs`), governorates after filtration sorted by pass rate.
 - Windows/Mac users get these web-side changes in the next desktop release only (0.2.17 when Ahmed says).
@@ -26,7 +26,7 @@ Ahmed asked Dec 12 22:46 and 23:02 (screenshots of the project page and Infograp
 4. **Reword the orange "Fewer than the days before (-32%)" title positively, in EVERY place it repeats** (it appears in more than one card/page — search the whole of `src/` and `Code.gs` for the string and its generator). His words: «العنوان متكرر هنا ومتكرر في حتة تانية خلي بالك برضه». Keep the number, say it gently (for example, what the recent days added), never "fewer".
 
 ### 0.4 High-registration days — BUILT in 0.2.18 (Dec 13, Ahmed: «فين تعديل اكتر يوم … واسبابه», «تحدد لينا سبب الزيادة بشكل ادق»)
-What was built is in §17. Ahmed, Dec 13: «الساعه مش هتفرق», so the registration-hour reason (3 below) is **not** used. A posts / ads log and reading Facebook or Instagram are **not** built; Ahmed is discussing them in the main chat. The original idea, for reference:
+What was built is in §17. Ahmed, Dec 13: «الساعه مش هتفرق», so the registration-hour reason (3 below) is **not** used. No posts / ads log and no Facebook or Instagram reading, ever, unless Ahmed asks again: he knows the post dates himself («انا اقدر اقلك او ابقى عارف اليوم اللي نزل فيه البوست»). The original idea, for reference:
 **High-registration days and why they happened.** Ahmed asked: «ونقدر نعرف سبب ليه التسجيل مرتفع في اليوم ده إزاي».
 - **Which day counts as high:** at least **double the project's own daily average** (registered teams per day since opening), with a **floor**: 10 teams for the big projects (IoT & Deep Tech Egypt, UAE, Safe AI Cup) and 3 for the robotics projects. Example: IoT averages about 8 a day → double is 16 → only 8 Dec (17 teams) counts. Robotics averages about 1 a day → the floor of 3 decides. Ahmed asked «يعني هنثبت ١٠ و ٣ صح؟» — confirm the two floors with him before building.
 - **What to show:** only the top day, plus a small collapsible arrow "Show all high days".
@@ -52,7 +52,7 @@ What was built is in §17. Ahmed, Dec 13: «الساعه مش هتفرق», so t
 
 ## 1. Current Version & Sync Status
 
-- **Latest released version on `origin/main`:** `0.2.18` (§17) (web live from `939d8d7`, backend Version 32 — see §0.2)
+- **Latest released version on `origin/main`:** `0.2.18` (§17) (web live from `415c5db`, backend Version 32 — see §0.2)
 - **Previous version:** `0.2.17`
 - **Web app (phones + browsers):** `https://ahmedemad-ui.github.io/MARSAD/` — built by `.github/workflows/pages.yml` on every push to `main`.
 - **Downloads (always the latest):** Windows `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-Setup.exe` · Mac `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-mac.dmg`. The repo is public, so Actions minutes are free: Mac is built on GitHub (Actions → Release → Run workflow, "mac" ticked).
