@@ -212,6 +212,7 @@ Whenever `apps-script/Code.gs` is updated:
 
 ## 14. Released in `0.2.15` (Dec 12, on Ahmed's go)
 Commits b190a5d → this one. Pushing to `main` publishes the web, so push only with the release.
+Live: web + Windows from f5d7b9a (Actions 15:10 UTC+0), Mac by hand the same day, Apps Script deployment **version 19** (same `/exec` URL; edited in place, saved code matched the repo Code.gs except the 4 new helper functions sit on one line before `analysis_`). Version 18 is the rollback.
 1. **Voice numbers = screen numbers:** `src/lib/voiceFacts.js` builds every number the voice says with the same functions the screens use (`insight.js` exports). Viewer copy carries no names, emails or mobiles. Tested in `tests/voiceFacts.test.mjs`.
 2. **Voice email on the web:** if the Gmail permission isn't ready, the card asks for one tap on Send (browsers block the Google popup unless it comes from a tap).
 3. **Voice connect:** backend `voiceSession_` now returns `model` from `liveModel_()` (ported from Pulse: newest Live model the key can use, cached 6 h, `GEMINI_LIVE_MODEL` property overrides); the client tries it first. Run `voiceSelfTest()` in the Apps Script editor to see which model it picks.
