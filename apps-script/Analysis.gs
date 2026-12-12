@@ -27,7 +27,7 @@ function analysisFacts_(id, p, c) {
     if (keys.length) {
       var p0 = keys[0].split('-'), start = new Date(+p0[0], +p0[1] - 1, +p0[2]), now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       var day = Math.max(1, Math.round((today - start) / 864e5) + 1), at = ly.cum.all[Math.min(day, ly.cum.all.length) - 1];
-      f.lastYear = ly.total; f.lastYearFinalBeforeFiltering = ly.total; f.dayOfSeason = day; f.lastYearSameDay = at;
+      f.lastYear = ly.total; f.dayOfSeason = day; f.lastYearSameDay = at;
       if (day < 14) { delete f.newWeekBefore; delete f.weekChange; }   // the week before was not a full open week: no week-on-week comparison
       f.pctOfLastYear = null; f.lastYearPctOfTarget = target ? pct_(ly.total, target) : null;
     }
@@ -102,7 +102,7 @@ function pmpFallbackAnalysis_(f) {
   (f.levels || []).forEach(function (l) { if (l.teams >= l.targetLow) S.push(l.level + ' has ' + n(l.teams) + ' teams and already passed its ' + n(l.targetLow) + ' low target.'); });
   if (f.girlsPct != null) S.push('Girls are ' + f.girlsPct + '% of members (' + n(f.girls) + ' of ' + n(f.girls + f.boys) + ').');
   if (f.approved != null && f.approved > 0) S.push(n(f.approved) + ' of ' + n(f.teams) + ' teams are approved (' + f.approvalRatePct + '%).');
-  if (f.lastYearSameDay != null) L.push('On day ' + n(f.dayOfSeason) + ' since the first registration: ' + n(f.teams) + ' teams this season against ' + n(f.lastYearSameDay) + ' on the same day last season (before filtering); last season ended with ' + n(f.lastYear) + '.');
+  if (f.lastYearSameDay != null) L.push('In the first ' + n(f.dayOfSeason) + ' days of registration: ' + n(f.teams) + ' teams this season, against ' + n(f.lastYearSameDay) + ' teams in the first ' + n(f.dayOfSeason) + ' days of last season; last season ended with ' + n(f.lastYear) + ' teams.');
   else if (f.lastYear) L.push('Last year closed at ' + n(f.lastYear) + ' teams; this season is at ' + n(f.teams) + ' (' + f.pctOfLastYear + '% of last year so far).');
   if (f.members) L.push(n(f.members) + ' student members registered so far, ' + f.membersPerTeam + ' per team on average.');
   if (f.governoratesWithTeams) L.push('Teams come from ' + f.governoratesWithTeams + ' of Egypt\'s ' + f.egyptGovernorates + ' governorates.');
@@ -141,20 +141,20 @@ function analysis_(id, fresh) {
   try { p = project_(id); } catch (e) {}
   if (!p) return emptyAnalysis_(id, c, c.sheet ? 'no data could be read from the registration sheet' : 'registration sheet not connected yet');
   if (!p.teams && !p.pending) return emptyAnalysis_(id, c, 'no teams registered yet');
-  var key = 'ai9:' + id + ':' + [p.teams, p.pending, p.weekNew, p.funnel && p.funnel[1] ? p.funnel[1].n : '', p.people].join('-');
+  var key = 'ai10:' + id + ':' + [p.teams, p.pending, p.weekNew, p.funnel && p.funnel[1] ? p.funnel[1].n : '', p.people].join('-');
   if (!fresh) { var hit = cache.get(key); if (hit) return JSON.parse(hit); }
   var facts = analysisFacts_(id, p, c), base = pmpFallbackAnalysis_(facts);
   // Under 10 registrations there is nothing to analyse beyond the plain numbers: the data engine says it exactly.
   if ((p.teams || 0) + (p.pending || 0) < 10) { base.teams = p.teams; cache.put(key, JSON.stringify(base), 43200); return base; }
   delete facts.lastYearPctOfTarget;
   var prompt = 'You are a senior data analyst (PMP) writing for a manager who is a data analyst himself. Project data for "' + facts.project + '" (a GIE student competition, Egypt):\n'
-    + JSON.stringify(facts) + '\n(lastYear is last season\'s final team count before filtering; compare this season\'s teams only with lastYearSameDay — last season on the same day since the first registration — never with the final count, and never call it a share of a target.)\n\nRULES — a line that breaks one is deleted automatically:\n'
+    + JSON.stringify(facts) + '\n(lastYear is last season\'s final team count. lastYearSameDay is the TOTAL number of teams last season registered in its first dayOfSeason days. Compare this season\'s teams only with lastYearSameDay, always written as a total over the first days of registration, like \'56 teams in the first 7 days of registration vs 7 teams in last year\'s first 7 days\' — never \'on the same day\', never with the final count, never as a share of a target. Never mention filtering.)\n\nRULES — a line that breaks one is deleted automatically:\n'
     + '1. Every line must contain at least one number copied exactly from the data above, and no number that is not in the data. Do not compute new numbers; the shares, gaps and changes you may need are already in the data.\n'
     + '2. Say only what the data shows. No claims about things it does not contain (social media, marketing, sponsors\' interest, quality of ideas, satisfaction, support, history before last year).\n'
     + '3. No praise words or filler (excellent, strong, robust, impressive, leverage, ecosystem, responsiveness, momentum, baseline). State the fact and what it means.\n'
     + '4. weaknesses: the biggest gaps, each with its size. fix and grow: one concrete action each — who or where to act on, and the number it moves (e.g. "Call the 2 unpaid teams…").\n'
     + '5. Whole-number percentages only. ' + (facts.kind === 'ideas' ? 'This competition takes no payment: never mention payment. ' : '') + 'Teams not approved yet did not pass filtration yet; never call them pending payment. An empty breakdown is not a weakness.\n'
-    + '6. Short lines (max 25 words), plain English. Never write the data field names (like dayOfSeason or sharePct): say day 7, last year on the same day, or a share of teams in %.\n'
+    + '6. Short lines (max 25 words), plain English. Never write the data field names (like dayOfSeason or sharePct): say the first 7 days of registration, the first 7 days of last year, or a share of teams in %.\n'
     + 'Return JSON: {"headline": "one line with the key numbers", "strengths": [2-4], "legacy": [1-3: what this season adds to last year, with numbers], "weaknesses": [2-4], "fix": [2-4], "grow": [2-3]}';
   var a;
   try {

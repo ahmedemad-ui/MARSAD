@@ -38,14 +38,13 @@ export function renderHome(root) {
         <span class="logo">${logoImg(r.p)}</span>
         <span class="nm">${esc(r.p.name)}</span>
         ${r.linked ? `<span class="big">${num(r.v)}</span>
-        <span class="of">${r.p.kind === 'robotics' ? 'paid teams' : 'teams'}${r.target ? ' · of ' + num(r.target) + ' target · ' + pct(r.v, r.target) + '%' : ' registered'}</span>
+        <span class="of">${r.p.kind === 'robotics' ? 'paid teams' : 'teams registered'}${r.target ? ` · ${pct(r.v, r.target)}% of the target (${num(r.target)} ${r.p.kind === 'robotics' ? 'paid teams' : 'teams'})` : ''}</span>
         ${r.target ? bar(r.v, r.target, r.sd ? null : r.p.lastYear?.total) : ''}
-        ${r.sd ? `<span class="of">Last year on the same day (day ${num(r.sd.day)}): <b>${num(r.sd.at.all)}</b> · before filtering</span>
-        <span class="of ex">${r.v - r.sd.at.all >= 0 ? `${num(r.v - r.sd.at.all)} more` : `${num(r.sd.at.all - r.v)} fewer`} than last year after ${num(r.sd.day)} days of registration. The bar is filled up to the low end of the target (${num(r.target)}).</span>`
-          : r.target && r.p.lastYear?.total ? `<span class="of">White mark = last year (${num(r.p.lastYear.total)})</span>` : ''}
-        ${r.p.kind === 'robotics' && r.s.pending ? `<span class="wk warnt">+${num(r.s.pending)} registered, not paid yet</span>` : ''}` : `<span class="big dim">—</span>
+        ${r.sd ? `<span class="of ex">${num(r.v)} teams registered in the first ${num(r.sd.day)} days of registration. Last year's first ${num(r.sd.day)} days: ${num(r.sd.at.all)} teams, so ${r.v - r.sd.at.all >= 0 ? `${num(r.v - r.sd.at.all)} teams more` : `${num(r.sd.at.all - r.v)} teams fewer`} this year. The bar is full at the minimum target (${num(r.target)} teams).</span>`
+          : r.target && r.p.lastYear?.total ? `<span class="of">White line = last year's final count (${num(r.p.lastYear.total)} ${r.p.kind === 'robotics' ? 'paid teams' : 'teams'})</span>` : ''}
+        ${r.p.kind === 'robotics' && r.s.pending ? `<span class="wk warnt">+${num(r.s.pending)} ${r.s.pending === 1 ? 'team' : 'teams'} registered but not paid yet</span>` : ''}` : `<span class="big dim">—</span>
         <span class="of">Registration sheet not connected yet</span>`}
-        ${r.s.weekNew ? `<span class="wk">+${num(r.s.weekNew)} this week</span>` : ''}
+        ${r.s.weekNew ? `<span class="wk">+${num(r.s.weekNew)} ${r.s.weekNew === 1 ? 'team' : 'teams'} in the last 7 days</span>` : ''}
       </a>`;
     const smallCard = (r, line) => `<a class="pcard small" href="#/p/${r.p.id}">
         <span class="logo">${logoImg(r.p)}</span>
@@ -60,24 +59,25 @@ export function renderHome(root) {
       <div class="grid live-grid">${live.map(liveCard).join('') || '<p class="empty">No project is open right now.</p>'}</div>
 
       <div class="grid q-grid">
-        ${qcard({ q: 'This week\'s focus', desc: 'Top 3 actions from the live numbers.', body: decisions.length ? `<ol class="decisions">${decisions.map(d => `<li><a href="#/p/${d.id}">${esc(d.short)}</a> — ${esc(d.text)}</li>`).join('')}</ol>` : '<p class="ok">✓ Nothing urgent this week.</p>',
+        ${qcard({ q: 'This week\'s focus', desc: 'The 3 most urgent things to do now, picked from today\'s numbers.', body: decisions.length ? `<ol class="decisions">${decisions.map(d => `<li><a href="#/p/${d.id}">${esc(d.short)}</a> — ${esc(d.text)}</li>`).join('')}</ol>` : '<p class="ok">✓ Nothing urgent this week.</p>',
           info: 'Picked from the live numbers of the open projects, most urgent first: unanswered website messages, teams that have not paid, ideas to check, teams to check by hand, a track far behind its target, a sharp weekly drop, a sheet not connected, then the girls / boys balance.', cls: 'wide' })}
       </div>
       <div class="grid home-kpis">
-        ${qcard({ q: 'How many joined this season?', desc: 'Teams registered across all open projects.', body: `<span class="big">${num(season)}</span><span class="of">teams</span>`, take: (() => { const lk = live.filter(r => r.linked && r.target), tg = lk.reduce((t, r) => t + r.target, 0), got = lk.reduce((t, r) => t + r.v, 0);
-          return tg ? `${num(got)} of a combined ${num(tg)} target (${Math.round(got / tg * 100)}%). ${live.map(r => r.p.short + ' ' + (r.linked ? num(r.v) : 'not connected')).join(' · ')}` : live.map(r => r.p.short + ' ' + (r.linked ? num(r.v) : 'not connected')).join(' · '); })(),
+        ${qcard({ q: 'How many joined this season?', desc: 'Teams registered so far this season, in all the projects open now.', body: `<span class="big">${num(season)}</span><span class="of">teams</span>`, take: (() => { const lk = live.filter(r => r.linked && r.target), tg = lk.reduce((t, r) => t + r.target, 0), got = lk.reduce((t, r) => t + r.v, 0);
+          const each = live.map(r => r.p.short + ': ' + (r.linked ? `${num(r.v)} ${r.p.kind === 'robotics' ? 'paid teams' : 'teams'}` : 'sheet not connected')).join(' · ');
+          return tg ? `${num(got)} teams of a combined target of ${num(tg)} teams (${pct(got, tg)}%). ${each}` : each; })(),
           info: 'Counts teams in projects that are open now. Closed projects are not included. Robotics projects (like SeaPerch) count paid teams only; the others count every registered team.' })}
-        ${qcard({ q: 'Which projects are behind?', desc: 'Open projects under half of their target.', body: behind.length || unlinked.length ? `<ul class="list">${behind.map(r => `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><b>${Math.round(r.pct * 100)}%</b></li>`).join('')}${unlinked.map(r => `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><span class="of">sheet not connected</span></li>`).join('')}</ul>` : '<p class="ok">✓ All open projects are on track.</p>', take: behind.length ? `Push registration for ${behind[0].p.short} first.` : unlinked.length ? 'Connect the missing sheets to see their numbers.' : 'No action needed now.', info: 'Target = the target in Settings, or last year + 10% when none is set.' })}
+        ${qcard({ q: 'Which projects are behind?', desc: 'Open projects that have less than half of their target so far.', body: behind.length || unlinked.length ? `<ul class="list">${behind.map(r => `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><b>${Math.round(r.pct * 100)}%</b></li>`).join('')}${unlinked.map(r => `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><span class="of">sheet not connected</span></li>`).join('')}</ul>` : '<p class="ok">✓ All open projects are on track.</p>', take: behind.length ? `Start with ${behind[0].p.short}: it is the furthest from its target (${Math.round(behind[0].pct * 100)}%).` : unlinked.length ? 'Connect the missing sheets to see their numbers.' : 'No action needed now.', info: 'Target = the target in Settings, or last year + 10% when none is set.' })}
         ${qcard({ q: 'What closes next?', desc: 'Registration deadlines coming up.', body: closing.length ? `<ul class="list">${closing.map(r => `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><b>${new Date(r.st.closes).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</b></li>`).join('')}</ul>` : '<p class="ph">Add closing dates in Settings.</p>' })}
       </div>
       <div class="grid q-grid">
         ${qcard({ q: 'Messages from the websites', desc: 'Contact us messages of the open projects. Tap a project to read and reply.', cls: 'wide',
-          body: (() => { const ms = live.filter(r => r.s.questions); return ms.length ? `<ul class="list msgs">${ms.map(r => { const q = r.s.questions; return `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><span>${num(q.week)} this week · ${num(q.total)} total</span><b class="${q.waiting ? 'warnt' : ''}">${num(q.waiting ?? 0)} waiting</b><span class="okt">${num(q.replied ?? 0)} answered${q.auto ? ` (${num(q.auto)} auto)` : ''}</span></li>`; }).join('')}</ul>` : '<p class="ph">No website messages yet.</p>'; })(),
+          body: (() => { const ms = live.filter(r => r.s.questions); return ms.length ? `<ul class="list msgs">${ms.map(r => { const q = r.s.questions; return `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><span>${num(q.week)} messages this week · ${num(q.total)} messages in total</span><b class="${q.waiting ? 'warnt' : ''}">${num(q.waiting ?? 0)} waiting for a reply</b><span class="okt">${num(q.replied ?? 0)} answered${q.auto ? ` (${num(q.auto)} auto)` : ''}</span></li>`; }).join('')}</ul>` : '<p class="ph">No website messages yet.</p>'; })(),
           info: 'Counted from the day MARSAD first saw each message (the form has no date). Answered = replied from MARSAD, by hand or automatically.' })}
       </div>
 
       ${soon.length ? `<h2 class="sec">Coming soon</h2>
-      <div class="grid small-grid">${soon.map(r => smallCard(r, `${r.st.label} · target ${num(r.target)} · last year ${num(r.p.lastYear?.total)}`)).join('')}</div>` : ''}
+      <div class="grid small-grid">${soon.map(r => smallCard(r, `${r.st.label} · target ${num(r.target)} teams · last year's final count ${num(r.p.lastYear?.total)} teams`)).join('')}</div>` : ''}
 
       ${done.length ? `<h2 class="sec">Completed</h2>
       <div class="grid small-grid">${done.map(r => smallCard(r, `${r.st.label}${r.p.lastYear?.total ? ' · final ' + num(r.s.teams || r.p.lastYear.total) + ' teams' : ''}`)).join('')}</div>` : ''}

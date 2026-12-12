@@ -49,8 +49,20 @@ const BASE_IG = `
 .ig .note{width:100%;max-width:none;margin-top:14px;padding-top:12px;font-size:12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .ig .note div{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07)}
 .ig .note b{font-size:11px;text-transform:uppercase;letter-spacing:.06em}
-.ig .kx{font-size:11.5px;margin:-6px 0 16px;line-height:1.5}
-.ig .row.tg{margin-bottom:2px}
+.ig .kx{font-size:11.5px;margin:0 0 6px;line-height:1.5}
+.ig details.ex{margin:2px 0 10px}
+.ig details.ex>summary{cursor:pointer;list-style:none;font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:6px;padding:4px 0;user-select:none}
+.ig details.ex>summary::-webkit-details-marker{display:none}
+.ig details.ex>summary::before{content:'';width:0;height:0;border-left:6px solid currentColor;border-top:4.5px solid transparent;border-bottom:4.5px solid transparent;transition:transform .15s}
+.ig details.ex[open]>summary::before{transform:rotate(90deg)}
+.ig details.ex .note{margin-top:8px;padding-top:8px}
+.ig .kxd{margin:-6px 0 14px}
+.ig .tgr{padding:12px 0 10px;border-bottom:1px solid rgba(127,127,160,.22)}
+.ig .tgh{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14.5px;margin-bottom:8px}
+.ig .tgr .trk{position:relative;border-radius:99px;overflow:hidden}
+.ig .tgr .trk i{position:absolute;inset:0 auto 0 0;border-radius:99px}
+.ig .tg1{height:14px}.ig .tg2{height:8px;margin-top:6px}.ig .tg2 i{background:#7c84a8}
+.ig .tgl{margin:4px 0 0;font-size:12px;line-height:1.45}.ig .tgl.sm{margin-top:6px;font-size:11.5px}.ig .tgl.lead{margin:0 0 2px}
 .ig .sub{margin:0 0 10px 148px;font-size:11.5px}
 .ig .lyl i{border-radius:2px}
 .ig .ft{font-size:10.5px;padding-top:10px;margin-top:8px;display:flex;justify-content:space-between}
@@ -61,7 +73,8 @@ export const IG_SCREEN_CSS = BASE_IG + `
 .ig{color:var(--ink);--ig-all:#C7CBEA;--ig-all2:rgba(199,203,234,.38)}
 .ig .hd{background:rgba(255,255,255,.04);border:1px solid var(--line)}
 .ig .kpi,.ig .ch{background:rgba(255,255,255,.028);border:1px solid var(--line)}
-.ig .kpi span,.ig .ch .q,.ig .gauge small,.ig .lg,.ig .note b,.ig .ft,.ig .kx,.ig .sub{color:var(--mute)}
+.ig .kpi span,.ig .ch .q,.ig .gauge small,.ig .lg,.ig .note b,.ig .ft,.ig .kx,.ig .sub,.ig details.ex>summary,.ig .tgl{color:var(--mute)}
+.ig .tgl.now{color:var(--ink)}
 .ig .trk{background:rgba(255,255,255,.08)}
 .ig .trk em.hi,.ig .lg em.hi{background:#fff}
 .ig .donut-leg div,.ig .note,.ig .ft{border-color:var(--line)}
@@ -79,7 +92,9 @@ export const IG_PDF_CSS = BASE_IG + `
 .ig .hd{background:linear-gradient(135deg,#0f172a,#1e1b4b);color:#fff}
 .ig .kpi{background:${C.bg};border:1px solid ${C.line}}
 .ig .ch{background:#fff;border:1px solid ${C.line}}
-.ig .kpi span,.ig .ch .q,.ig .gauge small,.ig .lg,.ig .note b,.ig .ft,.ig .kx,.ig .sub{color:${C.soft}}
+.ig .kpi span,.ig .ch .q,.ig .gauge small,.ig .lg,.ig .note b,.ig .ft,.ig .kx,.ig .sub,.ig .tgl{color:${C.soft}}
+.ig .tgl.now{color:${C.ink}}
+.ig details.ex>summary{display:none}
 .ig .trk{background:#eef2f7}
 .ig .trk em.hi,.ig .lg em.hi{background:${C.ink}}
 .ig .donut-leg div{border-bottom:1px dashed ${C.line}}
@@ -93,7 +108,9 @@ export const IG_PDF_CSS = BASE_IG + `
 `;
 
 const note = x => x ? `<div class="note"><div><b>Missing</b><span>${esc(x.miss)}</span></div><div><b>Meaning</b><span>${esc(x.means)}</span></div><div><b>Action</b><span>${esc(x.todo)}</span></div></div>` : '';
-const chart = (title, q, body, nt) => `<section class="ch"><h3>${esc(title)}</h3><p class="q">${esc(q)}</p>${body}${note(nt)}</section>`;
+// The explanation and the next step stay folded until the arrow is tapped (always open in the emailed PDF).
+const fold = (inner, label = 'Explanation') => `<details class="ex"><summary>${esc(label)}</summary>${inner}</details>`;
+const chart = (title, q, body, nt) => `<section class="ch"><h3>${esc(title)}</h3>${fold(`<p class="q">${esc(q)}</p>${note(nt)}`, nt ? 'Explanation and next step' : 'Explanation')}${body}</section>`;
 
 function donutChart(parts) {
   const tot = parts.reduce((s, x) => s + x.v, 0) || 1;
@@ -187,14 +204,15 @@ export function infographic(p, data, who = '') {
   out.push(`<div class="hd"><div><span class="mk">M A R S A D · VISUAL ANALYTICS</span><h2>${esc(p.name)}</h2></div><div class="dt">${esc(m.phase)}<br>${esc(when)}</div></div>`);
 
   const sd = m.sd, dly = sd ? m.v - sd.at.all : 0;
+  const d7 = sd ? `${num(Math.max(1, sd.day - 6))}–${num(sd.day)}` : '';
   out.push(`<div class="kpis">
-    <div class="kpi"><div><b>${num(m.v)}</b><span>${esc(m.unit)}${sd ? '' : m.last != null ? ` · last year ${num(m.last)}` : ''}</span></div></div>
-    <div class="kpi"><div><b>${m.target ? pct(m.v, m.target) + '%' : '—'}</b><span>${m.target ? `of target (${num(m.v)} of ${num(m.target)})` : 'No target set'}</span></div></div>
-    <div class="kpi"><div><b>${num(sd ? sd.thisWeek : m.weekNew)}</b><span>New in the last 7 days · ${sd ? `last year ${num(sd.week.all)} in the same days` : m.daysOpen != null && m.daysOpen < 14 ? `opened ${num(m.daysOpen)} day${m.daysOpen === 1 ? '' : 's'} ago` : `${num(m.prev || 0)} the 7 days before`}</span></div></div>
-    ${sd ? `<div class="kpi"><div><b>${dly >= 0 ? '+' : '−'}${num(Math.abs(dly))}</b><span>vs last year on day ${num(sd.day)} (${num(m.v)} vs ${num(sd.at.all)}, before filtering)</span></div></div>`
+    <div class="kpi"><div><b>${num(m.v)}</b><span>${sd ? `${esc(m.unit)} registered so far` : `${esc(m.unit)}${m.last != null ? ` · last year ${num(m.last)}` : ''}`}</span></div></div>
+    <div class="kpi"><div><b>${m.target ? pct(m.v, m.target) + '%' : '—'}</b><span>${m.target ? `of the ${m.range ? 'minimum ' : ''}target (${num(m.v)} of ${num(m.target)} ${esc(m.unit)})` : 'No target set'}</span></div></div>
+    <div class="kpi"><div><b>${num(sd ? sd.thisWeek : m.weekNew)}</b><span>${sd ? `new ${esc(m.unit)} in days ${d7} of registration · last year's days ${d7}: ${num(sd.week.all)} ${esc(m.unit)}` : `New in the last 7 days · ${m.daysOpen != null && m.daysOpen < 14 ? `opened ${num(m.daysOpen)} day${m.daysOpen === 1 ? '' : 's'} ago` : `${num(m.prev || 0)} the 7 days before`}`}</span></div></div>
+    ${sd ? `<div class="kpi"><div><b>${dly >= 0 ? '+' : '−'}${num(Math.abs(dly))}</b><span>${esc(m.unit)} ${dly >= 0 ? 'more' : 'fewer'} than last year's first ${num(sd.day)} days (${num(m.v)} ${esc(m.unit)} vs ${num(sd.at.all)} ${esc(m.unit)})</span></div></div>`
       : `<div class="kpi"><div><b>${m.girlsPct != null ? `${m.girlsPct}%` : (m.people ? num(m.people) : '—')}</b><span>${m.girlsPct != null ? `Girls (${num(m.girls)} of ${num(m.gendered ?? m.people)} members)` : 'Members'}</span></div></div>`}
   </div>
-  <p class="kx">Teams = unique teams registered, with test rows and repeated teams removed. % of target = teams ÷ ${m.range ? 'the low end of the target' : 'the target'}${m.target ? ` (${num(m.target)})` : ''}. ${sd ? `Last 7 days = days ${num(Math.max(1, sd.day - 6))}–${num(sd.day)} since registration opened, today included. Last year is compared on the same day since opening, before filtering.` : 'Last 7 days = the last 7 days, today included.'}</p>`);
+  ${fold(`<p class="kx">Teams = unique teams registered, with test rows and repeated teams removed. % of target = teams ÷ ${m.range ? 'the minimum target' : 'the target'}${m.target ? ` (${num(m.target)} teams)` : ''}. ${sd ? `Days ${d7} = the ${num(Math.min(7, sd.day))} days up to today since registration opened, today included. Last year is compared over its own first ${num(sd.day)} days of registration (the total of those days).` : 'Last 7 days = the last 7 days, today included.'}</p>`, 'How these numbers are counted').replace('class="ex"', 'class="ex kxd"')}`);
 
   const gpN = m.byLevel?.GP || 0, stN = m.byLevel?.STEM || 0, restN = Math.max(0, m.v - gpN - stN);
   const split = [{ v: gpN, c: C.gp }, { v: stN, c: C.stem }, { v: restN, c: C.all }];
@@ -203,7 +221,7 @@ export function infographic(p, data, who = '') {
   // Each bar is drawn against ITS OWN target (its own scale), and every row says "now / target" in words.
   const vs = (v, a, b) => `${num(v)} / ${range(a, b)} (${pct(v, a)}%)`;
   const scaleOf = (...x) => Math.max(1, ...x.filter(y => y != null)) * 1.05;
-  const marks = (ly) => `<p class="lg"><span><em class="lo"></em>Target low end</span><span><em class="hi"></em>Target high end</span>${ly ? '<span><em class="ly"></em>Last year\'s final count</span>' : ''}</p>`;
+  const marks = (ly) => `<p class="lg"><span><em class="lo"></em>Minimum target</span><span><em class="hi"></em>Maximum target</span>${ly ? '<span><em class="ly"></em>Last year\'s final count</span>' : ''}</p>`;
   const segLegend = (gpN || stN) ? `<p class="lg"><span><i style="background:${C.gp}"></i>${esc(LEVEL_NAMES.GP)}</span><span><i style="background:${C.stem}"></i>${esc(LEVEL_NAMES.STEM)}</span>${restN ? `<span><i style="background:${C.all}"></i>No track yet (${num(restN)})</span>` : ''}</p>` : '';
   const anyLy = m.last != null || m.lastByLevel?.GP != null || m.lastByLevel?.STEM != null;
   // One scale for every row (a shorter bar always means fewer teams); each row's lines are its own target.
@@ -219,26 +237,31 @@ export function infographic(p, data, who = '') {
 
   const tgtLow = m.range ? m.range.low : m.target;
   if (sd && m.range) {
-    // Each bar fills toward ITS OWN low target; the high end is written, not drawn; the grey mark is last year on the same day.
+    // Each bar fills toward ITS OWN low target; the high end is written, not drawn; the grey mark is last year's first N days.
+    const u = esc(m.unit), dd = num(sd.day);
+    // Two bars per row on one scale (a full bar = that row's minimum target): this year's first N days, then last year's first N days.
     const row = (label, v, lo, hi, ly, color) => {
-      const w = x => Math.min(100, x / Math.max(1, lo) * 100);
-      return `<div class="row tg"><span class="k">${esc(label)}</span><div class="trk"><i style="width:${w(v)}%;background:${color}"></i><em class="ly" style="left:calc(${w(ly)}% - 1px)"></em></div><span class="n">${num(v)} of ${num(lo)} <small>${pct(v, lo)}%</small></span></div>
-        <p class="sub">High end ${num(hi)} (${pct(v, hi)}%) · last year on day ${num(sd.day)}: ${num(ly)} · ${v - ly >= 0 ? `${num(v - ly)} more now` : `${num(ly - v)} fewer now`}</p>`;
+      const w = x => Math.max(1.5, Math.min(100, x / Math.max(1, lo) * 100));
+      return `<div class="tgr"><div class="tgh"><b>${esc(label)}</b></div>
+        <div class="trk tg1"><i style="width:${w(v)}%;background:${color}"></i></div><p class="tgl now">This year (first ${dd} days): <b>${num(v)} ${u} · ${pct(v, lo)}% of target</b></p>
+        <div class="trk tg2"><i style="width:${w(ly)}%"></i></div><p class="tgl">Last year (first ${dd} days): <b>${num(ly)} ${u} · ${pct(ly, lo)}% of target</b></p>
+        <p class="tgl sm">Target ${num(lo)}–${num(hi)} ${u} · ${v < lo ? `${num(lo - v)} ${u} still needed` : 'target reached'}</p></div>`;
     };
     const P = m.range.parts;
-    out.push(chart(`${pct(m.v, m.range.low)}% of the target's low end after ${num(sd.day)} days`,
-      `Each bar is full at the low end of its own target. The grey mark on each bar is where last year was on the same day (day ${num(sd.day)}), before filtering.`,
-      row('All teams', m.v, m.range.low, m.range.high, sd.at.all, C.all) + row(LEVEL_NAMES.GP, gpN, P.GP[0], P.GP[1], sd.at.GP, C.gp) + row(LEVEL_NAMES.STEM, stN, P.STEM[0], P.STEM[1], sd.at.STEM, C.stem)
-        + `<p class="lg"><span><em class="ly"></em>Last year on day ${num(sd.day)}, before filtering</span><span>Last year's final: ${num(sd.total)} (GP ${num(sd.byLevel.GP)} · STEM ${num(sd.byLevel.STEM)}), same target</span></p>`,
+    out.push(chart('How close are we to the target?',
+      `A full bar = that row's target (its lower number). % of target = teams ÷ that number. The coloured bar is this year's teams in the first ${dd} days of registration; the grey bar under it is last year's teams in its own first ${dd} days, on the same scale.`,
+      `<p class="tgl lead">Teams registered in the first ${dd} days of registration, this year and last year. A full bar = the target (its lower number).</p>`
+        + row('All teams', m.v, m.range.low, m.range.high, sd.at.all, C.all) + row(LEVEL_NAMES.GP, gpN, P.GP[0], P.GP[1], sd.at.GP, C.gp) + row(LEVEL_NAMES.STEM, stN, P.STEM[0], P.STEM[1], sd.at.STEM, C.stem)
+        + `<p class="tgl">Last year ended with ${num(sd.total)} teams (GP ${num(sd.byLevel.GP)} teams · STEM ${num(sd.byLevel.STEM)} teams), with the same target.</p>`,
       NOTES.target(m)));
-  } else out.push(chart(tgtLow ? `${pct(m.v, tgtLow)}% of the target so far` : 'Teams against target', `% = teams so far ÷ ${m.range ? 'the low end of the target' : 'the target'}. All bars share one scale; the lines on each row are that row's own target${m.weeksLeft != null ? ` · ${num(m.weeksLeft)} weeks left` : ''}.`,
+  } else out.push(chart(tgtLow ? `${pct(m.v, tgtLow)}% of the target so far` : 'Teams against target', `% = teams so far ÷ ${m.range ? 'the minimum target' : 'the target'}. All bars share one scale; the lines on each row are that row's own target${m.weeksLeft != null ? ` · ${num(m.weeksLeft)} weeks left` : ''}.`,
     targetBars,
     NOTES.target(m)));
 
   const tw = p.kind === 'robotics' ? 'paid teams' : 'teams';
-  out.push(chart(m.prev ? `${num(m.weekNew)} new ${tw} this week, ${m.weekNew >= m.prev ? 'up' : 'down'} from ${num(m.prev)}` : `${num(m.weekNew)} new ${tw} in the last 7 days`, `Each day's new ${tw}, and the running total since ${days[0] ? new Date(days[0][0] + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'opening'}. Last 7 days: ${num(m.weekNew)}${m.prev ? ` (the 7 days before: ${num(m.prev)})` : ''}${sd ? `; the same days last year: ${num(sd.week.all)}` : ''}.`,
+  out.push(chart(m.prev ? `${num(m.weekNew)} new ${tw} this week, ${m.weekNew >= m.prev ? 'up' : 'down'} from ${num(m.prev)}` : `${num(m.weekNew)} new ${tw} in the last 7 days`, `Each day's new ${tw}, and the running total since ${days[0] ? new Date(days[0][0] + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'opening'}. Last 7 days: ${num(m.weekNew)}${m.prev ? ` (the 7 days before: ${num(m.prev)})` : ''}${sd ? `; days ${num(Math.max(1, sd.day - 6))}–${num(sd.day)} of last year's registration: ${num(sd.week.all)} teams` : ''}.`,
     trendSvg(days, tw), NOTES.speed(m)));
-  if (sd) out.push(chart(`Running total: ${num(m.v)} this year vs ${num(sd.at.all)} last year on day ${num(sd.day)}`, lyLinesText(sd, m.v), lyLines(sd, { word: tw }), NOTES.vsLast(m)));
+  if (sd) out.push(chart(`Running total: ${num(m.v)} teams in our first ${num(sd.day)} days vs ${num(sd.at.all)} teams in last year's first ${num(sd.day)} days`, lyLinesText(sd, m.v), lyLines(sd, { word: tw }), NOTES.vsLast(m)));
 
   const halves = [];
   if (!(m.byLevel && (m.byLevel.GP || m.byLevel.STEM)) && Object.keys(data.byTrack || {}).length) {
@@ -288,4 +311,4 @@ export function infographic(p, data, who = '') {
 export const IG_CSS = IG_SCREEN_CSS;
 /** The infographic as a printable light-background page (for PDF export). */
 // PDF makers do not all read CSS variables inside SVG, so the PDF gets the real colours.
-export const infographicDoc = (p, data, who) => `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:10mm}body{margin:0;background:#fff}${IG_PDF_CSS}</style></head><body>${infographic(p, data, who).replaceAll('var(--ig-all2)', '#cbd5e1').replaceAll('var(--ig-all)', '#475569')}</body></html>`;
+export const infographicDoc = (p, data, who) => `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:10mm}body{margin:0;background:#fff}${IG_PDF_CSS}</style></head><body>${infographic(p, data, who).replaceAll('var(--ig-all2)', '#cbd5e1').replaceAll('var(--ig-all)', '#475569').replaceAll('<details class="ex', '<details open class="ex')}</body></html>`;

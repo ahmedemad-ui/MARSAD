@@ -113,31 +113,31 @@ export const NOTES = {
     if (!m.target) return { miss: 'No target set for this project.', means: 'We cannot say if we are ahead or behind.', todo: 'Add the target in Settings.' };
     const left = Math.max(0, m.target - m.v);
     return left
-      ? { miss: `${n(left)} ${m.unit} to reach ${m.range ? 'the low end of the target' : 'the target'}${m.range ? ` (${n(m.range.high - m.v)} to the high end)` : ''}.`,
-        means: m.sd ? `Last year, before filtering, had ${n(m.sd.at.all)} teams on day ${n(m.sd.day)} and ended with ${n(m.sd.total)}: ${m.sd.afterPct}% of its teams came after day ${n(m.sd.day)}. Its busiest 7 days were ${m.sd.peak.fromText} to ${m.sd.peak.toText} (${n(m.sd.peak.n)} teams).` : 'Most teams usually register in the last weeks, so early numbers look small.',
+      ? { miss: `${n(left)} ${m.unit} still needed to reach ${m.range ? `the minimum target (${n(m.range.low)} ${m.unit})` : `the target (${n(m.target)} ${m.unit})`}${m.range ? `, and ${n(m.range.high - m.v)} ${m.unit} to reach the maximum target (${n(m.range.high)} ${m.unit})` : ''}.`,
+        means: m.sd ? `Last year, the first ${n(m.sd.day)} days of registration brought ${n(m.sd.at.all)} teams in total, and the season ended with ${n(m.sd.total)} teams: ${m.sd.afterPct}% of its teams registered after its first ${n(m.sd.day)} days. Its busiest 7 days were ${m.sd.peak.fromText} to ${m.sd.peak.toText} (${n(m.sd.peak.n)} teams).` : 'Most teams usually register in the last weeks, so early numbers look small.',
         todo: m.promised ? `Follow up the ${n(m.promised)} promised teams in the pipeline, and keep outreach going.` : 'Keep outreach going every week — do not wait for the last-minute rush.' }
-      : { miss: 'Nothing — the target is reached.', means: m.range && m.v < m.range.high ? `${n(m.range.high - m.v)} more reach the high end of the range.` : 'We are above target.', todo: 'Keep the quality high and watch duplicates.' };
+      : { miss: 'Nothing — the target is reached.', means: m.range && m.v < m.range.high ? `${n(m.range.high - m.v)} ${m.unit} more reach the maximum target (${n(m.range.high)} ${m.unit}).` : 'We are above target.', todo: 'Keep the quality high and watch duplicates.' };
   },
   level(m, key) {
     const r = m.range?.parts?.[key], v = m.byLevel?.[key] || 0;
     if (!r) return null;
     return v >= r[0]
-      ? { miss: v >= r[1] ? 'Nothing — above the range.' : `${n(r[1] - v)} to the high end (${n(r[1])}).`, means: `${LEVEL_NAMES[key]} is on target.`, todo: 'Shift some outreach to the other level if it is behind.' }
-      : { miss: `${n(r[0] - v)} more ${key} teams needed to reach the target (${n(r[0])}).`, means: `${LEVEL_NAMES[key]} is ${pct(v, r[0])}% of the way.`, todo: key === 'GP' ? 'Reach universities: graduation-project supervisors and student clubs.' : 'Reach schools: STEM schools and science teachers.' };
+      ? { miss: v >= r[1] ? 'Nothing — above the range.' : `${n(r[1] - v)} teams more reach the maximum target (${n(r[1])} teams).`, means: `${LEVEL_NAMES[key]} is on target.`, todo: 'Shift some outreach to the other level if it is behind.' }
+      : { miss: `${n(r[0] - v)} more ${key} teams needed to reach the minimum target (${n(r[0])} teams).`, means: `${LEVEL_NAMES[key]} has ${pct(v, r[0])}% of its minimum target so far (${n(v)} of ${n(r[0])} teams).`, todo: key === 'GP' ? 'Reach universities: graduation-project supervisors and student clubs.' : 'Reach schools: STEM schools and science teachers.' };
   },
   perDay(m) {
     return { miss: m.todayNew ? 'Nothing today — registrations are flowing in.' : 'No new registrations recorded today yet.',
-      means: `${n(m.todayNew)} today · average ${m.perDay}/day over ${n(m.daysOpen)} day(s) since launch.`,
+      means: `${n(m.todayNew)} teams today · an average of ${m.perDay} teams a day over the ${n(m.daysOpen)} days since registration opened.`,
       todo: 'Share today’s registration link with pending supervisors and active school partners.' };
   },
   speed(m) {
     if (m.daysOpen < 14) return { miss: `Registration opened ${n(m.daysOpen)} day${m.daysOpen === 1 ? '' : 's'} ago — too soon for a week-on-week view.`, means: 'The day-by-day bars above are the fair comparison for now; student competitions usually surge near the deadline.', todo: 'Keep outreach steady and check again once two full weeks have passed.' };
     if (m.change == null) return { miss: 'Baseline week still building.', means: `Currently in ${m.phase} — student competitions typically surge late in the cycle.`, todo: 'Focus on pipeline outreach and follow-up; avoid judging early linear run-rate alone.' };
     const small = Math.abs(m.change) <= 2 || (m.changePct != null && Math.abs(m.changePct) < 10);
-    if (small) return { miss: 'About the same pace as the 7 days before.', means: `${m.change >= 0 ? '+' : ''}${n(m.change)} vs the 7 days before, too small to call a trend.`, todo: 'Keep outreach steady; look again next week.' };
-    return m.change > 0 ? { miss: 'Nothing — momentum is picking up.', means: `Up ${n(m.change)}${m.changePct ? ` (+${m.changePct}%)` : ''} vs the 7 days before.`, todo: 'Double down on the channels driving this week’s surge.' }
-      : m.change < 0 ? { miss: `${n(-m.change)} fewer than prior 7 days.`, means: `Normal S-curve dip during ${m.phase} before the closing wave.`, todo: 'Trigger targeted reminders to interested centers and unpaid teams.' }
-        : { miss: 'Flat week-over-week pace.', means: `Steady acquisition in ${m.phase}.`, todo: 'Convert warm pipeline leads to build pre-deadline momentum.' };
+    if (small) return { miss: 'About the same pace as the 7 days before.', means: `${m.change >= 0 ? '+' : ''}${n(m.change)} teams compared with the 7 days before, too small to call a trend.`, todo: 'Keep outreach steady; look again next week.' };
+    return m.change > 0 ? { miss: 'Nothing — momentum is picking up.', means: `${n(m.change)} teams more${m.changePct ? ` (+${m.changePct}%)` : ''} than the 7 days before.`, todo: 'Double down on the channels driving this week’s surge.' }
+      : m.change < 0 ? { miss: `${n(-m.change)} teams fewer than the 7 days before.`, means: `Normal S-curve dip during ${m.phase} before the closing wave.`, todo: 'Trigger targeted reminders to interested centers and unpaid teams.' }
+        : { miss: 'The same number of teams as the 7 days before.', means: `Steady acquisition in ${m.phase}.`, todo: 'Convert warm pipeline leads to build pre-deadline momentum.' };
   },
   pipelineCoverage(m) {
     if (!m.target) return { miss: 'No target set for this project.', means: 'Set a target in Settings to compute variance and coverage.', todo: 'Add the target in Settings.' };
@@ -151,7 +151,7 @@ export const NOTES = {
     const top = known[0], sum = m.govs.reduce((s, g) => s + g[1], 0), all = Math.max(sum, m.v || 0), unclear = Math.max(unk, all - sum + unk);
     if (!top) return { miss: 'No governorates yet.', means: '—', todo: 'Check the governorate column in the sheet.' };
     // Same base as the chart title (all teams), so the two numbers never disagree.
-    return { miss: `${n(known.length)} of 27 governorates so far.`, means: `${top[0]} gives ${pct(top[1], all)}% of all teams${unclear ? ` (${n(unclear)} teams have no clear governorate yet)` : ''}.`, todo: 'Plan outreach in the governorates with few or no teams.' };
+    return { miss: `Teams came from ${n(known.length)} of Egypt's 27 governorates so far.`, means: `${top[0]} gives ${pct(top[1], all)}% of all teams${unclear ? ` (${n(unclear)} teams have no clear governorate yet)` : ''}.`, todo: 'Plan outreach in the governorates with few or no teams.' };
   },
   levels(m) {
     const g = m.byLevel?.GP || 0, s = m.byLevel?.STEM || 0;
@@ -162,7 +162,7 @@ export const NOTES = {
   girls(m) {
     if (m.girlsPct == null) return { miss: 'Genders are not filled yet.', means: '—', todo: 'Check the gender columns in the form.' };
     const gap = Math.abs((m.girlsPct ?? 0) - (m.boysPct ?? 0));
-    return { miss: m.genderMissing ? `${n(m.genderMissing)} members have no gender in the form.` : (gap <= 10 ? 'Nothing — girls and boys are close to even.' : `${gap} points between girls and boys.`),
+    return { miss: m.genderMissing ? `${n(m.genderMissing)} members have no gender in the form.` : (gap <= 10 ? 'Nothing — girls and boys are close to even.' : `Girls and boys differ by ${gap} percentage points.`),
       means: m.girls && m.boys ? (m.girls < m.boys ? `About 1 girl for every ${Math.round(m.boys / m.girls)} boys.` : m.girls > m.boys ? `About 1 boy for every ${Math.round(m.girls / m.boys)} girls.` : 'As many girls as boys.') : `Girls ${m.girlsPct}% (${n(m.girls)}) · Boys ${m.boysPct ?? '—'}% (${m.boys != null ? n(m.boys) : '—'}).`,
       todo: m.girlsPct < 40 ? 'Reach girls’ schools and women-in-tech groups.' : m.boysPct != null && m.boysPct < 40 ? 'Reach boys’ schools and tech clubs.' : 'Keep the balance in the next outreach.' };
   },
@@ -170,9 +170,9 @@ export const NOTES = {
   vsLast(m) {
     const sd = m.sd; if (!sd) return null;
     const d = m.v - sd.at.all, w = sd.thisWeek - sd.week.all;
-    return { miss: d >= 0 ? `No gap with last year on the same day: ${n(d)} more teams than last year had on day ${n(sd.day)}.` : `${n(-d)} teams fewer than last year on day ${n(sd.day)}.`,
-      means: `Last year ${n(sd.at.all)} of its ${n(sd.total)} teams (${pct(sd.at.all, sd.total)}%) had registered by day ${n(sd.day)}, so being ahead now does not yet mean the target is safe.`,
-      todo: w < 0 ? `This week is ${n(-w)} behind the same week last year: push the outreach this week.` : 'Keep the weekly outreach going; last year most teams came in the late weeks.' };
+    return { miss: d >= 0 ? `No gap with last year: ${n(m.v)} teams in our first ${n(sd.day)} days of registration, ${n(d)} teams more than the ${n(sd.at.all)} teams of last year's first ${n(sd.day)} days.` : `${n(-d)} teams fewer than last year: ${n(m.v)} teams in our first ${n(sd.day)} days of registration vs ${n(sd.at.all)} teams in last year's first ${n(sd.day)} days.`,
+      means: `Last year's first ${n(sd.day)} days brought ${n(sd.at.all)} of its ${n(sd.total)} teams (${pct(sd.at.all, sd.total)}%), so being ahead now does not yet mean the target is safe.`,
+      todo: w < 0 ? `Our last 7 days brought ${n(-w)} teams fewer than the same 7 days of last year's season: contact schools and universities again this week.` : 'Keep contacting schools and universities every week; last year most teams registered in the late weeks.' };
   },
   filtration(m) {
     if (m.approved == null) return { miss: 'The after-filtration sheet is not linked.', means: 'We cannot compare before and after.', todo: 'Add its link in Settings.' };
@@ -254,15 +254,15 @@ export function decisionsOf(live) {
     if (!r.linked) { out.push({ id, short, score: 40, text: 'Connect its registration sheet so its numbers show here.' }); continue; }
     const q = s.questions || {};
     if (q.waiting) out.push({ id, short, score: 90 + q.waiting, text: `Answer ${pl(q.waiting, 'waiting website message', 'waiting website messages')}.` });
-    if (p.kind === 'robotics' && s.pending) out.push({ id, short, score: 70 + s.pending, text: `Follow up ${pl(s.pending, 'registered team that has', 'registered teams that have')} not paid yet.` });
-    if (s.ideaToCheck) out.push({ id, short, score: 65 + s.ideaToCheck, text: `Review ${pl(s.ideaToCheck, 'idea', 'ideas')} marked in “MARSAD check” in the filtration sheet.` });
+    if (p.kind === 'robotics' && s.pending) out.push({ id, short, score: 70 + s.pending, text: `Call or message the ${pl(s.pending, 'team that registered but has', 'teams that registered but have')} not paid yet, and remind them to pay.` });
+    if (s.ideaToCheck) out.push({ id, short, score: 65 + s.ideaToCheck, text: `Open the filtration sheet and decide on ${pl(s.ideaToCheck, 'team idea', 'team ideas')} marked “MARSAD check” (MARSAD is not sure the idea fits the topic): keep the row or delete it.` });
     if (s.toCheck) out.push({ id, short, score: 60 + s.toCheck, text: `Check ${pl(s.toCheck, 'team', 'teams')} by hand in More details → Data checks.` });
     const range = p.target?.range;
     if (range && s.byLevel) for (const [lv, [lo]] of Object.entries(range)) {
       const n = s.byLevel[lv] || 0;
-      if (lo && n < lo * 0.25) out.push({ id, short, score: 55, text: `${lv} has ${fmt(n)} of ${fmt(lo)} teams — push ${lv} registration.` });
+      if (lo && n < lo * 0.25) out.push({ id, short, score: 55, text: lv === 'GP' ? `Only ${fmt(n)} of ${fmt(lo)} university graduation-project (GP) teams so far (${Math.round(n / lo * 100)}%): contact universities and student activity clubs this week to bring more GP teams.` : lv === 'STEM' ? `Only ${fmt(n)} of ${fmt(lo)} school (STEM) teams so far (${Math.round(n / lo * 100)}%): contact STEM schools and their teachers this week to bring more school teams.` : `Only ${fmt(n)} of ${fmt(lo)} ${lv} teams so far (${Math.round(n / lo * 100)}%): reach out this week to bring more ${lv} teams.` });
     }
-    if (s.prevWeekNew >= 5 && (s.weekNew || 0) < s.prevWeekNew * 0.6) out.push({ id, short, score: 50, text: `Registrations slowed: ${fmt(s.weekNew || 0)} this week vs ${fmt(s.prevWeekNew)} the week before.` });
+    if (s.prevWeekNew >= 5 && (s.weekNew || 0) < s.prevWeekNew * 0.6) out.push({ id, short, score: 50, text: `Registrations slowed: ${fmt(s.weekNew || 0)} teams this week vs ${fmt(s.prevWeekNew)} teams the week before. Send a reminder to schools and universities this week.` });
     if (s.girlsPct != null && s.people >= 20 && (s.girlsPct < 35 || s.girlsPct > 65)) {
       const low = s.girlsPct < 35 ? 'girls' : 'boys', share = low === 'girls' ? s.girlsPct : 100 - s.girlsPct;
       out.push({ id, short, score: 30, text: `${low === 'girls' ? 'Girls' : 'Boys'} are only ${share}% of members — reach more ${low}.` });

@@ -24,21 +24,21 @@ export function lyLines(sd, { word = 'teams' } = {}) {
     <text x="${L - 6}" y="${T + ch + 4}" font-size="10.5" text-anchor="end" fill="currentColor" fill-opacity=".6">0</text>
     ${ticks.map(t => `<text x="${x(t).toFixed(1)}" y="${H - 12}" font-size="10.5" text-anchor="middle" fill="currentColor" fill-opacity=".6">Day ${t}</text>`).join('')}
     <line x1="${x(sd.day).toFixed(1)}" y1="${T}" x2="${x(sd.day).toFixed(1)}" y2="${T + ch}" stroke="currentColor" stroke-opacity=".3" stroke-dasharray="2 3"/>
-    <text x="${(x(sd.day) - 6).toFixed(1)}" y="${T - 5}" font-size="10.5" text-anchor="end" fill="currentColor" fill-opacity=".75">Today = day ${num(sd.day)}</text>
+    <text x="${(x(sd.day) - 6).toFixed(1)}" y="${T - 5}" font-size="10.5" text-anchor="end" fill="currentColor" fill-opacity=".75">Today = day ${num(sd.day)} of registration</text>
     <polyline points="${pts(last)}" fill="none" stroke="${LAST}" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round"/>
     <polyline points="${pts(thisCum)}" fill="none" stroke="${NOW}" stroke-width="2.5" stroke-linejoin="round"/>
     <circle cx="${x(sd.day).toFixed(1)}" cy="${y(lyAtDay).toFixed(1)}" r="4" fill="${LAST}"/>
     <circle cx="${x(sd.day).toFixed(1)}" cy="${y(nowV).toFixed(1)}" r="4.5" fill="${NOW}"/>
-    ${label(x(sd.day) + 8, y(nowV) - 6, `${num(nowV)} this year`, NOW)}
-    ${label(x(sd.day) + 8, Math.min(y(lyAtDay) + 16, T + ch - 4), `${num(lyAtDay)} last year`, LAST)}
-    ${N > sd.day + 3 ? `<circle cx="${x(N).toFixed(1)}" cy="${y(lyEnd).toFixed(1)}" r="3.5" fill="${LAST}"/>${label(x(N) + 6, y(lyEnd) + 4, num(lyEnd), LAST)}` : ''}
+    ${label(x(sd.day) + 8, y(nowV) - 6, `${num(nowV)} ${word} this year`, NOW)}
+    ${label(x(sd.day) + 8, Math.min(y(lyAtDay) + 16, T + ch - 4), `${num(lyAtDay)} ${word} last year`, LAST)}
+    ${N > sd.day + 3 ? `<circle cx="${x(N).toFixed(1)}" cy="${y(lyEnd).toFixed(1)}" r="3.5" fill="${LAST}"/>${label(x(N) + 6, y(lyEnd) + 4, `${num(lyEnd)} ${word}`, LAST)}` : ''}
   </svg>
-  <p class="lg lyl"><span><i style="background:${NOW}"></i>This year: ${num(nowV)} ${word} by day ${num(sd.day)}</span><span><i style="background:${LAST}"></i>Last year: ${num(lyAtDay)} by day ${num(sd.day)}, ${num(lyEnd)} by day ${num(N)}, ${num(sd.total)} at the end (day ${num(sd.seasonDays)})</span></p>`;
+  <p class="lg lyl"><span><i style="background:${NOW}"></i>This year: ${num(nowV)} ${word} in total in the first ${num(sd.day)} days</span><span><i style="background:${LAST}"></i>Last year: ${num(lyAtDay)} ${word} in total in the first ${num(sd.day)} days, ${num(lyEnd)} ${word} in the first ${num(N)} days, ${num(sd.total)} ${word} at the end (after ${num(sd.seasonDays)} days)</span></p>`;
 }
 
 /** One plain sentence under the chart: what the two lines say. */
 export function lyLinesText(sd, v) {
   if (!sd) return '';
   const d = v - sd.at.all, open = sd.days[0] ? new Date(sd.days[0][0] + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-  return `Day 1 is the day registration opened (this year ${open}; last year ${sd.openedText}, its first registration). On day ${num(sd.day)} we have ${num(v)} teams and last year had ${num(sd.at.all)}, ${d >= 0 ? `${num(d)} more this year` : `${num(-d)} fewer this year`}. Last year ended with ${num(sd.total)} teams on ${sd.closedText}, so ${sd.afterPct}% of its teams came after day ${num(sd.day)}. Both years are counted before filtering, with test rows and repeated teams removed.`;
+  return `Day 1 is the day registration opened (this year ${open}; last year ${sd.openedText}, its first registration). Our first ${num(sd.day)} days of registration brought ${num(v)} teams in total; last year's first ${num(sd.day)} days brought ${num(sd.at.all)} teams, so ${d >= 0 ? `${num(d)} teams more this year` : `${num(-d)} teams fewer this year`}. Last year ended with ${num(sd.total)} teams on ${sd.closedText}, so ${sd.afterPct}% of its teams registered after its first ${num(sd.day)} days. Test rows and repeated teams are removed in both years.`;
 }

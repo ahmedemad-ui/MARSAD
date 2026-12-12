@@ -108,8 +108,8 @@ function filterRules(p, af) {
 const big = (v, drill, cls = '', val = '') => `<button type="button" class="big drill ${cls}" data-drill="${drill}"${val ? ` data-v="${esc(val)}"` : ''} aria-label="Show who">${v}</button>`;
 function rbar(v, lo, hi, last) {
   const max = Math.max(v, hi, last || 0, 1), at = x => Math.min(100, x / max * 100);
-  return `<div class="bar rng" role="img" aria-label="${num(v)} of ${num(lo)} to ${num(hi)}"><i style="width:${at(v)}%"></i><em class="lo" style="left:${at(lo)}%" title="Low end ${num(lo)}"></em><em class="hi" style="left:${at(hi)}%" title="High end ${num(hi)}"></em>${last ? `<em class="ly" style="left:${at(last)}%" title="Last year ${num(last)}"></em>` : ''}</div>
-    <p class="rkey"><span><i class="lo"></i>Target low end ${num(lo)}</span><span><i class="hi"></i>High end ${num(hi)}</span>${last ? `<span><i class="ly"></i>Last year ${num(last)}</span>` : ''}</p>`;
+  return `<div class="bar rng" role="img" aria-label="${num(v)} of ${num(lo)} to ${num(hi)}"><i style="width:${at(v)}%"></i><em class="lo" style="left:${at(lo)}%" title="Minimum target ${num(lo)} teams"></em><em class="hi" style="left:${at(hi)}%" title="High end ${num(hi)}"></em>${last ? `<em class="ly" style="left:${at(last)}%" title="Last year ${num(last)}"></em>` : ''}</div>
+    <p class="rkey"><span><i class="lo"></i>Minimum target ${num(lo)} teams</span><span><i class="hi"></i>Maximum target ${num(hi)} teams</span>${last ? `<span><i class="ly"></i>Last year's final count ${num(last)} teams</span>` : ''}</p>`;
 }
 
 export function renderProject(root, id) {
@@ -388,23 +388,23 @@ export function renderProject(root, id) {
 
   function overviewCards(srcData, { filtered = false } = {}) {
     const m = metrics(p, srcData), v = m.v, sd = !filtered ? metrics(p, data).sd : null;
-    // Last year is compared on the same day since opening and before filtering only (its own card below),
-    // so no "last year's final count" mark on the target bars when last year is read from its tab.
-    const last = data.lastYearLive ? null : m.last;
+    // Overview: last year is compared over the first N days of registration (its own card below), so no
+    // "last year's final count" mark on the Overview target bars. After filtration keeps its mark (last year's final count).
+    const last = filtered || !data.lastYearLive ? m.last : null;
     const topTrack = Object.entries(srcData.byTrack || {}).sort((a, b) => b[1] - a[1])[0];
     const cards = [];
 
     if (m.range) {
       const R = m.range, P = R.parts;
-      cards.push(qcard({ q: filtered ? 'Approved total vs target' : 'Total target', desc: `${filtered ? 'Approved teams' : 'All teams'} against this year’s range: ${num(R.low)}–${num(R.high)} (GP ${P.GP[0]}–${P.GP[1]} + STEM ${P.STEM[0]}–${P.STEM[1]}).`,
-        body: `${big(num(v), 'teams')}<span class="of">of ${num(R.low)}–${num(R.high)} · ${pct(v, R.low)}% of the low end${v < R.low ? ` · ${num(R.low - v)} to go` : ''}</span>${rbar(v, R.low, R.high, last)}`,
-        info: `Total target = GP target + STEM target (${num(R.low)}–${num(R.high)}). % = teams so far ÷ the low end (${num(R.low)}).${last ? ` Grey mark = last year (${num(last)}).` : ''}`,
+      cards.push(qcard({ q: filtered ? 'Approved total vs target' : 'Total target', desc: `${filtered ? 'Teams that passed filtration' : 'All registered teams'} against this year’s target of ${num(R.low)} to ${num(R.high)} teams (GP ${P.GP[0]}–${P.GP[1]} teams + STEM ${P.STEM[0]}–${P.STEM[1]} teams).`,
+        body: `${big(num(v), 'teams')}<span class="of">${pct(v, R.low)}% of the minimum target (${num(R.low)} teams)${v < R.low ? ` · ${num(R.low - v)} teams still needed` : ''}</span>${rbar(v, R.low, R.high, last)}`,
+        info: `Total target = GP target + STEM target (${num(R.low)} to ${num(R.high)} teams). % = teams so far ÷ the minimum target (${num(R.low)} teams).${last ? ` Grey line = last year's final count (${num(last)} teams).` : ''}`,
         note: NOTES.target(m) }));
       ['GP', 'STEM'].forEach(k => {
         const r = P[k], lv = m.byLevel?.[k] || 0, ly = last ? m.lastByLevel?.[k] : null;
-        cards.push(qcard({ q: filtered ? `${k} approved vs target` : `${k} target`, desc: k === 'GP' ? 'University teams (graduation projects).' : 'School teams (STEM).',
-          body: `${big(num(lv), 'level', lv >= r[0] ? 'good' : '', k)}<span class="of">of ${r[0]}–${r[1]} · ${pct(lv, r[0])}% of the low end</span>${rbar(lv, r[0], r[1], ly)}`,
-          info: `Teams whose school/university track is ${k}. Target: ${r[0]}–${r[1]}. % = ${k} teams ÷ ${r[0]}.${ly && last ? ` Last year: ${num(ly)}.` : ''}`,
+        cards.push(qcard({ q: filtered ? `${k} approved vs target` : `${k} target`, desc: `${filtered ? 'Teams that passed filtration' : 'Registered teams'} from ${k === 'GP' ? 'universities (graduation projects)' : 'schools (STEM)'}, against a target of ${r[0]} to ${r[1]} teams.`,
+          body: `${big(num(lv), 'level', lv >= r[0] ? 'good' : '', k)}<span class="of">${pct(lv, r[0])}% of the minimum target (${r[0]} teams)${lv < r[0] ? ` · ${num(r[0] - lv)} teams still needed` : ''}</span>${rbar(lv, r[0], r[1], ly)}`,
+          info: `Teams whose track is ${k}. Target: ${r[0]} to ${r[1]} teams. % = ${k} teams ÷ ${r[0]} teams.${ly && last ? ` Grey line = last year's final ${k} count (${num(ly)} teams).` : ''}`,
           note: NOTES.level(m, k) }));
       });
     } else {
@@ -417,14 +417,14 @@ export function renderProject(root, id) {
     if (sd) {
       const row = (lbl, now, then) => { const d = now - then; return `<tr><td>${esc(lbl)}</td><td><b>${num(now)}</b></td><td>${num(then)}</td><td class="${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? '+' : '−'}${num(Math.abs(d))}</td></tr>`; };
       const gp = m.byLevel?.GP || 0, st = m.byLevel?.STEM || 0;
-      cards.push(qcard({ q: 'This year vs last year, same day', desc: `After ${num(sd.day)} days of registration. Both years before filtering.`,
-        body: `<table class="lyt"><thead><tr><th></th><th>This year</th><th>Last year, day ${num(sd.day)}</th><th>Difference</th></tr></thead><tbody>
+      cards.push(qcard({ q: `First ${num(sd.day)} days: this year vs last year`, desc: `Teams registered in total during the first ${num(sd.day)} days since registration opened, in each year.`,
+        body: `<table class="lyt"><thead><tr><th></th><th>This year (teams)</th><th>Last year (teams)</th><th>Difference</th></tr></thead><tbody>
           ${row('All teams', v, sd.at.all)}${m.byLevel ? row(LEVEL_NAMES.GP, gp, sd.at.GP) + row(LEVEL_NAMES.STEM, st, sd.at.STEM) : ''}</tbody></table>
-          <p class="ex-line">Last year ended with <b>${num(sd.total)}</b> teams (GP ${num(sd.byLevel.GP)} · STEM ${num(sd.byLevel.STEM)}), against the same target of ${m.range ? `${num(m.range.low)}–${num(m.range.high)}` : num(m.target)}.</p>`,
-        take: `On day ${num(sd.day)} we have ${num(v)} teams; last year had ${num(sd.at.all)} on the same day. Last year only ${pct(sd.at.all, sd.total)}% of its final teams had registered by day ${num(sd.day)}.`,
-        info: `Day 1 = the day registration opened (Settings, or the first registration). Last year = the 2025-2026 tab of the same sheets, from its first registration (${sd.openedText}) to its last (${sd.closedText}), with test rows and repeated teams removed the same way as this year. Neither year is filtered.${sd.laterRows ? ` ${num(sd.laterRows)} rows sent on last year's form this season are not counted.` : ''}`,
+          <p class="ex-line">Last year ended with <b>${num(sd.total)}</b> teams (GP ${num(sd.byLevel.GP)} teams · STEM ${num(sd.byLevel.STEM)} teams), with the same target of ${m.range ? `${num(m.range.low)} to ${num(m.range.high)}` : num(m.target)} teams.</p>`,
+        take: `Our first ${num(sd.day)} days of registration brought ${num(v)} teams in total; last year's first ${num(sd.day)} days brought ${num(sd.at.all)} teams. Last year's first ${num(sd.day)} days were only ${pct(sd.at.all, sd.total)}% of its final ${num(sd.total)} teams.`,
+        info: `Day 1 = the day registration opened (Settings, or the first registration). Last year = the 2025-2026 tab of the same sheets, from its first registration (${sd.openedText}) to its last (${sd.closedText}), with test rows and repeated teams removed the same way as this year.${sd.laterRows ? ` ${num(sd.laterRows)} rows sent on last year's form this season are not counted.` : ''}`,
         note: NOTES.vsLast(m) }));
-      cards.push(qcard({ q: 'Running total: this year vs last year', desc: 'Teams registered so far, day by day since opening. Both years before filtering.', cls: 'wide',
+      cards.push(qcard({ q: 'Running total: this year vs last year', desc: 'Total teams registered so far, added up day by day since registration opened, in each year.', cls: 'wide',
         body: lyLines(sd) + `<p class="ex-line">${esc(lyLinesText(sd, v))}</p>`,
         info: 'Each line adds up the teams day by day from the opening day. The dotted line is today. One scale for both lines.' }));
     }
@@ -432,14 +432,14 @@ export function renderProject(root, id) {
     cards.push(qcard({ q: filtered ? 'Are approvals coming faster?' : 'Are we speeding up?',
       desc: filtered ? 'Approved teams, by the day they registered. Tap a bar to see the teams.' : robo ? 'Paid teams, by the day they registered. Tap a bar to see the teams.' : 'Teams that registered each day since opening. Tap a bar to see the teams.',
       body: daily(p, srcData, filtered ? 'approved teams' : U),
-      take: sd ? `Last 7 days (days ${num(Math.max(1, sd.day - 6))}–${num(sd.day)}): ${num(sd.thisWeek)} teams. The same days last year: ${num(sd.week.all)}. Both before filtering.` : '',
+      take: sd ? `Days ${num(Math.max(1, sd.day - 6))}–${num(sd.day)} of registration brought ${num(sd.thisWeek)} teams in total. Days ${num(Math.max(1, sd.day - 6))}–${num(sd.day)} of last year's registration brought ${num(sd.week.all)} teams.` : '',
       info: 'Compares the last full days with the same number of days just before them (up to 7 + 7). Today is left out of the comparison because it is still being counted. Days start from the opening date in Settings, or the first registration in the sheet.',
       note: NOTES.speed(m) }));
 
     if (m.range && !filtered && data.funnel?.[1]) {
       const reg = data.funnel[0].n, ok = data.funnel[1].n;
       cards.push(qcard({ q: 'How many passed filtration?', desc: 'Teams in the After filtration sheet, out of all registered teams (tests and duplicates removed).',
-        body: `<div class="duo"><div>${big(num(ok), 'approved')}<span class="of">passed · ${pct(ok, reg)}%</span></div><div><span class="big dim">${num(reg - ok)}</span><span class="of">did not pass (yet)</span></div></div>${bar(ok, reg)}`,
+        body: `<div class="duo"><div>${big(num(ok), 'approved')}<span class="of">teams passed · ${pct(ok, reg)}% of ${num(reg)} registered teams</span></div><div><span class="big dim">${num(reg - ok)}</span><span class="of">teams did not pass (yet)</span></div></div>${bar(ok, reg)}`,
         take: reg - ok ? `${num(reg - ok)} teams are out or still under review — see After filtration.` : 'Every registered team passed.',
         info: 'Passed = matched to a row in the After filtration tabs of the filtration sheet.' }));
     } else if (!filtered && m.target && m.promised) cards.push(qcard({ q: 'Target coverage & outlook', desc: `${m.elapsedPct == null ? 'Where the project stands against its target' : m.phase}${m.weeksLeft != null ? ` · ${num(m.weeksLeft)} week${m.weeksLeft === 1 ? '' : 's'} remaining` : ''}.`,
@@ -449,13 +449,13 @@ export function renderProject(root, id) {
       note: NOTES.pipelineCoverage(m) }));
 
     if (!m.byLevel && topTrack) cards.push(qcard({ q: 'Which class is strongest?', desc: `${filtered ? 'Approved' : UC} per class. Tap a class to see its teams.`, body: rows(srcData.byTrack, { last: p.lastYear?.byTrack || {}, drill: 'track' }),
-      take: `${topTrack[0]} leads with ${num(topTrack[1])} teams.`, info: 'From the class / track column. White mark = last year.' }));
+      take: `${topTrack[0]} leads with ${num(topTrack[1])} teams.`, info: 'From the class / track column. White line = last year\'s count for that class.' }));
     if (!filtered && data.funnel) cards.push(qcard({ q: 'How many ideas move up?', desc: 'Registered teams, then approved after filtration, then later stages.',
       body: rows(Object.fromEntries(data.funnel.map(x => [x.stage, x.n])), { drill: 'stage', sort: false }),
       info: 'Approved = matched in after-filtration sheet or cleared automated filtration rules.', note: NOTES.filtration(m) }));
     if (!filtered && robo && data.pending != null) cards.push(qcard({ q: 'Who registered but did not pay?', desc: 'Teams without a numeric Order ID yet (blank or "Ordered").',
-      body: `${big(num(data.pending), 'pending', data.pending ? 'warn' : '')}<span class="of">teams waiting</span>`,
-      take: data.pending ? 'Follow up with these supervisors this week — each one is a warm conversion.' : 'No one is stuck at payment.',
+      body: `${big(num(data.pending), 'pending', data.pending ? 'warn' : '')}<span class="of">teams registered but not paid yet</span>`,
+      take: data.pending ? 'Call these teams\' supervisors this week and remind them to pay.' : 'No one is stuck at payment.',
       info: 'Only numeric Order IDs count as paid. Text values like "Ordered" stay in pending.' }));
     cards.push(qcard({ q: 'Girls and boys', desc: `Members of ${filtered ? 'approved teams' : U} by gender.`,
       body: genderBody(m),
@@ -554,13 +554,13 @@ export function renderProject(root, id) {
         ${worst && worst !== best ? `<li><span>Weakest governorate (3+ teams)</span><b>${esc(worst[0])} · ${worst[1]}%</b></li>` : ''}</ul>`,
       info: af && !data.matching ? 'Computed live by MARSAD automated filtration rules directly on the registration sheet.' : 'Before = unique registrations. After = matched in after-filtration sheet.',
       note: NOTES.filtration(m) });
-    const govBA = Object.entries(data.byGovernorate || {}).filter(([g]) => g !== 'Needs review').sort((x, y) => y[1] - x[1]).slice(0, 10);
+    const govBA = Object.entries(data.byGovernorate || {}).filter(([g]) => g !== 'Needs review').sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).slice(0, 10);
     const gtop = Math.max(1, ...govBA.map(g => g[1]));
     // One row per governorate: the bar is that governorate's own pass rate (full bar = every team passed).
     const govCard = govBA.length ? qcard({ q: 'How many teams passed in each governorate?', cls: 'wide',
-      desc: 'For each governorate: teams that registered, and how many of them passed filtration. Tap one to see its teams.',
+      desc: 'The 10 governorates with the most registered teams, most first. For each: how many of its registered teams passed filtration. Tap one to see its teams.',
       body: `<ul class="gov-pass">${govBA.map(([g, n]) => { const k = paid().filter(t => t.governorate === g && t.stage && t.stage !== 'Registered').length, r = n ? Math.round(k / n * 100) : 0;
-        return `<li class="drill" tabindex="0" role="button" data-drill="gov" data-v="${esc(g)}"><span class="k">${esc(g)}</span><span class="t" role="img" aria-label="${r}% passed"><i style="width:${r}%"></i></span><span class="r"><b>${num(k)} of ${num(n)}</b> passed</span><span class="p${r === 100 ? ' full' : r === 0 ? ' none' : ''}">${r}%</span></li>`; }).join('')}</ul>
+        return `<li class="drill" tabindex="0" role="button" data-drill="gov" data-v="${esc(g)}"><span class="k">${esc(g)}</span><span class="t" role="img" aria-label="${r}% passed"><i style="width:${r}%"></i></span><span class="r"><b>${num(k)} of ${num(n)}</b> teams passed</span><span class="p${r === 100 ? ' full' : r === 0 ? ' none' : ''}">${r}%</span></li>`; }).join('')}</ul>
         <p class="axis gov-key"><span><i class="sw pass"></i>Passed</span><span><i class="sw left"></i>Did not pass (yet)</span></p>`,
       info: 'Per governorate: teams in the After filtration sheet ÷ teams that registered from it (after removing tests and duplicates).' }) : '';
 
@@ -670,7 +670,11 @@ export function renderProject(root, id) {
     }
 
     const nm = paid().filter(t => !t.members).length, np = teams().filter(t => !t.paid).length;
-    if (data.funnel) parts.push(qcard({ q: 'Selected teams', desc: 'Teams that passed review. Tap a stage to see names, mobiles and emails.', body: rows(Object.fromEntries(data.funnel.slice(1).map(x => [x.stage, x.n])), { drill: 'stage', sort: false }) }));
+    if (data.funnel) {
+      const split = data.funnel.slice(1).map(x => { const ts = paid().filter(t => t.stage === x.stage), gp = ts.filter(t => t.level === 'GP').length, stm = ts.filter(t => t.level === 'STEM').length;
+        return gp + stm ? `<p class="ex-line">${esc(x.stage)}: ${num(x.n)} teams = ${num(gp)} ${esc(LEVEL_NAMES.GP)} teams + ${num(stm)} ${esc(LEVEL_NAMES.STEM)} teams${x.n - gp - stm > 0 ? ` + ${num(x.n - gp - stm)} teams with no track` : ''}.</p>` : ''; }).join('');
+      parts.push(qcard({ q: 'Selected teams', desc: 'Teams that passed review. Tap a stage to see names, mobiles and emails.', body: rows(Object.fromEntries(data.funnel.slice(1).map(x => [x.stage, x.n])), { drill: 'stage', sort: false }) + split }));
+    }
 
     parts.push(qcard({ q: 'Who should we call?', desc: 'Tap a line to see names, mobiles and emails.', cls: 'wide', body: `<ul class="list calls">
       ${robo ? `<li class="drill" role="button" tabindex="0" data-drill="nomembers"><span>${robo ? 'Paid' : 'Registered'}, but team names not added yet</span><b>${num(nm)}</b></li>` : ''}
