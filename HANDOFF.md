@@ -263,6 +263,11 @@ Whenever `apps-script/Code.gs` is updated:
 
 ---
 
+## 20. Web only after 0.2.20 (Dec 13, on Ahmed's yes «اه اعمل كده ف مرصاد ونزلهم»; no version bump, desktop stays 0.2.20)
+- Why: Ahmed opened MARSAD after 0.2.20 and still saw 0.2.19 (amber high days, old reasons). The web service worker showed the saved page first and only the next open got the new one; Windows installs updates only when the app is fully closed; nothing showed which version was running.
+- `public/sw.js` → cache `marsad-web-v3`: the page is network first (saved copy only when offline or no answer in 4 s); assets stay cache first. On activate it deletes older `marsad-web-*` caches and, when it replaced an older copy, reloads open pages once.
+- Settings → App shows "MARSAD version X · Web/Windows/Mac/Android · updated <build time>" (`__APP_VERSION__` / `__BUILT_AT__` from `vite.config.js` `define`). The desktop line appears only from the next desktop build.
+
 ## 19. Released in `0.2.20` (Dec 13, on Ahmed's go «نزل ع مرصد ونفذ فال ٣ اماكن الي فيهم انفوجراف»)
 Frontend only (`src/`); `Code.gs`, `verify_()`, `CLIENT_ID`, `Session.gs` untouched, no Apps Script deployment needed.
 - High days in all 3 daily charts (Overview, After filtration, Infographic): bars stay purple, one dashed line at the project's own number, legend "Above the dashed line = a high day: N or more … that day". The 0.2.19 amber bars are gone. Details in §0.4c.

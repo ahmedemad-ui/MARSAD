@@ -7,12 +7,22 @@ import { statusOf } from '../lib/status.js';
 import { logoImg, logoSrc, shapeLogo, uploadLogo, resetLogo, hasCustomLogo } from '../lib/logos.js';
 import { highDayOf } from '../lib/highDays.js';
 
+// Which copy of MARSAD this is: the version, where it runs and when it was built (Ahmed, Dec 13).
+function appVersionLine() {
+  const v = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '?';
+  const at = typeof __BUILT_AT__ !== 'undefined' ? new Date(__BUILT_AT__) : null;
+  const where = window.marsadShell ? (/Mac/i.test(navigator.platform) ? 'Mac' : 'Windows') : window.Capacitor ? 'Android' : 'Web';
+  const when = at && !isNaN(at) ? at.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  return `MARSAD version <b>${esc(v)}</b> · ${where}${when ? ` · updated ${esc(when)}` : ''}`;
+}
+
 export function renderSettings(root) {
   getMe().then(m => { const canSet = isDemo() ? !!m.admin : !!(m.owner ?? (m.superAdmin && m.view === 'admin')); if (!canSet) location.hash = '/home'; else if (m.open?.length) root.querySelectorAll('#open input').forEach(c => { c.checked = m.open.includes(c.value); }); }).catch(() => {});
   const a = getApp();
   root.innerHTML = topbar('settings') + `<main class="page settings">
     <h1>Settings</h1>
     <section class="panel"><h2>App</h2>
+      <p class="fine app-ver">${appVersionLine()}</p>
       <div class="set-grid">
         <label>Quote every (seconds) on intro / loading<input type="number" min="2" id="qi" value="${a.quoteSecondsIntro}"></label>
         <label>Quote every (seconds) on Home<input type="number" min="5" id="qh" value="${a.quoteSecondsHome}"></label>
