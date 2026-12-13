@@ -9,7 +9,7 @@ import { getSettings } from '../lib/store.js';
 const C = {
   ink: '#111827', soft: '#6b7280', line: '#e5e7eb', bg: '#f8fafc',
   v: '#7C63FF', v2: '#B8A8FF', gp: '#7C63FF', stem: '#2FC28B',
-  girl: '#ec4899', boy: '#3b82f6', warn: '#F2B544', bad: '#F06A6A', hi: 'var(--ig-hi)', // hi = high day, sky blue (PDF: a deeper sky blue)
+  girl: '#ec4899', boy: '#3b82f6', warn: '#F2B544', bad: '#F06A6A', hi: 'var(--ig-hi)', // hi = the dashed high-day line (PDF: slate)
   // "All teams" (not split by GP/STEM) is a neutral, so it never looks like GP or STEM. Set per theme below.
   all: 'var(--ig-all)', all2: 'var(--ig-all2)'
 };
@@ -73,7 +73,7 @@ const BASE_IG = `
 `;
 
 export const IG_SCREEN_CSS = BASE_IG + `
-.ig{color:var(--ink);--ig-all:#C7CBEA;--ig-all2:rgba(199,203,234,.38);--ig-hi:#38BDF8}
+.ig{color:var(--ink);--ig-all:#C7CBEA;--ig-all2:rgba(199,203,234,.38);--ig-hi:#D6CCFF}
 .ig .lg{font-size:12.5px}
 @media(min-width:900px){.ig .lg{font-size:13.5px}.ig .lg i{width:11px;height:11px}}
 .ig .hd{background:rgba(255,255,255,.04);border:1px solid var(--line)}
@@ -159,6 +159,7 @@ function trendSvg(days, word = 'teams', hi = null) {
   const cw = W - padL - padR, ch = H - padT - padB;
   const n = Math.max(1, days.length);
   const maxDay = Math.max(1, ...days.map(d => d[1]));
+  const top = Math.max(maxDay, hi ? hi.need : 0); // room for the high-day line even when no day reached it
   let cum = 0;
   const cums = days.map(d => (cum += d[1]));
   const maxCum = Math.max(1, cum);
@@ -168,13 +169,12 @@ function trendSvg(days, word = 'teams', hi = null) {
   const label = d => new Date(d + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
   const bars = days.map(([d, v], i) => {
-    const h = (v / maxDay) * ch;
+    const h = (v / top) * ch;
     const x = xAt(i) - bw / 2, y = padT + ch - h, last = i === n - 1;
     const num_ = n <= (nar ? 14 : 31) || v === maxDay || last ? `<text class="ig-num" x="${xAt(i).toFixed(1)}" y="${(padT + ch + 14 * f).toFixed(1)}" text-anchor="middle" font-size="${11.5 * f}" font-weight="700">${num(v)}</text>` : '';
     const date = i % every === 0 || last ? `<text class="ig-mut" x="${xAt(i).toFixed(1)}" y="${H - 4}" text-anchor="middle" font-size="${9.5 * f}"${last ? ' font-weight="700"' : ''}>${last ? 'Today' : esc(label(d))}</text>` : '';
-    const high = hi && v >= hi.need; // a high day (Ahmed's number for the project) is sky blue
     // The whole column is tappable (small bars are hard to hit); it opens that day's teams and why.
-    return `<g class="ig-day" data-drill="day" data-v="${d}" role="button" aria-label="${esc(label(d))}: ${num(v)} ${word}"><rect x="${(xAt(i) - slot / 2).toFixed(1)}" y="${padT}" width="${slot.toFixed(1)}" height="${(ch + 2).toFixed(1)}" fill="transparent"/><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(v ? 2 : 0, h).toFixed(1)}" rx="3" style="fill:${high ? C.hi : last ? C.v2 : C.v}"/></g>${num_}${date}`;
+    return `<g class="ig-day" data-drill="day" data-v="${d}" role="button" aria-label="${esc(label(d))}: ${num(v)} ${word}"><rect x="${(xAt(i) - slot / 2).toFixed(1)}" y="${padT}" width="${slot.toFixed(1)}" height="${(ch + 2).toFixed(1)}" fill="transparent"/><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(v ? 2 : 0, h).toFixed(1)}" rx="3" style="fill:${last ? C.v2 : C.v}"/></g>${num_}${date}`;
   }).join('');
 
   const H2 = 92, t2 = 18, c2 = H2 - t2 - 10;
@@ -185,8 +185,9 @@ function trendSvg(days, word = 'teams', hi = null) {
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;overflow:visible" role="img" aria-label="New teams per day">
     <line class="ig-grid" x1="${padL}" y1="${padT + ch}" x2="${W - padR}" y2="${padT + ch}"/>
     ${bars}
+    ${hi ? (yL => `<line x1="${padL}" y1="${yL}" x2="${W - padR - 18}" y2="${yL}" style="stroke:${C.hi}" stroke-width="1.5" stroke-dasharray="5 4" pointer-events="none"/><text x="${W - padR}" y="${(+yL + 3.5).toFixed(1)}" text-anchor="end" font-size="${10.5 * f}" font-weight="700" style="fill:${C.hi}">${num(hi.need)}</text>`)((padT + ch - (hi.need / top) * ch).toFixed(1)) : ''}
   </svg>
-  <p class="lg"><span><i style="background:${C.v}"></i>${word[0].toUpperCase() + word.slice(1)} that day (number under each bar)</span><span><i style="background:${C.v2}"></i>Today (still counting)</span>${hi ? `<span><i style="background:${C.hi}"></i>Sky blue = a high day: ${num(hi.need)} or more ${word} that day</span>` : ''}<span>Best day: ${num(maxDay)} ${maxDay === 1 ? word.replace(/s$/, '') : word}</span></p>
+  <p class="lg"><span><i style="background:${C.v}"></i>${word[0].toUpperCase() + word.slice(1)} that day (number under each bar)</span><span><i style="background:${C.v2}"></i>Today (still counting)</span>${hi ? `<span><i style="height:0;border-top:2px dashed ${C.hi};vertical-align:3px"></i>Above the dashed line = a high day: ${num(hi.need)} or more ${word} that day</span>` : ''}<span>Best day: ${num(maxDay)} ${maxDay === 1 ? word.replace(/s$/, '') : word}</span></p>
   <svg viewBox="0 0 ${W} ${H2}" width="100%" style="display:block;overflow:visible;margin-top:8px" role="img" aria-label="Running total of teams">
     <line class="ig-grid" x1="${padL}" y1="${t2 + c2}" x2="${W - padR}" y2="${t2 + c2}"/>
     <polyline points="${pts}" fill="none" style="stroke:${C.all}" stroke-width="2" stroke-linejoin="round"/>
@@ -327,4 +328,4 @@ export function infographic(p, data, who = '') {
 export const IG_CSS = IG_SCREEN_CSS + '.ig .ig-day{cursor:pointer}.ig .ig-day:hover rect+rect{opacity:.8}.ig .ig-day:focus{outline:none}';
 /** The infographic as a printable light-background page (for PDF export). */
 // PDF makers do not all read CSS variables inside SVG, so the PDF gets the real colours.
-export const infographicDoc = (p, data, who) => `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:10mm}body{margin:0;background:#fff}${IG_PDF_CSS}.ig-tap{display:none}</style></head><body>${infographic(p, data, who).replaceAll('var(--ig-all2)', '#cbd5e1').replaceAll('var(--ig-all)', '#475569').replaceAll('var(--ig-hi)', '#0284C7').replaceAll('<details class="ex', '<details open class="ex')}</body></html>`;
+export const infographicDoc = (p, data, who) => `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:10mm}body{margin:0;background:#fff}${IG_PDF_CSS}.ig-tap{display:none}</style></head><body>${infographic(p, data, who).replaceAll('var(--ig-all2)', '#cbd5e1').replaceAll('var(--ig-all)', '#475569').replaceAll('var(--ig-hi)', '#64748B').replaceAll('<details class="ex', '<details open class="ex')}</body></html>`;
