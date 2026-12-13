@@ -37,6 +37,7 @@ function rows(map, { last = {}, limit = 12, drill = '', sort = true, empty = 'No
 
 function daily(p, srcData, unit = 'teams') {
   const days = daysSinceOpen(p, srcData);
+  const hd = highDays(p, srcData, days, {}, getSettings(p.id).highDay), hiN = hd.fromSettings ? hd.need : null; // high days: sky blue
   const m = Math.max(1, ...days.map(d => d[1]));
   const peak = days.slice(0, -1).reduce((b, d) => (d[1] > b[1] ? d : b), ['', 0]);
   const every = days.length <= 10 ? 1 : Math.ceil(days.length / 8);
@@ -47,11 +48,11 @@ function daily(p, srcData, unit = 'teams') {
     const last = i === days.length - 1, d = new Date(k + 'T00:00');
     const newMonth = i === 0 || d.getDate() <= every; // first label of a month carries the month name
     const lbl = last ? 'Today' : (i % every === 0 ? (every === 1 || newMonth ? fmtDay(k) : String(d.getDate())) : '');
-    return `<button type="button" class="drill${last ? ' today' : ''}" data-drill="day" data-v="${k}" title="${fmtDay(k)}: ${v}" aria-label="${fmtDay(k)}: ${v} ${unit}${last ? ' so far' : ''}">
+    return `<button type="button" class="drill${last ? ' today' : ''}${hiN && v >= hiN ? ' hi' : ''}" data-drill="day" data-v="${k}" title="${fmtDay(k)}: ${v}" aria-label="${fmtDay(k)}: ${v} ${unit}${last ? ' so far' : ''}">
       <em>${v ? num(v) : ''}</em><i style="height:${Math.max(v ? 3 : 0, v / m * 78)}%"></i><small>${lbl}</small></button>`;
   }).join('');
   return `${head}<div class="cols lab" style="grid-template-columns:repeat(${days.length},minmax(0,1fr))" role="group" aria-label="${unit} per day since opening">${bars}</div>
-    <p class="axis spd-key"><span><i class="sw"></i>${unit[0].toUpperCase() + unit.slice(1)} that day (number on each bar)</span><span><i class="sw today"></i>Today (still counting)</span></p>`;
+    <p class="axis spd-key"><span><i class="sw"></i>${unit[0].toUpperCase() + unit.slice(1)} that day (number on each bar)</span><span><i class="sw today"></i>Today (still counting)</span>${hiN ? `<span><i class="sw hi"></i>Sky blue = a high day: ${num(hiN)} or more ${unit} that day</span>` : ''}${hiN ? '<span>Tap a day to see its teams and why</span>' : ''}</p>`;
 }
 
 // "What changed after filtration?" blocks: pick 3 or 4 columns so rows come out full,

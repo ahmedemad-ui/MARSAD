@@ -42,6 +42,11 @@ What was built is in §17. Ahmed, Dec 13: «الساعه مش هتفرق», so t
 
 ### 0.4b High days — reworked and RELEASED in 0.2.19 (Dec 13). See §18.
 
+### 0.4c After 0.2.19 — IN PROGRESS on branch `claude/high-days-v2` (NOT released; no release until Ahmed says the work is finished)
+- **One high-day colour in 3 places** (Overview daily chart, After filtration daily chart, Infographic daily chart): **sky blue `#38BDF8`** (`--hi` in `styles.css`, `--ig-hi` in the Infographic; PDF uses `#0284C7`). It is the second colour of the app's own purple→sky gradient, so it fits the palette and never reads as warning (amber) / error (red) / ok (green). Contrast on the app background `#05061A`: 9.4:1. Ahmed: dark purple would not show; his manager comments on colours.
+- Under each chart: "Sky blue = a high day: N or more teams that day" (only for projects with a number). Overview also says "Tap a day to see its teams and why".
+- **Reasons, place first** (Ahmed's example: Ola Bassiouny registered 3 teams, all Fayoum, plus a 4th Fayoum team): "4 of the 14 teams came from Fayoum, 3 of them registered by Ola Bassiouny (29% of the day; usually X% on the other days)". A governorate shows with 3+ teams (or 2 = a quarter of the day) when it is above its usual share or a supervisor/school inside it explains it; supervisors and schools not already named inside a governorate follow.
+
 ### 0.5 How a release goes out and how Ahmed gets the links (only on his go, e.g. «نزّل مرصاد» / «ارفع»)
 1. Web: push to `main` (Pages). Backend: paste `apps-script/Code.gs` into **MARSAD Backend**, Deploy → Manage deployments → edit → **New version** (same URL). Never touch `verify_()` / `CLIENT_ID` / `Session.gs`.
 2. Desktop: bump `package.json` → Windows builds (`release.yml`); Mac: Actions → Release → Run workflow with "mac" ticked. Check the assets on `ahmedemad-ui/MARSAD-downloads` tag `v<version>`.

@@ -1,7 +1,7 @@
 /* MARSAD — "night observatory": near-black navy, violet light, white.
    Sora (thin) for titles and big numbers, Manrope for text. */
 :root{color-scheme:dark;--bg:#05061A;--bg2:#0B0D2A;--line:#23265A;--ink:#EEF0FF;--mute:#A3A8CF;--v:#8E74FF;--v2:#B8A8FF;
-  --ok:#2FC28B;--warn:#F2B544;--bad:#F06A6A;--accent:var(--v);--r:22px}
+  --ok:#2FC28B;--warn:#F2B544;--bad:#F06A6A;--hi:#38BDF8;--accent:var(--v);--r:22px}
 *{box-sizing:border-box;min-width:0}
 html,body{min-height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
@@ -712,3 +712,6 @@ main.page{padding-bottom:120px}
 .pct-cell{display:flex;flex-direction:column;align-items:flex-end;text-align:right;flex:none}.pct-sub{font-size:11px;color:var(--mute);line-height:1.2;max-width:160px;white-space:nowrap}
 
 /* High-registration day card (0.2.18) */
+/* High days (Ahmed's number per project): sky blue, the second colour of the app's purple→sky gradient. */
+.cols.lab button.hi i{background:var(--hi)}
+.spd-key .sw.hi{background:var(--hi)}

@@ -54,19 +54,26 @@ export function highDays(p, data, days, m = {}, setNum = null) {
     // "Usually" = the share on all the other days, so a big day doesn't lift its own baseline.
     const rest = all.filter(t => t.date !== date);
     const usualTxt = (list, keyOf, label, tail = '') => list.length ? `; usually ${share(list, keyOf, label)}%${tail}` : '';
-    // 1. One school or university sent several teams.
-    const orgs = groups(day, t => t.org).filter(g => several(g.n));
-    if (orgs.length) out.push({ kind: 'school', short: orgs.slice(0, 2).map(g => `${n(g.n)} from ${g.label}`).join(' · '), text: orgs.slice(0, 3).map(g => `${n(g.n)} teams from ${g.label}`).join(' · ') + (orgs.length > 3 ? ` · ${n(orgs.length - 3)} more schools with several teams` : '') });
-    // 2. The same teacher or supervisor registered several teams.
-    const sups = groups(day, t => t.email || t.supervisor, t => t.supervisor || t.email).filter(g => several(g.n));
+    // 1–3. Place first, then the people inside it (Ahmed, Dec 13: "4 from Fayoum, 3 of them registered by Ola").
+    // A governorate is named when it brought several teams and it is above its share on the other days, or a
+    // supervisor or school inside it explains part of it. Supervisors and schools outside a named governorate follow.
+    const govOk = t => t.governorate && t.governorate !== 'Needs review';
+    const supKey = t => t.email || t.supervisor, supLabel = t => t.supervisor || t.email;
+    const othersG = rest.filter(govOk), shown = new Set();
+    groups(day.filter(govOk), t => t.governorate).filter(g => several(g.n)).slice(0, 3).forEach(g => {
+      const inG = day.filter(t => govOk(t) && norm(t.governorate) === norm(g.label));
+      const sups = groups(inG, supKey, supLabel).filter(x => x.n >= 2), orgs = groups(inG, t => t.org).filter(x => x.n >= 2);
+      const usual = othersG.length ? share(othersG, t => t.governorate, g.label) : null, above = usual == null || pc(g.n, N) > usual;
+      if (!above && !sups.length && !orgs.length) return;
+      const inner = [...sups.slice(0, 2).map(x => `${n(x.n)} of them registered by ${x.label}`), ...orgs.slice(0, 2).map(x => `${n(x.n)} of them from ${x.label}`)];
+      sups.forEach(x => shown.add('s:' + norm(x.label))); orgs.forEach(x => shown.add('o:' + norm(x.label)));
+      const note = usual != null && above ? ` (${pc(g.n, N)}% of the day; usually ${usual}% on the other days)` : '';
+      out.push({ kind: 'governorate', short: `${n(g.n)} from ${g.label}${inner.length ? `, ${inner[0]}` : ''}`, text: `${n(g.n)} of the ${n(N)} teams came from ${g.label}${inner.length ? `, ${inner.join(', ')}` : ''}${note}` });
+    });
+    const sups = groups(day, supKey, supLabel).filter(g => several(g.n) && !shown.has('s:' + norm(g.label)));
     if (sups.length) out.push({ kind: 'supervisor', short: sups.slice(0, 2).map(g => `${n(g.n)} by ${g.label}`).join(' · '), text: sups.slice(0, 3).map(g => `${g.label} registered ${n(g.n)} teams`).join(' · ') });
-    // 3. Most teams came from one governorate (more than half, and above its usual share).
-    const govs = groups(day.filter(t => t.governorate && t.governorate !== 'Needs review'), t => t.governorate);
-    if (govs[0] && several(govs[0].n) && govs[0].n * 2 > N) {
-      const others = rest.filter(t => t.governorate && t.governorate !== 'Needs review');
-      if (!others.length || pc(govs[0].n, N) > share(others, t => t.governorate, govs[0].label))
-        out.push({ kind: 'governorate', short: `${pc(govs[0].n, N)}% from ${govs[0].label}${others.length ? ` (usually ${share(others, t => t.governorate, govs[0].label)}%)` : ''}`, text: `${n(govs[0].n)} of the ${n(N)} teams came from ${govs[0].label} (${pc(govs[0].n, N)}%${usualTxt(others, t => t.governorate, govs[0].label, ' on the other days')})` });
-    }
+    const orgs = groups(day, t => t.org).filter(g => several(g.n) && !shown.has('o:' + norm(g.label)));
+    if (orgs.length) out.push({ kind: 'school', short: orgs.slice(0, 2).map(g => `${n(g.n)} from ${g.label}`).join(' · '), text: orgs.slice(0, 3).map(g => `${n(g.n)} teams from ${g.label}`).join(' · ') + (orgs.length > 3 ? ` · ${n(orgs.length - 3)} more schools with several teams` : '') });
     // 4. One track far above its usual share (GP / STEM projects).
     const lv = groups(day.filter(t => t.level), t => t.level);
     if (lv[0] && several(lv[0].n) && pc(lv[0].n, N) >= 70) {
