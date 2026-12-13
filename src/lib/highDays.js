@@ -53,7 +53,7 @@ export function highDays(p, data, days, m = {}, setNum = null) {
     const several = k => k >= 3 || (k >= 2 && (robo || pc(k, N) >= 25));
     // "Usually" = the share on all the other days, so a big day doesn't lift its own baseline.
     const rest = all.filter(t => t.date !== date);
-    const usualTxt = (list, keyOf, label, tail = '') => list.length ? `; usually ${share(list, keyOf, label)}%${tail}` : '';
+    const usualTxt = (list, keyOf, label, tail = '') => list.length >= 5 ? `; usually ${share(list, keyOf, label)}%${tail}` : '';
     // 1–3. Place first, then the people inside it (Ahmed, Dec 13: "4 from Fayoum, 3 of them registered by Ola").
     // A governorate is named when it brought several teams and it is above its share on the other days, or a
     // supervisor or school inside it explains part of it. Supervisors and schools outside a named governorate follow.
@@ -63,11 +63,12 @@ export function highDays(p, data, days, m = {}, setNum = null) {
     groups(day.filter(govOk), t => t.governorate).filter(g => several(g.n)).slice(0, 3).forEach(g => {
       const inG = day.filter(t => govOk(t) && norm(t.governorate) === norm(g.label));
       const sups = groups(inG, supKey, supLabel).filter(x => x.n >= 2), orgs = groups(inG, t => t.org).filter(x => x.n >= 2);
-      const usual = othersG.length ? share(othersG, t => t.governorate, g.label) : null, above = usual == null || pc(g.n, N) > usual;
+      const usual = othersG.length >= 5 ? share(othersG, t => t.governorate, g.label) : null, above = usual == null || pc(g.n, N) > usual;
       if (!above && !sups.length && !orgs.length) return;
       const inner = [...sups.slice(0, 2).map(x => `${n(x.n)} of them registered by ${x.label}`), ...orgs.slice(0, 2).map(x => `${n(x.n)} of them from ${x.label}`)];
       sups.forEach(x => shown.add('s:' + norm(x.label))); orgs.forEach(x => shown.add('o:' + norm(x.label)));
-      const note = usual != null && above ? ` (${pc(g.n, N)}% of the day; usually ${usual}% on the other days)` : '';
+      // No other days to compare with (or too few teams on them): leave the comparison out, never a blank figure.
+      const note = usual == null || !above ? '' : usual === 0 ? ` (${pc(g.n, N)}% of the day; none from ${g.label} on the other days)` : ` (${pc(g.n, N)}% of the day; usually ${usual}% on the other days)`;
       out.push({ kind: 'governorate', short: `${n(g.n)} from ${g.label}${inner.length ? `, ${inner[0]}` : ''}`, text: `${n(g.n)} of the ${n(N)} teams came from ${g.label}${inner.length ? `, ${inner.join(', ')}` : ''}${note}` });
     });
     const sups = groups(day, supKey, supLabel).filter(g => several(g.n) && !shown.has('s:' + norm(g.label)));
@@ -78,7 +79,7 @@ export function highDays(p, data, days, m = {}, setNum = null) {
     const lv = groups(day.filter(t => t.level), t => t.level);
     if (lv[0] && several(lv[0].n) && pc(lv[0].n, N) >= 70) {
       const others = rest.filter(t => t.level), usual = share(others, t => t.level, lv[0].label);
-      if (others.length && pc(lv[0].n, N) - usual >= 20) out.push({ kind: 'track', short: `${pc(lv[0].n, N)}% ${lv[0].label} (usually ${usual}%)`, text: `${n(lv[0].n)} of the ${n(N)} teams were ${lv[0].label === 'GP' ? 'GP (university)' : lv[0].label === 'STEM' ? 'STEM (school)' : lv[0].label} (${pc(lv[0].n, N)}%; usually ${usual}% on the other days)` });
+      if (others.length >= 5 && pc(lv[0].n, N) - usual >= 20) out.push({ kind: 'track', short: `${pc(lv[0].n, N)}% ${lv[0].label} (usually ${usual}%)`, text: `${n(lv[0].n)} of the ${n(N)} teams were ${lv[0].label === 'GP' ? 'GP (university)' : lv[0].label === 'STEM' ? 'STEM (school)' : lv[0].label} (${pc(lv[0].n, N)}%; usually ${usual}% on the other days)` });
     }
     // 5. What the teams answered to "How did you know about us?".
     const src = groups(day.filter(t => t.source), t => t.source);
