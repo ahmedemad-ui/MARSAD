@@ -12,8 +12,8 @@
 Change **only** what Ahmed asked for. Never remove, alter, restyle or "tidy" anything else while you apply a change: no other text, chart, number, page, setting, sheet, trigger or file. When he says «قولي قبل ما تنفذ», explain the plan and change nothing until he says go. Every number on screen must say what it counts, over what days and compared with what; sentences management reads stay gentle and positive (never "behind", "slowed", "fewer", "only").
 
 ### 0.2 Live state right now
-- **Desktop app released:** `0.2.19` (Dec 13: high days on the Infographic's daily chart, §18; Windows + Mac in `MARSAD-downloads`). Previous: `0.2.18`. Do not bump `package.json` without Ahmed's yes (the bump builds Windows).
-- **Web app:** `https://ahmedemad-ui.github.io/MARSAD/`, live from `1ee9364` (0.2.19) (pushes to `main` that touch `src/`, `public/`, `index.html`, `vite.config.js` or `package.json` redeploy the web; `.md` files do not).
+- **Desktop app released:** `0.2.20` (Dec 13: high-day dashed line in all 3 daily charts + place-first reasons, §19; Windows + Mac in `MARSAD-downloads`). Previous: `0.2.19`. Do not bump `package.json` without Ahmed's yes (the bump builds Windows).
+- **Web app:** `https://ahmedemad-ui.github.io/MARSAD/`, live from 0.2.20 (pushes to `main` that touch `src/`, `public/`, `index.html`, `vite.config.js` or `package.json` redeploy the web; `.md` files do not).
 - **Apps Script backend:** deployment **Version 32** "MARSAD 0.2.18 - governorate auto-fix (spellings, other members, school/university)", same `/exec` deployment. Rollback = **Version 31**. `verify_()`, `CLIENT_ID`, `Session.gs` (30-day sign-in) untouched — keep it that way.
 - **Web-only rounds after 0.2.16** (all live, no new installers): `53267ea` → `939d8d7` — gentle wording everywhere, first-N-days comparison with last year (no last-year final count anywhere), infographic fixes, After filtration before → after cards, orange review dot on anything still needing review, governorates fix themselves (spellings, other members' city, school/university name; `governorate_()` / `GOV_PLACES` in `Code.gs`), governorates after filtration sorted by pass rate.
 - Windows/Mac users get these web-side changes in the next desktop release only (0.2.17 when Ahmed says).
@@ -42,7 +42,7 @@ What was built is in §17. Ahmed, Dec 13: «الساعه مش هتفرق», so t
 
 ### 0.4b High days — reworked and RELEASED in 0.2.19 (Dec 13). See §18.
 
-### 0.4c After 0.2.19 — IN PROGRESS on branch `claude/high-days-v2` (NOT released; no release until Ahmed says the work is finished)
+### 0.4c High-day dashed line + place-first reasons — RELEASED in 0.2.20 (Dec 13). See §19.
 - **High days: a dashed line, bars stay purple** (Ahmed, Dec 13: he turned down sky blue, then 4 other colours, and picked a dashed line from 4 non-colour options). In the 3 daily charts (Overview, After filtration, Infographic) every bar keeps the normal purple; one thin dashed line sits at the project's own number (`highDayOf` / Settings "High day from"), with the number at its right end. The chart's scale stretches to fit the line when no day reached it. Colour `--hi:#D6CCFF` (light lavender) in `styles.css`, `--ig-hi` in the Infographic, slate `#64748B` in the PDF. He asked whether to darken the purple: no (not needed, and it would blur with the bars).
 - Under each chart: "Above the dashed line = a high day: N or more teams that day" (N = that project's number: 10 idea projects, 3 robotics). Overview also says "Tap a day to see its teams and why".
 - **Reasons, place first** (Ahmed's example: Ola Bassiouny registered 3 teams, all Fayoum, plus a 4th Fayoum team): "4 of the 14 teams came from Fayoum, 3 of them registered by Ola Bassiouny (29% of the day; none from Fayoum on the other days)". The "usually X%" comparison shows only with 5+ teams on the other days, and says "none from <place>" at 0%. A governorate shows with 3+ teams (or 2 = a quarter of the day) when it is above its usual share or a supervisor/school inside it explains it; supervisors and schools not already named inside a governorate follow.
@@ -51,7 +51,7 @@ What was built is in §17. Ahmed, Dec 13: «الساعه مش هتفرق», so t
 1. Web: push to `main` (Pages). Backend: paste `apps-script/Code.gs` into **MARSAD Backend**, Deploy → Manage deployments → edit → **New version** (same URL). Never touch `verify_()` / `CLIENT_ID` / `Session.gs`.
 2. Desktop: bump `package.json` → Windows builds (`release.yml`); Mac: Actions → Release → Run workflow with "mac" ticked. Check the assets on `ahmedemad-ui/MARSAD-downloads` tag `v<version>`.
 3. **Drive copy** (account `ahmed.emad@gie.xyz`, folder **"MARSAD - GIE"**, id `1dmmy5Avyn0S55pyOAJjt-wOYTTM8S9Hj`): upload `MARSAD-Setup-<version>.exe` and `MARSAD-mac-<version>.dmg` with **Composio `GOOGLEDRIVE_UPLOAD_FROM_URL`** from the public GitHub release URLs (the Drive connector refuses files over about 7 MB). Check the sizes match. Trash the previous version's exe/dmg in that folder via Composio only after the new ones are there; leave anything else in the folder alone. Sharing comes from the folder (anyone with the link can view) — add no new shares.
-   - Now in the folder (Dec 13): only `MARSAD-Setup-0.2.19.exe` and `MARSAD-mac-0.2.19.dmg`. The 0.2.18, 0.2.17, 0.2.15 and old `-2` files were moved to trash on Ahmed's word «اي ملفات قديمه امسحها وخلي اخر ملفات بس». The folder sits inside "Apps - Developed by Ahmed Emad" on the GIE Drive; never use the other connected Drive account ("AFC drive").
+   - Now in the folder (Dec 13): only `MARSAD-Setup-0.2.20.exe` and `MARSAD-mac-0.2.20.dmg`. The 0.2.19, 0.2.18, 0.2.17, 0.2.15 and old `-2` files were moved to trash on Ahmed's word «اي ملفات قديمه امسحها وخلي اخر ملفات بس». The folder sits inside "Apps - Developed by Ahmed Emad" on the GIE Drive; never use the other connected Drive account ("AFC drive").
    - Other apps' folders (same account): Wasel → "Wasl-GIE/Windows" (`10W2MbQpHK4WDEFpcuuMOC3PbCZBB7-bS`) and "Wasl-GIE/Macbook" (`1zqwKyC9imq_1cUaSq1lSrxNdg344TPxN`); Pulse → "GIE Pulse" (`1N0uc4VQQRer4eNLtzcCQghhy1i4SbRWv`).
 4. **Give Ahmed the links**, short, in Egyptian Arabic: the Drive file view links (`https://drive.google.com/file/d/<id>/view`) for Windows and Mac, plus the always-latest GitHub links `…/MARSAD-downloads/releases/latest/download/MARSAD-Setup.exe` and `…/MARSAD-mac.dmg`, and the web `https://ahmedemad-ui.github.io/MARSAD/`.
 
@@ -59,7 +59,7 @@ What was built is in §17. Ahmed, Dec 13: «الساعه مش هتفرق», so t
 
 ## 1. Current Version & Sync Status
 
-- **Latest released version on `origin/main`:** `0.2.19` (§18) (web live from `1ee9364` (0.2.19), backend Version 32 — see §0.2)
+- **Latest released version on `origin/main`:** `0.2.20` (§19) (web live from 0.2.20, backend Version 32 — see §0.2)
 - **Previous version:** `0.2.18`
 - **Web app (phones + browsers):** `https://ahmedemad-ui.github.io/MARSAD/` — built by `.github/workflows/pages.yml` on every push to `main`.
 - **Downloads (always the latest):** Windows `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-Setup.exe` · Mac `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-mac.dmg`. The repo is public, so Actions minutes are free: Mac is built on GitHub (Actions → Release → Run workflow, "mac" ticked).
@@ -262,6 +262,11 @@ Whenever `apps-script/Code.gs` is updated:
 - Windows builds through `.github/workflows/release.yml` on the version bump; Mac is built on Ahmed's Mac.
 
 ---
+
+## 19. Released in `0.2.20` (Dec 13, on Ahmed's go «نزل ع مرصد ونفذ فال ٣ اماكن الي فيهم انفوجراف»)
+Frontend only (`src/`); `Code.gs`, `verify_()`, `CLIENT_ID`, `Session.gs` untouched, no Apps Script deployment needed.
+- High days in all 3 daily charts (Overview, After filtration, Infographic): bars stay purple, one dashed line at the project's own number, legend "Above the dashed line = a high day: N or more … that day". The 0.2.19 amber bars are gone. Details in §0.4c.
+- Reasons place first ("4 of the 14 teams came from Fayoum, 3 of them registered by Ola Bassiouny …"), "usually X%" only with a real baseline.
 
 ## 18. Released in `0.2.19` (Dec 13, on Ahmed's go «الاختيار الاول نفذ وارفع ماك وويندز»)
 Frontend only (`src/`); `Code.gs`, `verify_()`, `CLIENT_ID`, `Session.gs` untouched, no Apps Script deployment needed.
