@@ -13,7 +13,7 @@ Change **only** what Ahmed asked for. Never remove, alter, restyle or "tidy" any
 
 ### 0.2 Live state right now
 - **Desktop app released:** `0.2.19` (Dec 13: high days on the Infographic's daily chart, §18; Windows + Mac in `MARSAD-downloads`). Previous: `0.2.18`. Do not bump `package.json` without Ahmed's yes (the bump builds Windows).
-- **Web app:** `https://ahmedemad-ui.github.io/MARSAD/`, live from the 0.2.19 commit (pushes to `main` that touch `src/`, `public/`, `index.html`, `vite.config.js` or `package.json` redeploy the web; `.md` files do not).
+- **Web app:** `https://ahmedemad-ui.github.io/MARSAD/`, live from `1ee9364` (0.2.19) (pushes to `main` that touch `src/`, `public/`, `index.html`, `vite.config.js` or `package.json` redeploy the web; `.md` files do not).
 - **Apps Script backend:** deployment **Version 32** "MARSAD 0.2.18 - governorate auto-fix (spellings, other members, school/university)", same `/exec` deployment. Rollback = **Version 31**. `verify_()`, `CLIENT_ID`, `Session.gs` (30-day sign-in) untouched — keep it that way.
 - **Web-only rounds after 0.2.16** (all live, no new installers): `53267ea` → `939d8d7` — gentle wording everywhere, first-N-days comparison with last year (no last-year final count anywhere), infographic fixes, After filtration before → after cards, orange review dot on anything still needing review, governorates fix themselves (spellings, other members' city, school/university name; `governorate_()` / `GOV_PLACES` in `Code.gs`), governorates after filtration sorted by pass rate.
 - Windows/Mac users get these web-side changes in the next desktop release only (0.2.17 when Ahmed says).
@@ -54,7 +54,7 @@ What was built is in §17. Ahmed, Dec 13: «الساعه مش هتفرق», so t
 
 ## 1. Current Version & Sync Status
 
-- **Latest released version on `origin/main`:** `0.2.19` (§18) (web live from the 0.2.19 commit, backend Version 32 — see §0.2)
+- **Latest released version on `origin/main`:** `0.2.19` (§18) (web live from `1ee9364` (0.2.19), backend Version 32 — see §0.2)
 - **Previous version:** `0.2.18`
 - **Web app (phones + browsers):** `https://ahmedemad-ui.github.io/MARSAD/` — built by `.github/workflows/pages.yml` on every push to `main`.
 - **Downloads (always the latest):** Windows `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-Setup.exe` · Mac `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-mac.dmg`. The repo is public, so Actions minutes are free: Mac is built on GitHub (Actions → Release → Run workflow, "mac" ticked).
