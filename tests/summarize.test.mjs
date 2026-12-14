@@ -100,3 +100,30 @@ ok(B.forUser_(fa, { viewer: true }).matching === undefined, 'overview-only peopl
     'Member 2: Full Name in English': '', 'Member 2: Email Address': '', 'Member 2: National ID Number': '' }], { team: 'Team Name' });
   ok(iss.length === 2 && iss[0].who === 'Supervisor' && iss[1].who === 'Member 1' && iss[1].supervisorPhone === '+20 10', 'one row per person, unused member slots skipped: ' + iss.map(x => x.who + ':' + x.problems.join('/')).join(' | '));
 }
+
+// ---- Institution (university / school) name merging & governorate of the institution itself ----
+{
+  const m1 = B.normOrgRule_('Mansoura University', 'GP');
+  const m2 = B.normOrgRule_('جامعة المنصورة', 'GP');
+  const m3 = B.normOrgRule_('mansoura univ', 'GP');
+  ok(m1.name === 'Mansoura University' && m2.name === 'Mansoura University' && m3.name === 'Mansoura University' && m1.gov === 'Dakahlia', 'GP Mansoura variants merge to Dakahlia');
+
+  const s1 = B.normOrgRule_('Dakahlia STEM School', 'STEM');
+  const s2 = B.normOrgRule_('STEM Dakahlia', 'STEM');
+  const s3 = B.normOrgRule_('مدرسة المتفوقين بالدقهلية', 'STEM');
+  ok(s1.name === 'STEM School Dakahlia' && s2.name === 'STEM School Dakahlia' && s3.name === 'STEM School Dakahlia' && s1.gov === 'Dakahlia', 'STEM Dakahlia variants merge to Dakahlia');
+
+  ok(B.normOrgRule_('Suez Canal University', 'GP').gov === 'Ismailia', 'Suez Canal University sits in Ismailia');
+  ok(B.normOrgRule_('Cairo University', 'GP').gov === 'Giza', 'Cairo University sits in Giza');
+
+  // Student registered from Qalyubia attending STEM Fayoum -> institution gov is Fayoum (not Qalyubia)
+  const fRows = [
+    { 'Team Name': 'Fayoum Eagles', 'School or University': 'STEM School', 'School Name': 'STEM Fayoum', Governorate: 'Qalyubia', Email: 'fe@x.com', Date: '08/12/2026' }
+  ];
+  const cf = B.autoCols_(Object.keys(fRows[0]), { ...B.PRESETS['iot-eg'] });
+  const fs = B.summarize_(fRows, [], cf, now, null, null);
+  ok(fs.lists.teams[0].orgName === 'STEM School Fayoum' && fs.lists.teams[0].orgGov === 'Fayoum' && fs.lists.teams[0].governorate === 'Qalyubia', 'orgGov reflects school location (Fayoum), separate from student residence (Qalyubia)');
+
+  const fv = B.forUser_(fs, { viewer: true });
+  ok(fv.lists.teams[0].orgName === 'STEM School Fayoum' && fv.lists.teams[0].orgGov === 'Fayoum' && !('phone' in fv.lists.teams[0]) && !('email' in fv.lists.teams[0]), 'viewer receives orgName/orgGov without PII');
+}

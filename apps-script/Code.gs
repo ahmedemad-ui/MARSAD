@@ -368,9 +368,11 @@ function project_(id, rebuild) {
     try { out.lastYearLive = lastYearLive_(id, c); } catch (e) { out.lastYearLive = null; }
     if (out.lastYearLive) out.lastYear = out.lastYearLive.total; // read from last year's tab, not typed
     if (filtered) out.ideaToCheck = filtered.filter(function (f) { var v = String(f['MARSAD check'] || f['Review Flag'] || '').trim(); return v && v !== 'Ready'; }).length;
+    var tabsNow = dataTabs_(id);
+    if (c.levels && out.lists && out.lists.teams) resolveOrgs_(out.lists.teams, tabsNow.orgMap);
     cachePut_('proj:' + id, out, 2100); // the automatic update (every 15 min, 30 when slowed) rewrites it before it runs out: opening is always instant
   }
-  var tabs = dataTabs_(id);
+  var tabs = tabsNow || dataTabs_(id);
   applyShipping_(out, tabs.ship); // always fresh, single Data sheet open
   applyMessages_(id, out, tabs.msg);
   applyGovOverrides_(out, tabs.govs);
@@ -617,6 +619,7 @@ var KIT_HEAD = ['Project', 'Team key', 'Team', 'Kit type', 'Needed', 'Missing', 
 var PIPE_HEAD = ['Project', 'Id', 'Contact name', 'Phone', 'Email', 'Team name', 'Center name', 'Teams', 'Added by', 'Added on'];
 var INT_HEAD = ['Project', 'Id', 'Contact name', 'Phone', 'Email', 'Team name', 'Center name', 'Teams', 'Added by', 'Added on'];
 var GOV_HEAD = ['Project', 'Team key', 'Governorate', 'By', 'On'];
+var ORG_HEAD = ['Raw Key', 'Level', 'Canonical Name', 'Governorate', 'Source', 'Updated'];
 function dataBook_() {
   var id = PropertiesService.getScriptProperties().getProperty('DATA_SHEET') || setup();
   return SpreadsheetApp.openById(id);
@@ -643,10 +646,16 @@ function dataTabs_(projectId) {
   if (shGov) shGov.getDataRange().getValues().slice(1).forEach(function (r) {
     if (r[0] === projectId && r[1] && r[2]) govs[String(r[1])] = String(r[2]);
   });
+  var shOrg = ss.getSheetByName('OrgMap'), orgMap = {};
+  if (shOrg) shOrg.getDataRange().getValues().slice(1).forEach(function (r) {
+    var rk = String(r[0] || '').trim(), lv = String(r[1] || '').trim();
+    if (rk && r[2]) orgMap[lv + '|' + rk] = { name: String(r[2]).trim(), gov: String(r[3] || '').trim() };
+  });
   return {
     ship: ship,
     msg: msg,
     govs: govs,
+    orgMap: orgMap,
     kitPlan: KIT_PLAN.indexOf(projectId) >= 0 ? rowsFromSheet_(ss.getSheetByName('KitPlan'), KIT_HEAD, projectId) : [],
     pipeline: ROBOTICS.indexOf(projectId) >= 0 ? rowsFromSheet_(ss.getSheetByName('Pipeline'), PIPE_HEAD, projectId) : [],
     interested: ROBOTICS.indexOf(projectId) >= 0 ? rowsFromSheet_(ss.getSheetByName('Interested'), INT_HEAD, projectId) : []
@@ -828,13 +837,35 @@ var GOVS = {
   'Red Sea': ['red sea', 'hurghada', 'البحر الأحمر', 'البحر الاحمر', 'الغردقة'], 'New Valley': ['new valley', 'الوادي الجديد'], 'Matrouh': ['matrouh', 'matruh', 'marsa matrouh', 'مطروح'],
   'North Sinai': ['north sinai', 'شمال سيناء'], 'South Sinai': ['south sinai', 'جنوب سيناء']
 };
-// Cities and universities/schools that sit in one governorate (used only when no member's governorate is clear).
+// Cities and universities/schools that sit in one governorate (used when member governorate is unclear, and for institution location).
 var GOV_PLACES = [
-  ['Gharbia', /tanta|mahalla|طنطا|المحلة/i], ['Dakahlia', /mansoura|mans\.edu|المنصورة/i], ['Sharqia', /zagazig|zu\.edu|الزقازيق/i],
-  ['Qalyubia', /benha|bu\.edu\.eg|shubra el.?kheima|obour|بنها|شبرا الخيمة|العبور/i], ['Monufia', /shebin|shibin|menoufia univ|sadat city|شبين الكوم|مدينة السادات/i],
-  ['Beheira', /damanhour|دمنهور/i], ['Kafr El Sheikh', /kafrelsheikh|kfs\.edu/i], ['Giza', /6th of october|october|sheikh zayed|zewail|nile univ|cairo univ|أكتوبر|الشيخ زايد|جامعة القاهرة/i],
-  ['Cairo', /ain shams|asu\.edu|helwan|maadi|nasr city|new cairo|عين شمس|حلوان|المعادي|مدينة نصر|التجمع/i],
-  ['Alexandria', /alexandria|alexu|الإسكندرية|الاسكندرية/i], ['Assiut', /assiut|aun\.edu|أسيوط/i], ['Suez', /suez canal|قناة السويس/i]
+  ['Ismailia', /suez\s*canal|قناة السويس|ismailia|الإسماعيلية|الاسماعيلية/i],
+  ['Suez', /galala|الجلالة|suez\s*univ|جامعة السويس|\bsuez\b|السويس/i],
+  ['Gharbia', /tanta|mahalla|samanoud|طنطا|المحلة|سمنود|الغربية|الغربيه/i],
+  ['Dakahlia', /mansoura|new\s*mansoura|mans\.edu|delta\s*univ|gamasa|المنصورة|الدلتا|جمصة|الدقهلية|الدقهليه/i],
+  ['Sharqia', /zagazig|zu\.edu|10th\s*of\s*ramadan|\bhti\b|الزقازيق|العاشر من رمضان|الشرقية|الشرقيه/i],
+  ['Qalyubia', /benha|bu\.edu\.eg|shubra\s*el.?kheima|obour|بنها|شبرا الخيمة|العبور|القليوبية|القليوبيه/i],
+  ['Monufia', /shebin|shibin|menoufia|monufia|menofia|sadat\s*city|sers|شبين الكوم|السادات|المنوفية|المنوفيه/i],
+  ['Beheira', /damanhour|دمنهور|البحيرة|البحيره/i],
+  ['Kafr El Sheikh', /kafr\s*el.?sheikh|kafrelsheikh|kfs\.edu|كفر الشيخ/i],
+  ['Damietta', /damietta|horus|دمياط|حورس/i],
+  ['Port Said', /port\s*said|portsaid|بورسعيد|بور سعيد/i],
+  ['Giza', /6th\s*of\s*october|6\s*october|sixth\s*of\s*october|sheikh\s*zayed|zewail|nile\s*univ|\bnile\b.*\buniv|cairo\s*univ|cu\.edu|o6u|october\s*6|\bmsa\b|\bmust\b|new\s*giza|\bngu\b|akhbar\s*el\s*yom|\beelu\b|أكتوبر|الشيخ زايد|زويل|جامعة النيل|جامعة القاهرة|الجيزة|الجيزه/i],
+  ['Cairo', /ain\s*shams|asu\.edu|helwan|maadi|nasr\s*city|new\s*cairo|al[\s-]*azhar|\bguc\b|\bgiu\b|\bauc\b|\bbue\b|\bfue\b|\bmiu\b|\bmti\b|\bcic\b|canadian\s*int|\bbuc\b|\beru\b|badr\s*univ.*cairo|shorouk|heliopolis|modern\s*acad|\beui\b|knowledge\s*hub|hertfordshire|عين شمس|حلوان|الأزهر|الازهر|المعادي|مدينة نصر|التجمع|القاهرة الجديدة|الشروق|الجامعة الألمانية|الجامعة الأمريكية|البريطانية|المستقبل|مصر الدولية|بدر|القاهرة|القاهره/i],
+  ['Alexandria', /alexandria|alexu|e-?just|egypt[\s-]*japan|pharos|\bpua\b|borg\s*el\s*arab|\bbatu\b|\baast\b|arab\s*academy|الإسكندرية|الاسكندرية|اسكندرية|برج العرب|فاروس|الأكاديمية العربية/i],
+  ['Fayoum', /fayoum|fayyoum|faiyum|fayum|الفيوم/i],
+  ['Beni Suef', /beni[\s-]*suef|bani[\s-]*suef|nahda|\bnub\b|بني سويف|بنى سويف|النهضة/i],
+  ['Minya', /minya|menya|deraya|المنيا|دراية/i],
+  ['Assiut', /assiut|asyut|aun\.edu|badr\s*univ.*assiut|\bbua\b|أسيوط|اسيوط/i],
+  ['Sohag', /sohag|suhag|سوهاج/i],
+  ['Qena', /qena|kena|south\s*valley|\bsvu\b|قنا|جنوب الوادي/i],
+  ['Luxor', /luxor|الأقصر|الاقصر/i],
+  ['Aswan', /aswan|أسوان|اسوان/i],
+  ['Red Sea', /red\s*sea|hurghada|البحر الأحمر|البحر الاحمر|الغردقة/i],
+  ['New Valley', /new\s*valley|الوادي الجديد/i],
+  ['Matrouh', /matrouh|matruh|marsa\s*matrouh|مطروح/i],
+  ['North Sinai', /north\s*sinai|arish|sinai\s*univ|شمال سيناء|العريش|جامعة سيناء/i],
+  ['South Sinai', /south\s*sinai|king\s*salman|\bksiu\b|جنوب سيناء|الملك سلمان/i]
 ];
 function govMatch_(s) {
   var txt = String(s || '').toLowerCase().trim();
@@ -849,6 +880,170 @@ function governorate_(state, city, others, org) {
   for (var i = 0; !g && others && i < others.length; i++) g = govMatch_(others[i]);
   if (!g && org) for (var j = 0; j < GOV_PLACES.length; j++) if (GOV_PLACES[j][1].test(String(org))) { g = GOV_PLACES[j][0]; break; }
   return g || 'Needs review';
+}
+
+// ---------- Institution (university / school) name merging & location ----------
+// Returns the governorate of the university or school itself (never the students' home governorate).
+function orgGovOf_(org) {
+  var s = String(org || '').trim();
+  if (!s) return '';
+  for (var j = 0; j < GOV_PLACES.length; j++) if (GOV_PLACES[j][1].test(s)) return GOV_PLACES[j][0];
+  return '';
+}
+function cleanOrgKey_(raw) {
+  return String(raw || '').toLowerCase()
+    .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064B-\u0652\u0640]/g, '')
+    .replace(/[.,\/#!$%\^&\*;:{}=\-_`~()'"]/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+var STEM_SCHOOL_RULES = [
+  ['STEM School 6th of October', 'Giza', /6\s*oct|6th\s*of\s*oct|sixth\s*of\s*oct|october|اكتوبر|أكتوبر|السادس من اكتوبر/i],
+  ['STEM School New Cairo', 'Cairo', /new\s*cairo|القاهره الجديده|التجمع/i],
+  ['STEM School Maadi', 'Cairo', /maadi|المعادي/i],
+  ['STEM School Obour', 'Qalyubia', /obour|العبور/i],
+  ['STEM School Dakahlia', 'Dakahlia', /dakahlia|daqahliya|dakahleya|gamasa|الدقهليه|جمصه/i],
+  ['STEM School Kafr El Sheikh', 'Kafr El Sheikh', /kafr|kfs|كفر الشيخ/i],
+  ['STEM School Alexandria', 'Alexandria', /alexandria|alex\b|borg\s*el\s*arab|الاسكندريه|اسكندريه|برج العرب/i],
+  ['STEM School Gharbia', 'Gharbia', /gharbia|gharbeya|tanta|الغربيه|طنطا/i],
+  ['STEM School Monufia', 'Monufia', /monufia|menofia|menoufia|sadat|sers|المنوفيه|السادات/i],
+  ['STEM School Ismailia', 'Ismailia', /ismailia|ismailiya|الاسماعيليه/i],
+  ['STEM School Assiut', 'Assiut', /assiut|asyut|اسيوط/i],
+  ['STEM School Luxor', 'Luxor', /luxor|الاقصر/i],
+  ['STEM School Red Sea', 'Red Sea', /red\s*sea|hurghada|البحر الاحمر|الغردقه/i],
+  ['STEM School Qena', 'Qena', /qena|kena|قنا/i],
+  ['STEM School Sharqia', 'Sharqia', /sharqia|sharqiya|sharkia|zagazig|الشرقيه|الزقازيق/i],
+  ['STEM School Beni Suef', 'Beni Suef', /beni\s*suef|bani\s*suef|بني سويف/i],
+  ['STEM School Minya', 'Minya', /minya|menya|المنيا/i],
+  ['STEM School Sohag', 'Sohag', /sohag|suhag|سوهاج/i],
+  ['STEM School Fayoum', 'Fayoum', /fayoum|faiyum|fayum|الفيوم/i],
+  ['STEM School Qalyubia', 'Qalyubia', /qalyubia|qaliubiya|qalioubiya|qalubia|بنها|القليوبيه/i],
+  ['STEM School Suez', 'Suez', /\bsuez\b|السويس/i]
+];
+var GP_UNIV_RULES = [
+  ['New Mansoura University', 'Dakahlia', /new\s*mansoura|المنصوره الجديده/i],
+  ['Delta University', 'Dakahlia', /delta\s*univ|جامعه الدلتا/i],
+  ['Mansoura University', 'Dakahlia', /mansoura|mans\.edu|المنصوره/i],
+  ['E-JUST', 'Alexandria', /e-?just|egypt[\s-]*japan|المصريه اليابانيه/i],
+  ['AASTMT', 'Alexandria', /\baast|\baastmt\b|arab\s*academy|الاكاديميه العربيه/i],
+  ['Pharos University', 'Alexandria', /pharos|\bpua\b|فاروس/i],
+  ['Borg El Arab Technological University', 'Alexandria', /borg\s*el\s*arab.*tech|\bbatu\b|برج العرب التكنولوجيه/i],
+  ['Alexandria University', 'Alexandria', /alexandria|alexu|الاسكندريه|اسكندريه/i],
+  ['German University in Cairo', 'Cairo', /\bguc\b|german\s*univ.*cairo|الجامعه الالمانيه/i],
+  ['German International University', 'Cairo', /\bgiu\b|german\s*international/i],
+  ['American University in Cairo', 'Cairo', /\bauc\b|american\s*univ.*cairo|الجامعه الامريكيه/i],
+  ['British University in Egypt', 'Cairo', /\bbue\b|british\s*univ|الجامعه البريطانيه/i],
+  ['Future University in Egypt', 'Cairo', /\bfue\b|future\s*univ|جامعه المستقبل/i],
+  ['Misr International University', 'Cairo', /\bmiu\b|misr\s*international|مصر الدوليه/i],
+  ['Canadian International College', 'Cairo', /\bcic\b|canadian\s*int|الكنديه/i],
+  ['Badr University in Assiut', 'Assiut', /\bbua\b|badr.*assiut|بدر.*اسيوط/i],
+  ['Badr University in Cairo', 'Cairo', /\bbuc\b|badr\s*univ|جامعه بدر/i],
+  ['Egyptian Russian University', 'Cairo', /\beru\b|egyptian\s*russian|المصريه الروسيه/i],
+  ['MTI University', 'Cairo', /\bmti\b|modern\s*univ.*tech/i],
+  ['Heliopolis University', 'Cairo', /heliopolis|هليوبوليس/i],
+  ['Egypt University of Informatics', 'Cairo', /\beui\b|informatics|مصر للمعلوماتيه/i],
+  ['New Cairo Technological University', 'Cairo', /new\s*cairo\s*tech|\bnctu\b|القاهره الجديده التكنولوجيه/i],
+  ['Zewail City', 'Giza', /zewail|زويل/i],
+  ['Nile University', 'Giza', /nile\s*univ|\bnu\b|جامعه النيل/i],
+  ['October 6 University', 'Giza', /october\s*6|6\s*october|6th\s*of\s*october|\bo6u\b|6 اكتوبر|السادس من اكتوبر/i],
+  ['MSA University', 'Giza', /\bmsa\b|modern\s*sciences\s*and\s*arts|اكتوبر للعلوم الحديثه/i],
+  ['MUST University', 'Giza', /\bmust\b|misr\s*univ.*science|مصر للعلوم والتكنولوجيا/i],
+  ['New Giza University', 'Giza', /new\s*giza|\bngu\b|الجيزه الجديده/i],
+  ['EELU', 'Giza', /\beelu\b|e-?learning|التعلم الالكتروني/i],
+  ['Cairo University', 'Giza', /\bcairo\s*univ|\bcu\b|cu\.edu|جامعه القاهره/i],
+  ['Ain Shams University', 'Cairo', /ain\s*shams|\basu\b|asu\.edu|عين شمس/i],
+  ['Helwan University', 'Cairo', /helwan|حلوان/i],
+  ['Al-Azhar University', 'Cairo', /azhar|الازهر/i],
+  ['HTI (10th of Ramadan)', 'Sharqia', /\bhti\b|higher\s*technological|المعهد التكنولوجي العالي|العاشر من رمضان/i],
+  ['Zagazig University', 'Sharqia', /zagazig|zu\.edu|الزقازيق/i],
+  ['Benha National University', 'Qalyubia', /benha\s*national|بنها الاهليه/i],
+  ['Benha University', 'Qalyubia', /benha|bu\.edu|بنها/i],
+  ['Tanta University', 'Gharbia', /tanta|طنطا/i],
+  ['University of Sadat City', 'Monufia', /sadat\s*city|مدينه السادات/i],
+  ['Menoufia University', 'Monufia', /menoufia|menofia|monufia|المنوفيه/i],
+  ['Kafrelsheikh University', 'Kafr El Sheikh', /kafr\s*el\s*sheikh|kafrelsheikh|kfs\.edu|كفر الشيخ/i],
+  ['Damanhour University', 'Beheira', /damanhour|دمنهور/i],
+  ['Horus University', 'Damietta', /horus|حورس/i],
+  ['Damietta University', 'Damietta', /damietta|دمياط/i],
+  ['Port Said University', 'Port Said', /port\s*said|بورسعيد/i],
+  ['Suez Canal University', 'Ismailia', /suez\s*canal|قناه السويس/i],
+  ['Galala University', 'Suez', /galala|الجلاله/i],
+  ['Suez University', 'Suez', /\bsuez\b|السويس/i],
+  ['Fayoum University', 'Fayoum', /fayoum|faiyum|fayum|الفيوم/i],
+  ['Nahda University', 'Beni Suef', /nahda|\bnub\b|النهضه/i],
+  ['Beni-Suef University', 'Beni Suef', /beni\s*suef|bani\s*suef|بني سويف/i],
+  ['Minia University', 'Minya', /minya|menya|المنيا/i],
+  ['Assiut University', 'Assiut', /assiut|asyut|aun\.edu|اسيوط/i],
+  ['Sohag University', 'Sohag', /sohag|suhag|سوهاج/i],
+  ['South Valley University', 'Qena', /south\s*valley|\bsvu\b|جنوب الوادي/i],
+  ['Luxor University', 'Luxor', /luxor|الاقصر/i],
+  ['Aswan University', 'Aswan', /aswan|اسوان/i],
+  ['New Valley University', 'New Valley', /new\s*valley|الوادي الجديد/i],
+  ['Matrouh University', 'Matrouh', /matrouh|matruh|مطروح/i],
+  ['Arish University', 'North Sinai', /arish|العريش/i],
+  ['Sinai University', 'North Sinai', /sinai\s*univ|جامعه سيناء/i],
+  ['King Salman International University', 'South Sinai', /king\s*salman|\bksiu\b|الملك سلمان/i]
+];
+function normOrgRule_(raw, level) {
+  var s = String(raw || '').trim(), k = cleanOrgKey_(s);
+  if (!k || k.length < 2 || /^(none|na|n a|null|test|testing|تجربه|لا يوجد|غير محدد|\d+)$/i.test(k)) {
+    return { name: 'Needs review', gov: '' };
+  }
+  if (level === 'STEM') {
+    var hasStem = /stem|متفوق|المتفوقين/i.test(k);
+    for (var i = 0; i < STEM_SCHOOL_RULES.length; i++) {
+      var sr = STEM_SCHOOL_RULES[i];
+      if (sr[2].test(k) && (hasStem || /school|مدرسه|ثانوي/i.test(k))) return { name: sr[0], gov: sr[1] };
+    }
+    if (/^(stem|stem school|مدرسه المتفوقين|المتفوقين)$/i.test(k)) return { name: 'Needs review', gov: '' };
+    return { name: s, gov: orgGovOf_(s), unknown: true };
+  }
+  for (var j = 0; j < GP_UNIV_RULES.length; j++) {
+    var gr = GP_UNIV_RULES[j];
+    if (gr[3]) continue; // skip negative/guard placeholder if any
+    if (gr[2].test(k)) return { name: gr[0], gov: gr[1] };
+  }
+  if (/^(university|univ|college|جامعه|كليه)$/i.test(k)) return { name: 'Needs review', gov: '' };
+  return { name: s, gov: orgGovOf_(s), unknown: true };
+}
+// One-time AI normalization for unrecognized university/school names, cached permanently in MARSAD — Data → OrgMap.
+function resolveOrgs_(teams, orgMap) {
+  if (!teams || !teams.length) return;
+  orgMap = orgMap || {};
+  var missing = {}, missList = [];
+  teams.forEach(function (t) {
+    if (t.level !== 'GP' && t.level !== 'STEM') return;
+    var r = normOrgRule_(t.org, t.level);
+    if (!r.unknown) { t.orgName = r.name; t.orgGov = r.gov; return; }
+    var rk = cleanOrgKey_(t.org), mk = t.level + '|' + rk;
+    if (orgMap[mk]) { t.orgName = orgMap[mk].name; t.orgGov = orgMap[mk].gov || orgGovOf_(t.org); return; }
+    t.orgName = r.name; t.orgGov = r.gov;
+    if (!missing[mk] && missList.length < 25) { missing[mk] = true; missList.push({ mk: mk, rk: rk, level: t.level, raw: t.org }); }
+  });
+  if (!missList.length) return;
+  try {
+    var key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
+    if (!key) return;
+    var prompt = 'Normalize these Egyptian university/school names for a competition dashboard.\n'
+      + 'Return ONLY JSON mapping each "id" to {"name":"Canonical English Name","gov":"Egyptian Governorate"}.\n'
+      + 'Use standard English names like "Mansoura University", "STEM School Dakahlia". Use the governorate where the INSTITUTION is located (e.g. Cairo University -> Giza, Suez Canal University -> Ismailia, STEM Obour -> Qalyubia, STEM Fayoum -> Fayoum).\n'
+      + 'If a value is meaningless/unclear, set {"name":"Needs review","gov":""}.\nItems:\n'
+      + JSON.stringify(missList.map(function (x) { return { id: x.mk, level: x.level, raw: x.raw }; }));
+    var res = gemini_(prompt, true, true);
+    if (!res || typeof res !== 'object') return;
+    var sh = dataTab_('OrgMap', ORG_HEAD), now = new Date();
+    missList.forEach(function (x) {
+      var ans = res[x.mk];
+      if (!ans || !ans.name) return;
+      var nm = String(ans.name).trim(), gv = String(ans.gov || orgGovOf_(nm) || orgGovOf_(x.raw) || '').trim();
+      orgMap[x.mk] = { name: nm, gov: gv };
+      sh.appendRow([x.rk, x.level, nm, gv, 'AI', now]);
+    });
+    teams.forEach(function (t) {
+      if (t.level !== 'GP' && t.level !== 'STEM') return;
+      var mk = t.level + '|' + cleanOrgKey_(t.org);
+      if (orgMap[mk]) { t.orgName = orgMap[mk].name; t.orgGov = orgMap[mk].gov || t.orgGov; }
+    });
+  } catch (e) { /* keep rule-based fallback cleanly */ }
 }
 
 // Kit: "Do you need a kit?" = No → No kit. Yes → type from the "Which kit?" text, Settings kitMap
@@ -1191,17 +1386,20 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
 
   // one record per team — the app filters these for every drill-down
   var record = function (r, isP) {
+    var orgRaw = r[c.org] || pick_(r, /universit|institution|school\s*name|جامعة|مدرسة/i) || '';
+    var lv = c.levels ? levelOf_(r, c) : '';
+    var orgN = c.levels && (lv === 'GP' || lv === 'STEM') ? normOrgRule_(orgRaw, lv) : null;
     return {
       key: String(r[c.paidId] || r['Submission ID'] || r[c.team] || ''), paid: isP,
-      team: r[c.team] || '', track: c.levels ? levelOf_(r, c) : cleanTrack_(r[c.track]), date: iso_(parseDate_(r[c.date])),
+      team: r[c.team] || '', track: lv || cleanTrack_(r[c.track]), date: iso_(parseDate_(r[c.date])),
       country: String(r[c.country] || '').trim(), governorate: c.place && egypt(r) ? govOf(r) : '',
       rawGov: c.place ? String(r[c.place] || r[c.city] || '').trim() : '',
       stage: stageOf(r), kit: kitFor(r, isP), members: isP ? !!withMembers[String(r[c.team] || '').trim().toLowerCase()] : null,
-      level: c.levels ? levelOf_(r, c) : '', people: (perTeam[String(r[c.team] || '').trim().toLowerCase()] || {}).people || null,
+      level: lv, people: (perTeam[String(r[c.team] || '').trim().toLowerCase()] || {}).people || null,
       girls: (perTeam[String(r[c.team] || '').trim().toLowerCase()] || {}).girls || 0,
       boys: (perTeam[String(r[c.team] || '').trim().toLowerCase()] || {}).boys || 0,
       supervisor: r[c.supervisor] || '', phone: r[c.phone] || '', email: (c.email || []).map(function (k) { return r[k]; }).filter(String)[0] || '',
-      org: r[c.org] || pick_(r, /universit|institution|school\s*name|جامعة|مدرسة/i) || '', amount: c.amount ? (parseFloat(String(r[c.amount]).replace(/[^\d.]/g, '')) || 0) : null
+      org: orgRaw, orgName: orgN ? orgN.name : '', orgGov: orgN ? orgN.gov : '', amount: c.amount ? (parseFloat(String(r[c.amount]).replace(/[^\d.]/g, '')) || 0) : null
     };
   };
   var teams = paid.map(function (r) { return record(r, true); }).concat(pending.map(function (r) { return record(r, false); }));
@@ -1344,7 +1542,7 @@ function forUser_(p, user) {
   var safe = JSON.parse(JSON.stringify(p));
   ['income', 'currency', 'usdRate', 'kits', 'kitShipping', 'questions', 'hiddenTests', 'byCountry', 'kitPlan', 'pipeline', 'interested'].forEach(function (k) { delete safe[k]; });
   delete safe.matching;
-  safe.lists = { teams: safe.lists.teams.map(function (t) { return { key: t.key, paid: t.paid, team: t.team, track: t.track, date: t.date, governorate: t.governorate, level: t.level, stage: t.stage, people: t.people, girls: t.girls, boys: t.boys }; }), questions: [] };
+  safe.lists = { teams: safe.lists.teams.map(function (t) { return { key: t.key, paid: t.paid, team: t.team, track: t.track, date: t.date, governorate: t.governorate, level: t.level, stage: t.stage, people: t.people, girls: t.girls, boys: t.boys, orgName: t.orgName || '', orgGov: t.orgGov || '' }; }), questions: [] };
   safe.limited = true;
   return safe;
 }
@@ -1372,7 +1570,7 @@ function reportHtml_(id, p, part) {
   return h;
 }
 
-if (typeof module !== 'undefined') module.exports = { autoCols_: autoCols_, levelOf_: levelOf_, applyPipeline_: applyPipeline_, applyInterested_: applyInterested_, matchFiltration_: matchFiltration_, dedupeRows_: dedupeRows_, classifyRow_: classifyRow_, autoFilter_: autoFilter_, summarize_: summarize_, isTest_: isTest_, governorate_: governorate_, kitOf_: kitOf_, applyShipping_: applyShipping_, forUser_: forUser_, reportHtml_: reportHtml_, PRESETS: PRESETS, nidProblem_: nidProblem_, nameProblem_: nameProblem_, emailProblem_: emailProblem_, dataIssues_: dataIssues_ };
+if (typeof module !== 'undefined') module.exports = { autoCols_: autoCols_, levelOf_: levelOf_, applyPipeline_: applyPipeline_, applyInterested_: applyInterested_, matchFiltration_: matchFiltration_, dedupeRows_: dedupeRows_, classifyRow_: classifyRow_, autoFilter_: autoFilter_, summarize_: summarize_, isTest_: isTest_, governorate_: governorate_, orgGovOf_: orgGovOf_, normOrgRule_: normOrgRule_, kitOf_: kitOf_, applyShipping_: applyShipping_, forUser_: forUser_, reportHtml_: reportHtml_, PRESETS: PRESETS, nidProblem_: nidProblem_, nameProblem_: nameProblem_, emailProblem_: emailProblem_, dataIssues_: dataIssues_ };
 
 // ---------- website messages (Contact us): first seen, replied, auto-reply ----------
 // The Contact us tab has no date column, so MARSAD writes down the day it first saw each message

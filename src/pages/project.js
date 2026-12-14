@@ -24,6 +24,7 @@ import { session } from '../lib/auth.js';
 import { showMessage, openReply } from './reply.js';
 import { themeArt } from './themeArt.js';
 import { logoImg } from '../lib/logos.js';
+import { orgRanking, orgTakeaway, resolveTeamOrg } from '../lib/orgs.js';
 
 const DAY = 864e5;
 const fmtDay = s => new Date(s + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -172,7 +173,11 @@ export function renderProject(root, id) {
     else { swMenu.style.top = ''; swMenu.style.maxHeight = ''; }
     swBtn.setAttribute('aria-expanded', 'true');
   };
-  const onDocClick = e => { if (!e.target.closest('#pswitch-wrap')) closeMenu(); };
+  const onDocClick = e => {
+    if (!e.target.closest('#pswitch-wrap')) closeMenu();
+    const openPop = e.target.closest('.ig-info');
+    root.querySelectorAll('.ig-info[open]').forEach(d => { if (d !== openPop) d.removeAttribute('open'); });
+  };
   document.addEventListener('click', onDocClick);
   addEventListener('scroll', () => { if (!swMenu.hidden && innerWidth <= 720) closeMenu(); }, { passive: true });
 
@@ -313,6 +318,36 @@ export function renderProject(root, id) {
     stage: v => { const stList = data.funnel?.map(x => x.stage) || [], i = stList.indexOf(v); show(i ? `Reached: ${v}` : 'All registered teams', 'Teams at this stage or further.', paid().filter(t => stList.indexOf(t.stage) >= i)); },
     kit: v => (v === 'No kit' || v === 'Has a kit') ? show('No kit needed', 'Paid teams that already have a kit.', paid().filter(t => t.kit === 'No kit' || t.kit === 'Has a kit')) : kitDrawer(v === 'all' ? null : v, null),
     review: () => reviewDrawer(),
+    org: v => {
+      const i = String(v || '').indexOf('|');
+      const lv = i >= 0 ? v.slice(0, i) : '';
+      const name = i >= 0 ? v.slice(i + 1) : v;
+      const list = scopeTeams().filter(t => (!lv || t.level === lv) && resolveTeamOrg(t).name === name);
+      const gov = list.map(t => resolveTeamOrg(t).gov).find(Boolean);
+      show(name, `${UC} from ${name}${gov ? ` (${gov})` : ''}.`, list);
+    },
+    orgall: lv => {
+      const kind = lv === 'GP' ? 'universities' : 'schools';
+      const kindCap = lv === 'GP' ? 'University' : 'School';
+      const rank = orgRanking(scopeTeams(), lv);
+      const allRows = rank.named.map((r, idx) => ({ idx: idx + 1, name: r.name, gov: r.gov || '—', n: r.n }));
+      if (rank.review.n) allRows.push({ idx: '—', name: 'Needs review', gov: '—', n: rank.review.n });
+      const title = `All ${kind} (${lv}${tab === 'filtration' ? ' · after filtration' : ''})`;
+      const ocols = [
+        { key: 'idx', label: '#', cls: 'nowrap' },
+        { key: 'name', label: kindCap, html: r => `<button class="link org-row-btn" type="button" data-org-pick="${esc(lv + '|' + r.name)}">${esc(r.name)}</button>`, text: r => r.name },
+        { key: 'gov', label: 'Governorate' },
+        { key: 'n', label: 'Teams', cls: 'nowrap', html: r => `<b>${num(r.n)}</b>`, text: r => r.n }
+      ];
+      openDrawer({
+        title,
+        desc: `${num(rank.named.length)} ${kind} · ${num(rank.total)} ${tab === 'filtration' ? 'approved teams' : 'teams'}. Tap a ${lv === 'GP' ? 'university' : 'school'} to see its teams.`,
+        rows: allRows,
+        columns: ocols,
+        actions: [sendList(title, ocols), ...sheetAction(title, ocols)],
+        onClick: e => { const b = e.target.closest('[data-org-pick]'); if (b) DRILLS.org(b.dataset.orgPick); }
+      });
+    },
     notfound: () => { const nc = Object.keys(data.lists?.notFound?.[0]?.filtration || {}).map(k => ({ key: k, label: k, html: r => esc(r.filtration[k]), text: r => r.filtration[k] })).concat([{ key: 'reason', label: 'Why' }]);
       openDrawer({ title: 'In the filtration sheet, not found in registration', desc: 'Not counted. Check the spelling in the filtration sheet.', rows: data.lists?.notFound || [], columns: nc, actions: [sendList('Not found in registration', nc)] }); },
     kitleft: () => kitDrawer(null, false),
@@ -453,8 +488,41 @@ export function renderProject(root, id) {
     cards.push(qcard({ q: 'Girls and boys', desc: `Members of ${filtered ? 'approved teams' : U} by gender.`,
       body: genderBody(m),
       info: 'Share = girls (or boys) ÷ members whose gender is filled in the form. Members with no gender are counted apart.', note: NOTES.girls(m) }));
-    if (p.governorates === 'management') cards.push(qcard({ q: 'Where do teams come from?', desc: `${filtered ? 'Approved teams' : 'Teams'} by governorate — total, GP and STEM. Tap one to see its teams.`, body: srcData.lists?.teams?.length ? govTable(srcData.lists.teams.filter(t => t.paid !== false), 30, !me.viewer) : rows(srcData.byGovernorate, { drill: 'gov' }),
+    if (p.governorates === 'management') cards.push(qcard({ q: 'Where do teams come from?', cls: 'wide', desc: `${filtered ? 'Approved teams' : 'Teams'} by governorate — total, GP and STEM. Tap one to see its teams.`, body: srcData.lists?.teams?.length ? govTable(srcData.lists.teams.filter(t => t.paid !== false), 30, !me.viewer) : rows(srcData.byGovernorate, { drill: 'gov' }),
       info: 'Arabic and English spellings are matched to one governorate name.', note: NOTES.govs(m) }));
+    if (p.levels && p.governorates === 'management') {
+      const scoped = srcData.lists?.teams || [];
+      const orgBarsHtml = (rank, lv) => {
+        const kind = lv === 'GP' ? 'universities' : 'schools';
+        if (!rank.top10.length) return `<p class="ph">${rank.review.n ? `${num(rank.review.n)} teams with unclear ${lv === 'GP' ? 'university' : 'school'} name.` : `No ${kind} yet.`}</p>`;
+        const top = Math.max(1, rank.top10[0].n);
+        const cls = lv === 'GP' ? 'gp' : 'stm';
+        const bars = rank.top10.map(r => `<li class="drill" tabindex="0" role="button" data-drill="org" data-v="${esc(lv + '|' + r.name)}" aria-label="Show ${esc(r.name)} teams">
+          <span class="k"><span>${esc(r.name)}</span>${r.gov ? `<small> · ${esc(r.gov)}</small>` : ''}</span>
+          <span class="t"><i class="${cls}" style="width:${(r.n / top * 100).toFixed(1)}%"></i></span>
+          <b>${num(r.n)}</b></li>`).join('');
+        const more = rank.restCount || rank.review.n
+          ? `<button type="button" class="org-more drill" data-drill="orgall" data-v="${lv}">${rank.restCount ? `+ ${num(rank.restCount)} more ${kind} · ${num(rank.restTeams)} teams` : ''}${rank.restCount && rank.review.n ? ' · ' : ''}${rank.review.n ? `${num(rank.review.n)} needs review` : ''} <span>See all →</span></button>`
+          : '';
+        return `<ul class="hbars org-bars">${bars}</ul>${more}`;
+      };
+      const gpRank = orgRanking(scoped, 'GP');
+      const stemRank = orgRanking(scoped, 'STEM');
+      cards.push(qcard({
+        q: filtered ? 'Which universities have the most approved teams?' : 'Which universities register the most?',
+        desc: `Top 10 GP universities by ${filtered ? 'approved ' : ''}teams · institution governorate shown. Tap a bar to see its teams.`,
+        body: orgBarsHtml(gpRank, 'GP'),
+        take: orgTakeaway(gpRank, 'universities'),
+        info: 'Shows the top 10 GP universities. Name variants in Arabic and English are merged into one university; the governorate is where the university itself is located.'
+      }));
+      cards.push(qcard({
+        q: filtered ? 'Which schools have the most approved teams?' : 'Which schools register the most?',
+        desc: `Top 10 STEM schools by ${filtered ? 'approved ' : ''}teams · school governorate shown. Tap a bar to see its teams.`,
+        body: orgBarsHtml(stemRank, 'STEM'),
+        take: orgTakeaway(stemRank, 'schools'),
+        info: 'Shows the top 10 STEM schools. Name variants in Arabic and English are merged into one school; the governorate is where the school itself sits (not student residence).'
+      }));
+    }
     if (p.emirates) cards.push(qcard({ q: 'Which emirates joined?', desc: 'Teams by emirate.', body: rows(srcData.byEmirate), info: 'From the emirate column of the form.' }));
     if (!filtered && p.kind === 'ideas' && Object.keys(srcData.byLabel || {}).length) cards.push(qcard({ q: 'What are teams building?', desc: 'Ideas grouped by label (AI reads Arabic + English).', body: rows(srcData.byLabel), info: 'Unclear ideas go to “Needs review”.' }));
     return cards;
@@ -862,7 +930,7 @@ export function renderProject(root, id) {
     });
   };
 
-  const openDrill = d => { if (!d?.key || !DRILLS[d.key]) return; if (me.viewer && !['teams', 'today', 'day', 'track', 'level', 'approved', 'gov', 'stage'].includes(d.key)) return; DRILLS[d.key](d.value); };
+  const openDrill = d => { if (!d?.key || !DRILLS[d.key]) return; if (me.viewer && !['teams', 'today', 'day', 'track', 'level', 'approved', 'gov', 'stage', 'org', 'orgall'].includes(d.key)) return; DRILLS[d.key](d.value); };
   let loaded = false, noSheet = false;
   const onDrill = e => { if (loaded) openDrill(e.detail); else sessionStorage.setItem('marsad.drill', JSON.stringify(e.detail)); };
   addEventListener('marsad:drill', onDrill);

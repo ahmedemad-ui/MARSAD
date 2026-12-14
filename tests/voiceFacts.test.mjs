@@ -4,6 +4,7 @@ import fs from 'fs'; import os from 'os'; import path from 'path'; import { file
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
 const { PROJECTS } = await import('../src/data/projects.js');
 const { metrics, approvedOf, daysSinceOpen, govRows, afterData, beforeAfter } = await import('../src/lib/insight.js');
+const { orgRanking, orgTakeaway } = await import('../src/lib/orgs.js');
 const { projectFacts, homeFacts } = await import('../src/lib/voiceFacts.js');
 const require = createRequire(import.meta.url);
 const tmp = path.join(os.tmpdir(), 'marsad-code-vf.cjs');
@@ -65,3 +66,12 @@ ok(S.more_details.income.amount === Math.round(sp.income), 'SeaPerch income = ba
 const H = homeFacts([P, byId('seaperch-na')], { 'iot-eg': iot, 'seaperch-na': sp });
 ok(H.season_total_teams === H.live.reduce((n, r) => n + (typeof r.teams === 'number' ? r.teams : 0), 0), 'Home season total = sum of open projects');
 ok(H.this_week_focus.length <= 3, 'Home focus: three actions at most');
+
+// ---- Top-10 universities / schools ranking & takeaway ----
+const manyOrgs = Array.from({ length: 13 }, (_, i) => [
+  { key: 'o' + i + 'a', paid: true, level: 'GP', org: i === 0 ? 'جامعة المنصورة' : `University ${i + 1}`, governorate: 'Cairo' },
+  ...(i === 0 ? [{ key: 'o0b', paid: true, level: 'GP', org: 'Mansoura Univ', governorate: 'Cairo' }] : [])
+]).flat();
+const rank = orgRanking(manyOrgs, 'GP');
+ok(rank.top10.length === 10 && rank.restCount === 3 && rank.restTeams === 3 && rank.top10[0].name === 'Mansoura University' && rank.top10[0].gov === 'Dakahlia' && rank.top10[0].n === 2, 'orgRanking caps top 10, merges Mansoura variants, tracks rest');
+ok(/Mansoura University/.test(orgTakeaway(rank, 'universities')) && /top 10 universities brought/.test(orgTakeaway(rank, 'universities')), 'orgTakeaway formats clean summary');

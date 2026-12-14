@@ -718,3 +718,17 @@ main.page{padding-bottom:120px}
 .cols.lab .hl b{position:absolute;right:-22px;top:-8px;font-size:11px;font-weight:700;color:var(--hi)}
 .spd-key .sw.hl{height:0;border-top:2px dashed var(--hi);background:none;border-radius:0;vertical-align:3px}
 .app-ver{margin:0 0 12px;color:var(--mute)}.app-ver b{color:var(--ink)}
+
+/* Top 10 universities (GP) & STEM schools */
+.hbars .t i.gp{background:var(--v)}
+.hbars .t i.stm{background:#2FC28B}
+.org-bars li{grid-template-columns:minmax(0,1.75fr) minmax(68px,1fr) auto;gap:10px}
+.org-bars .k small{color:var(--mute);font-weight:500;font-size:12.5px}
+.org-more{margin-top:12px;width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;background:rgba(255,255,255,.035);border:1px dashed var(--line);border-radius:12px;padding:9px 12px;font-size:13px;font-weight:600;color:var(--mute);text-align:left}
+.org-more:hover,.org-more:focus-visible{background:rgba(142,116,255,.1);color:var(--ink);border-color:rgba(142,116,255,.45)}
+.org-more span{color:var(--v2);white-space:nowrap}
+.org-row-btn{text-align:left;font:600 14px Manrope,sans-serif;color:var(--ink);text-decoration:none}
+.org-row-btn:hover{color:var(--v2);text-decoration:underline}
+@media(max-width:700px){
+  .org-bars li{grid-template-columns:minmax(0,1.4fr) minmax(48px,.75fr) auto;gap:8px}
+}
