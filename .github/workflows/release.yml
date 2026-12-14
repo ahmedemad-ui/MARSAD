@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.mac && '["windows-latest","macos-15"]' || '["windows-latest"]') }}
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.mac && '["windows-latest","macos-14"]' || '["windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     env:
       HAS_TOKEN: ${{ secrets.RELEASE_TOKEN != '' }}
