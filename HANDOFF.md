@@ -14,7 +14,7 @@ Change **only** what Ahmed asked for. Never remove, alter, restyle or "tidy" any
 ### 0.2 Live state right now
 - **Desktop app released:** `0.2.21` (Dec 14: Top-10 GP/STEM universities & schools charts, visual-first Infographic with `ⓘ` explanations, After filtration Girls & Boys layout fix, §21). Previous: `0.2.20`. Do not bump `package.json` without Ahmed's yes (the bump builds Windows).
 - **Web app:** `https://ahmedemad-ui.github.io/MARSAD/`, live from `0.2.21` (pushes to `main` that touch `src/`, `public/`, `index.html`, `vite.config.js` or `package.json` redeploy the web; `.md` files do not).
-- **Apps Script backend:** deployment **Version 32** live ("MARSAD 0.2.18 - governorate auto-fix"); `apps-script/Code.gs` updated for **Version 33** (institution location `orgGov`, `normOrgRule_`, one-time AI `OrgMap` tab, viewer `orgName`/`orgGov` — `verify_()`, `CLIENT_ID`, `Session.gs` untouched). Frontend also applies built-in rules immediately on Version 32.
+- **Apps Script backend:** deployment **Version 33** live ("MARSAD 0.2.21 - Top-10 GP/STEM orgs (Orgs.gs) + Management viewer support", rollback = **Version 32**). Added `apps-script/Orgs.gs` below `Code.gs` (institution location `orgGov`, `orgModNorm_`, one-time AI `OrgMap` tab, viewer `orgName`/`orgGov` — `Code.gs`, `verify_()`, `CLIENT_ID`, `Session.gs` untouched).
 - **Web-only rounds after 0.2.16** (all live, no new installers): `53267ea` → `939d8d7` — gentle wording everywhere, first-N-days comparison with last year (no last-year final count anywhere), infographic fixes, After filtration before → after cards, orange review dot on anything still needing review, governorates fix themselves (spellings, other members' city, school/university name; `governorate_()` / `GOV_PLACES` in `Code.gs`), governorates after filtration sorted by pass rate.
 - Windows/Mac users get these web-side changes in the next desktop release only (0.2.17 when Ahmed says).
 
@@ -59,7 +59,7 @@ What was built is in §17. Ahmed, Dec 13: «الساعه مش هتفرق», so t
 
 ## 1. Current Version & Sync Status
 
-- **Latest released version on `origin/main`:** `0.2.21` (§21) (web live from `0.2.21`, backend Version 32 live / Version 33 ready in `apps-script/Code.gs` — see §0.2)
+- **Latest released version on `origin/main`:** `0.2.21` (§21) (web live from `0.2.21`, backend **Version 33** live with `Orgs.gs` — see §0.2)
 - **Previous version:** `0.2.20`
 - **Web app (phones + browsers):** `https://ahmedemad-ui.github.io/MARSAD/` — built by `.github/workflows/pages.yml` on every push to `main`.
 - **Downloads (always the latest):** Windows `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-Setup.exe` · Mac `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-mac.dmg`. The repo is public, so Actions minutes are free: Mac is built on GitHub (Actions → Release → Run workflow, "mac" ticked).
@@ -142,6 +142,7 @@ Whenever `apps-script/Code.gs` is updated:
 2. Deploy a new Web App version (`Execute as: Me`, `Who has access: Anyone`).
 3. Ensure `installAutoReply()` trigger is installed if using Contact Us auto-replies.
 4. The project has a second file, `apps-script/Session.gs` (version 18, Dec 11 2026). It must stay after `Code.gs`: it adds the `session` action (30-day app session for the web sign-in, key in the `SESSION_KEY` script property, made by the script itself) and wraps `verify_()` without changing it.
+5. It also has `apps-script/Orgs.gs` (version 33, Dec 14 2026) loaded after `Code.gs`: it wraps `project_()` and `forUser_()` to normalize GP/STEM university & school names (`OrgMap` tab + built-in rules), compute institution governorate `orgGov`, and expose `orgName`/`orgGov` to Management (`viewer`) accounts without touching `Code.gs`, `verify_()`, or `CLIENT_ID`.
 
 ---
 
@@ -267,7 +268,7 @@ Whenever `apps-script/Code.gs` is updated:
 1. **Top-10 Universities (GP) & Top-10 Schools (STEM) charts (`src/lib/orgs.js`, `src/pages/project.js`, `src/pages/infographic.js`, `src/styles.css`, `apps-script/Code.gs`):**
    - Added separate Top-10 horizontal bar charts for GP universities and STEM schools across **Overview** (registration numbers), **After filtration** (approved numbers), and **Infographic** on `iot-eg` and `deeptech`.
    - Each bar shows `Institution Name · Governorate` (where the institution itself sits, never student residence — e.g. `Cairo University → Giza`, `Suez Canal University → Ismailia`, `STEM School Fayoum → Fayoum`, `STEM School Obour → Qalyubia`), count at the end, `+ N more universities/schools · M teams` drill-down to the full sorted list drawer, click-to-filter teams per institution, and a one-line Takeaway.
-   - Added Arabic/English/abbreviation name merging (`normOrgRule_` in `Code.gs` + `normOrg` in `src/lib/orgs.js`) plus one-time AI normalization persisted in `MARSAD — Data → OrgMap` (`resolveOrgs_`); `forUser_` exposes `orgName`/`orgGov` to viewers without PII. `verify_()`, `CLIENT_ID`, and `Session.gs` untouched.
+   - Added Arabic/English/abbreviation name merging (`orgModNorm_` in `apps-script/Orgs.gs` + `normOrg` in `src/lib/orgs.js`) plus one-time AI normalization persisted in `MARSAD — Data → OrgMap` (`orgModResolve_`); `Orgs.gs` wraps `project_()` and `forUser_()` to expose `orgName`/`orgGov` to Management (`viewer`) accounts without PII, deployed live as **Apps Script Version 33** (leaving `Code.gs`, `verify_()`, `CLIENT_ID`, and `Session.gs` untouched).
 2. **Infographic visual-first redesign (`src/pages/infographic.js`):**
    - Standardized every card to: question title + compact **`ⓘ`** popover (holding long explanations and `Missing / Meaning / Action` notes) + visual + ONE takeaway line.
    - Upgraded KPI cards and target comparisons to rings, split bars, and side-by-side comparison bars with numbers directly on the visuals instead of multi-line prose; added the two Top-10 GP/STEM charts. All existing numbers and charts preserved; PDF export (`infographicDoc`) hides interactive `ⓘ`/tap controls cleanly.
