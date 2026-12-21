@@ -197,9 +197,9 @@ export function orgTakeaway(rank, kind = 'universities') {
   }
   const top10Sum = rank.top10.reduce((s, r) => s + r.n, 0);
   const top10Pct = pct(top10Sum, rank.total);
-  const ratio = top.n >= 2 ? Math.round(rank.total / top.n) : 0;
-  if (ratio >= 2 && ratio <= 15) {
-    return `${top.name} alone brought 1 in ${fmt(ratio)} teams; the top 10 ${kind} brought ${top10Pct}% of all ${fmt(rank.total)}.`;
+  const share = top.n >= 2 ? pct(top.n, rank.total) : 0;
+  if (share >= 7 && share <= 50) {
+    return `${top.name} brought ${share}% of all teams; the top 10 ${kind} brought ${top10Pct}% of all ${fmt(rank.total)}.`;
   }
   return `${top.name} leads with ${fmt(top.n)} teams; the top 10 ${kind} brought ${top10Pct}% of all ${fmt(rank.total)}.`;
 }

@@ -112,10 +112,10 @@ export function qcard({ q, desc, take, info, body, note, cls = '' }) {
 export const noteSheet = n => `<details class="nsheet-wrap">
   <summary class="nsheet-btn">
     <span class="nsheet-dot" aria-hidden="true"></span>
-    <span class="nsheet-lbl"><b>Insights &amp; Next Actions</b><small>Missing · Meaning · Action</small></span>
+    <span class="nsheet-lbl"><b>Insights &amp; Next Actions</b><small>Gap · What it means · Next step</small></span>
     <span class="nsheet-chev" aria-hidden="true">▾</span>
   </summary>
-  <dl class="nsheet"><div><dt>What we’re missing</dt><dd>${esc(n.miss)}</dd></div><div><dt>What it means</dt><dd>${esc(n.means)}</dd></div><div><dt>What to do</dt><dd>${esc(n.todo)}</dd></div></dl>
+  <dl class="nsheet"><div><dt>The gap</dt><dd>${esc(n.miss)}</dd></div><div><dt>What it means</dt><dd>${esc(n.means)}</dd></div><div><dt>Next step</dt><dd>${esc(n.todo)}</dd></div></dl>
 </details>`;
 
 // Mobile cell labels are stamped directly in drawer.js during rendering (no global DOM observer overhead).

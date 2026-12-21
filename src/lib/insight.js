@@ -87,7 +87,8 @@ export function metrics(p, data = {}) {
   const weeksLeft = closes ? Math.max(0, Math.ceil((new Date(closes) - Date.now()) / (7 * DAY))) : null;
   const totalSpan = opens && closes ? Math.max(1, new Date(closes) - new Date(opens)) : null;
   const elapsedPct = totalSpan ? Math.min(100, Math.max(0, Math.round((Date.now() - new Date(opens)) / totalSpan * 100))) : null;
-  const phase = elapsedPct == null ? 'Registration open' : elapsedPct < 30 ? 'Early Outreach (Awareness)' : elapsedPct < 70 ? 'Mid-Campaign Growth' : 'Peak Surge Window (Late Wave)';
+  const dayNo = opens ? Math.max(1, Math.ceil((Date.now() - new Date(opens + 'T00:00')) / DAY)) : null, dayAll = totalSpan ? Math.max(1, Math.round(totalSpan / DAY)) : null;
+  const phase = elapsedPct == null ? 'Registration open' : `${elapsedPct < 30 ? 'Early' : elapsedPct < 70 ? 'Middle' : 'Final'} stage · day ${Math.min(dayNo, dayAll)} of ${dayAll}`;
   const gap = target ? Math.max(0, target - v) : null;
   const promised = data.promised || 0;
   const coveragePct = target ? pct(v + promised, target) : null;
@@ -113,16 +114,16 @@ export const NOTES = {
     if (!m.target) return { miss: 'No target set for this project.', means: 'With a target, MARSAD can show the progress here.', todo: 'Add the target in Settings.' };
     const left = Math.max(0, m.target - m.v);
     return left
-      ? { miss: `${n(left)} ${m.unit} still needed to reach ${m.range ? `the minimum target (${n(m.range.low)} ${m.unit})` : `the target (${n(m.target)} ${m.unit})`}${m.range ? `, and ${n(m.range.high - m.v)} ${m.unit} to reach the maximum target (${n(m.range.high)} ${m.unit})` : ''}.`,
+      ? { miss: `${n(left)} ${m.unit} still needed to reach ${m.range ? `the minimum target (${n(m.range.low)} ${m.unit})` : `the target (${n(m.target)} ${m.unit})`}${m.range ? `, and ${n(m.range.high - m.v)} more ${m.unit} to reach the maximum target (${n(m.range.high)} ${m.unit})` : ''}.`,
         means: m.sd ? `Last year, the first ${n(m.sd.day)} days of registration brought ${n(m.sd.at.all)} teams in total. Its busiest 7 days were ${m.sd.peak.fromText} to ${m.sd.peak.toText} (${n(m.sd.peak.n)} teams).` : 'Most teams usually register in the last weeks, so early numbers look small.',
-        todo: m.promised ? `Follow up the ${n(m.promised)} promised teams in the pipeline, and keep outreach going.` : 'Keep outreach going every week — do not wait for the last-minute rush.' }
-      : { miss: 'Nothing — the target is reached.', means: m.range && m.v < m.range.high ? `${n(m.range.high - m.v)} ${m.unit} more reach the maximum target (${n(m.range.high)} ${m.unit}).` : 'We are above target.', todo: 'Keep the quality high and watch duplicates.' };
+        todo: m.promised ? `Follow up with the ${n(m.promised)} promised teams in the pipeline, and keep outreach going.` : 'Keep outreach going every week — do not wait for the last-minute rush.' }
+      : { miss: 'Nothing — the target is reached.', means: m.range && m.v < m.range.high ? `${n(m.range.high - m.v)} more ${m.unit} to reach the maximum target (${n(m.range.high)} ${m.unit}).` : 'Above the target.', todo: 'Keep the quality high and watch duplicates.' };
   },
   level(m, key) {
     const r = m.range?.parts?.[key], v = m.byLevel?.[key] || 0;
     if (!r) return null;
     return v >= r[0]
-      ? { miss: v >= r[1] ? 'Nothing — above the range.' : `${n(r[1] - v)} teams more reach the maximum target (${n(r[1])} teams).`, means: `${LEVEL_NAMES[key]} is on target.`, todo: 'Give some outreach to the other level if it needs more teams.' }
+      ? { miss: v >= r[1] ? 'Nothing — above the maximum target.' : `${n(r[1] - v)} more teams to reach the maximum target (${n(r[1])} teams).`, means: `${LEVEL_NAMES[key]} has reached its minimum target.`, todo: 'The other track may need more outreach.' }
       : { miss: `${n(r[0] - v)} more ${key} teams needed to reach the minimum target (${n(r[0])} teams).`, means: `${LEVEL_NAMES[key]} has ${pct(v, r[0])}% of its minimum target so far (${n(v)} of ${n(r[0])} teams).`, todo: key === 'GP' ? 'Reach universities: graduation-project supervisors and student clubs.' : 'Reach schools: STEM schools and science teachers.' };
   },
   perDay(m) {
@@ -132,19 +133,19 @@ export const NOTES = {
   },
   speed(m) {
     if (m.daysOpen < 14) return { miss: `Registration opened ${n(m.daysOpen)} day${m.daysOpen === 1 ? '' : 's'} ago — too soon for a week-on-week view.`, means: 'The day-by-day bars above are the fair comparison for now; student competitions usually surge near the deadline.', todo: 'Keep outreach steady and check again once two full weeks have passed.' };
-    if (m.change == null) return { miss: 'Baseline week still building.', means: `Currently in ${m.phase} — student competitions typically surge late in the cycle.`, todo: 'Focus on pipeline outreach and follow-up; avoid judging early linear run-rate alone.' };
+    if (m.change == null) return { miss: 'Not enough full weeks yet to compare.', means: 'Early weeks are usually quiet; most teams register in the later weeks.', todo: m.promised ? 'Follow up with the promised teams.' : 'Keep outreach steady and check again next week.' };
     const small = Math.abs(m.change) <= 2 || (m.changePct != null && Math.abs(m.changePct) < 10);
     if (small) return { miss: 'About the same pace as the 7 days before.', means: `${m.change >= 0 ? '+' : ''}${n(m.change)} teams compared with the 7 days before, too small to call a trend.`, todo: 'Keep outreach steady; look again next week.' };
-    return m.change > 0 ? { miss: 'Nothing — momentum is picking up.', means: `${n(m.change)} teams more${m.changePct ? ` (+${m.changePct}%)` : ''} than the 7 days before.`, todo: 'Double down on the channels driving this week’s surge.' }
-      : m.change < 0 ? { miss: `The 7 days before brought ${n(-m.change)} teams more.`, means: `A usual quieter week during ${m.phase}, before the closing wave.`, todo: 'Trigger targeted reminders to interested centers and unpaid teams.' }
-        : { miss: 'The same number of teams as the 7 days before.', means: `Steady acquisition in ${m.phase}.`, todo: 'Convert warm pipeline leads to build pre-deadline momentum.' };
+    return m.change > 0 ? { miss: 'Nothing — more teams than the 7 days before.', means: `${n(m.change)} more teams${m.changePct ? ` (+${m.changePct}%)` : ''} than the 7 days before.`, todo: 'Keep this week’s outreach going.' }
+      : m.change < 0 ? { miss: `The 7 days before brought ${n(-m.change)} more teams.`, means: 'Quieter weeks are usual before the final weeks of registration.', todo: m.unit === 'paid teams' ? 'Send a reminder to the interested schools and to the teams that have not paid yet.' : 'Send a reminder to the schools and universities that showed interest.' }
+        : { miss: 'The same number of teams as the 7 days before.', means: `${n(m.weekNew)} teams in each of the two weeks.`, todo: m.promised ? 'Follow up with the promised teams.' : 'Keep outreach steady.' };
   },
   pipelineCoverage(m) {
-    if (!m.target) return { miss: 'No target set for this project.', means: 'Set a target in Settings to compute variance and coverage.', todo: 'Add the target in Settings.' };
-    return m.gap === 0 ? { miss: 'Target milestone achieved.', means: `Variance is +${n(m.v - m.target)} ahead of baseline target.`, todo: 'Maintain quality checks and prepare logistics/kits early.' }
+    if (!m.target) return { miss: 'No target set for this project.', means: 'Set a target in Settings to see how much of it is covered.', todo: 'Add the target in Settings.' };
+    return m.gap === 0 ? { miss: 'Target reached.', means: `${n(m.v - m.target)} ${m.unit} above the target.`, todo: 'Keep the quality checks going and prepare logistics and kits early.' }
       : { miss: `${n(m.gap)} ${m.unit} remaining to target${m.weeksLeft != null ? ` (${n(m.weeksLeft)} week${m.weeksLeft === 1 ? '' : 's'} to close)` : ''}.`,
-        means: `${m.coveragePct}% covered when combining actual (${n(m.v)}) + promised pipeline (${n(m.promised)}). Late-wave surge typically closes most of the gap.`,
-        todo: m.promised ? `Prioritize converting the ${n(m.promised)} promised teams and expanding pipeline outreach.` : 'Build pipeline commitments from schools, universities, and training centers.' };
+        means: `${m.coveragePct}% of the target if all promised teams register: ${n(m.v)} registered + ${n(m.promised)} promised.`,
+        todo: m.promised ? `Follow up with the ${n(m.promised)} promised teams first, then reach new schools and universities.` : 'Ask schools, universities and training centers to commit teams.' };
   },
   govs(m) {
     const known = m.govs.filter(g => g[0] && g[0] !== 'Needs review'), unk = m.govs.filter(g => !g[0] || g[0] === 'Needs review').reduce((s, g) => s + g[1], 0);
@@ -163,7 +164,7 @@ export const NOTES = {
     if (m.girlsPct == null) return { miss: 'Genders are not filled yet.', means: '—', todo: 'Check the gender columns in the form.' };
     const gap = Math.abs((m.girlsPct ?? 0) - (m.boysPct ?? 0));
     return { miss: m.genderMissing ? `${n(m.genderMissing)} members have no gender in the form.` : (gap <= 10 ? 'Nothing — girls and boys are close to even.' : `Girls and boys differ by ${gap} percentage points.`),
-      means: m.girls && m.boys ? (m.girls < m.boys ? `About 1 girl for every ${Math.round(m.boys / m.girls)} boys.` : m.girls > m.boys ? `About 1 boy for every ${Math.round(m.girls / m.boys)} girls.` : 'As many girls as boys.') : `Girls ${m.girlsPct}% (${n(m.girls)}) · Boys ${m.boysPct ?? '—'}% (${m.boys != null ? n(m.boys) : '—'}).`,
+      means: m.girls && m.boys ? ((lo, hi, a, b) => { const r = Math.round(lo / hi * 10); return r >= 10 ? 'About as many girls as boys.' : `About ${Math.max(1, r)} ${r <= 1 ? a.slice(0, -1) : a} for every 10 ${b}.`; })(Math.min(m.girls, m.boys), Math.max(m.girls, m.boys), m.girls < m.boys ? 'girls' : 'boys', m.girls < m.boys ? 'boys' : 'girls') : `Girls ${m.girlsPct}% (${n(m.girls)}) · Boys ${m.boysPct ?? '—'}% (${m.boys != null ? n(m.boys) : '—'}).`,
       todo: m.girlsPct < 40 ? 'Reach girls’ schools and women-in-tech groups.' : m.boysPct != null && m.boysPct < 40 ? 'Reach boys’ schools and tech clubs.' : 'Keep the balance in the next outreach.' };
   },
 
@@ -176,7 +177,7 @@ export const NOTES = {
   },
   filtration(m) {
     if (m.approved == null) return { miss: 'The after-filtration sheet is not linked.', means: 'We cannot compare before and after.', todo: 'Add its link in Settings.' };
-    return { miss: `${n(m.v - m.approved)} teams did not pass.`, means: `${m.passRate}% of registered teams passed filtration.`, todo: 'Tell the teams that did not pass, and keep them for next year.' };
+    return { miss: `${n(m.v - m.approved)} teams did not pass or are still under review.`, means: `${m.passRate}% of registered teams passed filtration.`, todo: 'Tell the teams that did not pass, and keep them for next year.' };
   }
 };
 

@@ -100,9 +100,9 @@ function pmpFallbackAnalysis_(f) {
   var S = [], L = [], W = [], F = [], G = [], robo = f.kind !== 'ideas';
   var top = (f.tracks || [])[0], low = (f.levels || []).slice().sort(function (a, b) { return a.pctOfLow - b.pctOfLow; })[0];
   if (f.target && f.teams) S.push(n(f.teams) + ' teams so far, ' + f.pctOfTarget + '% of the ' + n(f.target) + ' target.');
-  if (f.newThisWeek && f.newWeekBefore != null) S.push(n(f.newThisWeek) + ' new teams this week, against ' + n(f.newWeekBefore) + ' the week before.');
+  if (f.newThisWeek && f.newWeekBefore != null) S.push(n(f.newThisWeek) + ' new teams in the last 7 days, against ' + n(f.newWeekBefore) + ' in the 7 days before.');
   if (top && f.tracks.length > 1) S.push('"' + top.name + '" leads with ' + n(top.teams) + ' teams (' + top.sharePct + '% of all teams).');
-  (f.levels || []).forEach(function (l) { if (l.teams >= l.targetLow) S.push(l.level + ' has ' + n(l.teams) + ' teams and already passed its ' + n(l.targetLow) + ' low target.'); });
+  (f.levels || []).forEach(function (l) { if (l.teams >= l.targetLow) S.push(l.level + ' has ' + n(l.teams) + ' teams and passed its minimum target of ' + n(l.targetLow) + '.'); });
   if (f.girlsPct != null) S.push('Girls are ' + f.girlsPct + '% of members (' + n(f.girls) + ' of ' + n(f.girls + f.boys) + ').');
   if (f.approved != null && f.approved > 0) S.push(n(f.approved) + ' of ' + n(f.teams) + ' teams are approved (' + f.approvalRatePct + '%).');
   if (f.lastYearSameDay != null) L.push('In the first ' + n(f.dayOfSeason) + ' days of registration: ' + n(f.teams) + ' teams this season, against ' + n(f.lastYearSameDay) + ' teams in the first ' + n(f.dayOfSeason) + ' days of last season.');
@@ -110,9 +110,9 @@ function pmpFallbackAnalysis_(f) {
   if (f.members) L.push(n(f.members) + ' student members registered so far, ' + f.membersPerTeam + ' per team on average.');
   if (f.governoratesWithTeams) L.push('Teams come from ' + f.governoratesWithTeams + ' of Egypt\'s ' + f.egyptGovernorates + ' governorates.');
   if (robo && f.registeredNotPaid) W.push(n(f.registeredNotPaid) + ' registered ' + (f.registeredNotPaid === 1 ? 'team has' : 'teams have') + ' not paid yet' + (f.teams ? '; ' + f.paidSharePct + '% of ' + n(f.registeredAll) + ' registrations are paid.' : ', so the paid count is still 0.'));
-  if (f.target && f.pctOfTarget < 50) W.push(n(f.teamsStillNeeded) + ' more teams will reach the ' + n(f.target) + ' target.');
-  if (low && low.teams < low.targetLow) W.push(low.level + ' has the most room to grow: ' + n(low.teams) + ' teams so far, toward a low target of ' + n(low.targetLow) + '.');
-  if (f.weekChange < 0) W.push(n(f.newThisWeek) + ' new teams this week, after ' + n(f.newWeekBefore) + ' the week before: a good week for reminders.');
+  if (f.target && f.pctOfTarget < 50) W.push(n(f.teamsStillNeeded) + ' more teams are needed to reach the ' + n(f.target) + ' target.');
+  if (low && low.teams < low.targetLow) W.push(low.level + ' has the most room to grow: ' + n(low.teams) + ' teams so far, toward a minimum target of ' + n(low.targetLow) + '.');
+  if (f.weekChange < 0) W.push(n(f.newThisWeek) + ' new teams in the last 7 days, after ' + n(f.newWeekBefore) + ' in the 7 days before: a good week for reminders.');
   if (f.top3GovernoratesSharePct >= 60 && f.teams >= 10) W.push(f.top3GovernoratesSharePct + '% of teams come from 3 governorates, led by ' + f.topGovernorates[0].name + ' (' + n(f.topGovernorates[0].teams) + ').');
   if (f.notApprovedYet > 0 && f.approved != null) W.push(n(f.notApprovedYet) + ' of ' + n(f.teams) + ' teams are not approved yet.');
   if (f.websiteMessagesWaiting) W.push(n(f.websiteMessagesWaiting) + ' website ' + (f.websiteMessagesWaiting === 1 ? 'message is' : 'messages are') + ' waiting for a reply.');

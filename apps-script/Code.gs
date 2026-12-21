@@ -1552,19 +1552,24 @@ function reportHtml_(id, p, part) {
   var k = function (v, l) { return '<div class="k"><b>' + esc_(v) + '</b><span>' + esc_(l) + '</span></div>'; };
   var table = function (map) { return '<table>' + Object.keys(map || {}).sort(function (a, b) { return map[b] - map[a]; }).map(function (x) { return '<tr><td>' + esc_(x) + '</td><td style="text-align:right">' + map[x] + '</td></tr>'; }).join('') + '</table>'; };
   if (part !== 'details') {
-    if (p.target) h += '<p class="t">' + p.teams + ' of ' + p.target + ' target (' + Math.round(p.teams / p.target * 100) + '%)' + (p.lastYear ? ' · last year ' + p.lastYear : '') + '</p><div class="bar"><i style="width:' + Math.min(100, Math.round(p.teams / p.target * 100)) + '%"></i></div><br>';
-    h += k(p.teams, 'paid teams') + k(p.weekNew, 'new this week') + k(p.pending, 'registered, not paid') + k(p.girlsPct == null ? '—' : p.girlsPct + '%', 'girls');
-    h += '<p class="t"><b>By class</b></p>' + table(p.byTrack);
+    // Same words as the app: idea competitions count teams (no payment), robotics count paid teams. Girls AND boys always; no last-year final count (Ahmed).
+    var robo = ((typeof PRESETS !== 'undefined' && PRESETS[id]) || {}).kind !== 'ideas', unit = robo ? 'paid teams' : 'teams';
+    var tp = function (a, b) { var r = Math.round(a / b * 100); return r >= 100 && a < b ? 99 : r; };
+    if (p.target) h += '<p class="t">' + p.teams + ' of ' + p.target + ' ' + unit + ' target (' + tp(p.teams, p.target) + '%)</p><div class="bar"><i style="width:' + Math.min(100, tp(p.teams, p.target)) + '%"></i></div><br>';
+    var gb = p.girlsPct == null ? '—' : p.girlsPct + '% · ' + (p.boysPct != null ? p.boysPct : 100 - p.girlsPct) + '%';
+    h += k(p.teams, unit) + k(p.weekNew, 'new in the last 7 days') + (robo ? k(p.pending, 'registered, not paid yet') : '') + k(gb, 'girls · boys');
+    if (!robo && p.byLevel && Object.keys(p.byLevel).length) h += '<p class="t"><b>By track (GP / STEM)</b></p>' + table(p.byLevel);
+    else if (p.byTrack && Object.keys(p.byTrack).length) h += '<p class="t"><b>By category</b></p>' + table(p.byTrack);
     return h;
   }
   var t = p.lists.teams, row = function (x) { return '<tr><td>' + esc_(x.team) + '</td><td>' + esc_(x.supervisor) + '</td><td>' + esc_(x.phone) + '</td><td>' + esc_(x.email) + '</td><td>' + esc_(x.track) + '</td></tr>'; };
-  var head = '<tr><th>Team</th><th>Supervisor</th><th>Mobile</th><th>Email</th><th>Class</th></tr>';
+  var head = '<tr><th>Team</th><th>Supervisor</th><th>Mobile</th><th>Email</th><th>Category</th></tr>';
   h += k(p.income == null ? '—' : Math.round(p.income).toLocaleString() + ' ' + (p.currency || ''), 'income') + k(p.kitShipping ? p.kitShipping.left : '—', 'kits left to ship') + k(p.questions ? p.questions.today : '—', 'questions today') + k(p.pending, 'not paid yet');
   h += '<p class="t"><b>Kits by type</b></p>' + table(p.kits);
   var left = t.filter(function (x) { return x.paid && x.kit && x.kit !== 'No kit' && x.kit !== 'Has a kit' && !x.shipped; });
   if (left.length) h += '<p class="t"><b>Kits not shipped yet</b></p><table>' + head + left.map(row).join('') + '</table>';
   var noMem = t.filter(function (x) { return x.paid && !x.members; });
-  if (noMem.length) h += '<p class="t"><b>Paid, team names not added</b></p><table>' + head + noMem.map(row).join('') + '</table>';
+  if (noMem.length) h += '<p class="t"><b>Paid, team members not added yet</b></p><table>' + head + noMem.map(row).join('') + '</table>';
   var notPaid = t.filter(function (x) { return !x.paid; });
   if (notPaid.length) h += '<p class="t"><b>Registered, not paid</b></p><table>' + head + notPaid.map(row).join('') + '</table>';
   return h;

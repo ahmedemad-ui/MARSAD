@@ -12,7 +12,7 @@
 Change **only** what Ahmed asked for. Never remove, alter, restyle or "tidy" anything else while you apply a change: no other text, chart, number, page, setting, sheet, trigger or file. When he says «قولي قبل ما تنفذ», explain the plan and change nothing until he says go. Every number on screen must say what it counts, over what days and compared with what; sentences management reads stay gentle and positive (never "behind", "slowed", "fewer", "only").
 
 ### 0.2 Live state right now
-- **Desktop app released:** `0.2.21` (Dec 14: Top-10 GP/STEM universities & schools charts, visual-first Infographic with `ⓘ` explanations, After filtration Girls & Boys layout fix, §21). Previous: `0.2.20`. Do not bump `package.json` without Ahmed's yes (the bump builds Windows).
+- **Desktop app released:** `0.2.22` (Dec 21: wording review for management + clean logos, §22). Before that: `0.2.21` (Dec 14: Top-10 GP/STEM universities & schools charts, visual-first Infographic with `ⓘ` explanations, After filtration Girls & Boys layout fix, §21). Previous: `0.2.20`. Do not bump `package.json` without Ahmed's yes (the bump builds Windows).
 - **Web app:** `https://ahmedemad-ui.github.io/MARSAD/`, live from `0.2.21` (pushes to `main` that touch `src/`, `public/`, `index.html`, `vite.config.js` or `package.json` redeploy the web; `.md` files do not).
 - **Apps Script backend:** deployment **Version 33** live ("MARSAD 0.2.21 - Top-10 GP/STEM orgs (Orgs.gs) + Management viewer support", rollback = **Version 32**). Added `apps-script/Orgs.gs` below `Code.gs` (institution location `orgGov`, `orgModNorm_`, one-time AI `OrgMap` tab, viewer `orgName`/`orgGov` — `Code.gs`, `verify_()`, `CLIENT_ID`, `Session.gs` untouched).
 - **Web-only rounds after 0.2.16** (all live, no new installers): `53267ea` → `939d8d7` — gentle wording everywhere, first-N-days comparison with last year (no last-year final count anywhere), infographic fixes, After filtration before → after cards, orange review dot on anything still needing review, governorates fix themselves (spellings, other members' city, school/university name; `governorate_()` / `GOV_PLACES` in `Code.gs`), governorates after filtration sorted by pass rate.
@@ -59,7 +59,7 @@ What was built is in §17. Ahmed, Dec 13: «الساعه مش هتفرق», so t
 
 ## 1. Current Version & Sync Status
 
-- **Latest released version on `origin/main`:** `0.2.21` (§21) (web live from `0.2.21`, backend **Version 33** live with `Orgs.gs` — see §0.2)
+- **Latest released version on `origin/main`:** `0.2.22` (§22) (web live from `0.2.21`, backend **Version 33** live with `Orgs.gs` — see §0.2)
 - **Previous version:** `0.2.20`
 - **Web app (phones + browsers):** `https://ahmedemad-ui.github.io/MARSAD/` — built by `.github/workflows/pages.yml` on every push to `main`.
 - **Downloads (always the latest):** Windows `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-Setup.exe` · Mac `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-mac.dmg`. The repo is public, so Actions minutes are free: Mac is built on GitHub (Actions → Release → Run workflow, "mac" ticked).
@@ -263,6 +263,12 @@ Whenever `apps-script/Code.gs` is updated:
 - Windows builds through `.github/workflows/release.yml` on the version bump; Mac is built on Ahmed's Mac.
 
 ---
+
+## 22. Released in `0.2.22` (Dec 21, on Ahmed's go «١ وخلاص واعمل ال ٣٣ تعديل»)
+Wording review for management (his manager studied PMP and data analysis) — the 33 points of the review doc (https://claude.ai/artifact/Xp6u3tTtnHaXs1NB6QAq1U), plus clean logos. Nothing else changed.
+1. **Words (src):** "Variance", "milestone", "S-curve", "on track", "Peak Surge Window…" removed; phase = "Early/Middle/Final stage · day X of Y" (`metrics().phase`). Speed / coverage / level / target / filtration notes reworded (`NOTES` in `insight.js`); girls/boys ratio now "About N girls for every 10 boys" (was rounded to "1 for every 1"). Insights box labels "Gap · What it means · Next step". Card titles are questions ("How close is the total to the target?", "How many girls and boys joined?", "When did the approved teams register?", "How many teams reach each stage?", "Which category has the most teams?"). GP/STEM = "Track" everywhere, robotics classes = "Category". No last-year final result anywhere (Total target "we exceeded it" line and Infographic "exceeded the target" removed). Home: no "fewer", "Every open project has at least half of its target". Infographic: no "yr/7d" abbreviations, "Best day: N teams (date)", robotics daily question "How many paid teams join each day?", "need review" plural, top-10 takeaway as % (`orgs.js`). AI tab headings: Strengths · Season facts · Room to grow · Next steps · How to grow. After filtration labels in plain words.
+2. **Backend (`apps-script/Code.gs` `reportHtml_`, `apps-script/Analysis.gs` data engine lines):** emailed overview PDF says "teams" for idea projects and "paid teams" + "registered, not paid yet" for robotics only, "girls · boys" together, "new in the last 7 days", no last-year final count, "By track (GP / STEM)" / "By category"; details PDF "Category", "Paid, team members not added yet". Fallback analysis lines say "minimum target" and "the last 7 days". `verify_()`, `CLIENT_ID`, `Session.gs`, `Orgs.gs` untouched. Needs an Apps Script deploy (new version) to go live.
+3. **Logos (`public/logos/*.png`, `src/styles.css`):** every built-in project logo reshaped exactly like a Settings upload (`shapeLogo`): white/paper background removed, trimmed, 400×400 transparent with the same visual weight. New Hackathon UAE logo (Ahmed sent it Dec 21) in `hack.png`. Fanni Mobtaker's photo-of-a-sticker cleaned to the sticker only. CSS treats `logos/…` like uploaded logos (`.logo`, `#card .pl`, `.pin`, menus, Settings tile); loader orbit logos 96%. `giew.png` untouched.
 
 ## 21. Released in `0.2.21` (Dec 14, on Ahmed's go «ابداء نفذ دايركت .. وارفع علي جيت هب الماك والويب اب يلا»)
 1. **Top-10 Universities (GP) & Top-10 Schools (STEM) charts (`src/lib/orgs.js`, `src/pages/project.js`, `src/pages/infographic.js`, `src/styles.css`, `apps-script/Code.gs`):**

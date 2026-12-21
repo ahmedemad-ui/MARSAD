@@ -101,7 +101,7 @@ export const col = {
   team: { key: 'team', label: 'Team' },
   supervisor: { key: 'supervisor', label: 'Supervisor' },
   org: { key: 'org', label: 'School / organisation' },
-  track: { key: 'track', label: 'Class' },
+  track: { key: 'track', label: 'Category' },
   gov: { key: 'governorate', label: 'Governorate' },
   date: { key: 'date', label: 'Registered', cls: 'nowrap' },
   kit: { key: 'kit', label: 'Kit' }

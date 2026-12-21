@@ -515,8 +515,8 @@ main.page{padding-bottom:120px}
 .rkey{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0 0;font-size:11px;color:var(--mute)}
 .rkey i{display:inline-block;width:2px;height:10px;margin-right:6px;vertical-align:-1px}.rkey i.lo{background:var(--warn)}.rkey i.hi{background:#fff}.rkey i.ly{background:#8d92b8}
 /* Uploaded logos are already shaped into a padded square: let them fill their tile. */
-.logo img[src^="data:image/png"],#card .pl img[src^="data:image/png"],.pin img[src^="data:image/png"]{width:100%;height:100%;max-width:none;max-height:none;object-fit:contain}
-.panel summary img[src^="data:image/png"],.pmenu a img[src^="data:image/png"]{padding:0}
+.logo img[src^="data:image/png"],#card .pl img[src^="data:image/png"],.pin img[src^="data:image/png"],.logo img[src^="logos/"],#card .pl img[src^="logos/"],.pin img[src^="logos/"]{width:100%;height:100%;max-width:none;max-height:none;object-fit:contain}
+.panel summary img[src^="data:image/png"],.pmenu a img[src^="data:image/png"],.panel summary img[src^="logos/"],.pmenu a img[src^="logos/"]{padding:0}
 /* Logo section in Settings */
 .lg-row{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
 .lg-now{display:flex;flex-direction:column;align-items:center;gap:6px}
@@ -525,7 +525,7 @@ main.page{padding-bottom:120px}
 .lg-tile,.lg-chip,.lg-mini{display:inline-flex;align-items:center;justify-content:center;background:#F7F6FF;overflow:hidden}
 .lg-tile{width:72px;height:72px;border-radius:20px}.lg-chip{width:60px;height:60px;border-radius:14px;box-shadow:0 0 0 8px rgba(255,255,255,.12),0 0 22px rgba(142,116,255,.45)}.lg-mini{width:24px;height:24px;border-radius:6px}
 .lg-tile img,.lg-chip img,.lg-mini img{width:100%;height:100%;object-fit:contain}
-.lg-tile img:not([src^="data:"]){width:80%;height:70%}
+.lg-tile img:not([src^="data:"]):not([src^="logos/"]){width:80%;height:70%}
 .lg-check{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.02)}
 .lg-list{list-style:none;margin:0 0 12px;padding:0;font-size:13px;display:flex;flex-direction:column;gap:4px}
 .lg-list .ok{color:var(--ok)}.lg-list .bad{color:var(--bad)}
@@ -641,7 +641,7 @@ main.page{padding-bottom:120px}
 .sp-orbit.o2{inset:17%;border-style:dashed;border-color:rgba(155,134,255,.12);animation-duration:14s;animation-direction:reverse}
 .sp-t{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:#F4F2FB;display:grid;place-items:center;box-shadow:0 8px 24px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.06);
   transform:rotate(var(--a)) translateY(calc(var(--S) / -2)) rotate(calc(-1 * var(--a)))}
-.sp-t img{width:80%;height:80%;object-fit:contain;animation:spSpin 26s linear infinite reverse}
+.sp-t img{width:96%;height:96%;object-fit:contain;animation:spSpin 26s linear infinite reverse}
 .sp-d{position:absolute;left:50%;top:0;width:9px;height:9px;margin-left:-4.5px;border-radius:50%;background:#9B86FF;box-shadow:0 0 14px #9B86FF}
 .sp-d.b{top:auto;bottom:0;background:#38C996;box-shadow:0 0 14px #38C996}
 .sp-core{position:relative;display:grid;gap:4px}
