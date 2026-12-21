@@ -122,6 +122,8 @@ export function renderProject(root, id) {
   if (!p) { location.hash = '/home'; return; }
   const st = statusOf(p);
   let tab = 'overview', alive = true, data = {}, me = peekMe() || { viewer: true }, aiCache = null, renderedSig = '';
+  // AI analysis for new numbers: the saved one stays on screen while the new one is made in the background.
+  let aiPending = null, aiLine = false, aiTriedFor = null;
   const robo = p.kind === 'robotics', U = robo ? 'paid teams' : 'teams', UC = robo ? 'Paid teams' : 'Teams';
   const hasAutoFil = ['iot-eg', 'deeptech', 'iot-ae'].includes(p.id);
   const showFilTab = p.hasFiltration || hasAutoFil;
@@ -546,21 +548,26 @@ export function renderProject(root, id) {
     const older = a.at && data.updated && new Date(a.at) < new Date(data.updated) && f(a.at, false) !== f(data.updated, false);
     return ` · numbers of ${f(dt)}${older ? ` (analysis written at ${f(a.at, false)} from the same numbers)` : ''}`;
   }
-  function renderAiBody(a) {
+  function renderAiBody(a, updating = false) {
     const el = root.querySelector('#ai-body'); if (!el) return;
     if (!a) { el.innerHTML = '<p class="ph">Connect the backend to generate the AI analysis.</p>'; return; }
     // Whole-number percentages only (12.2% → 12%), and no payment lines for projects that take no payment.
     const whole = t => String(t || '').replace(/(\d+(?:\.\d+)?)\s?%/g, (_, x) => Math.round(parseFloat(x)) + '%');
     const fit = x => (x || []).filter(l => robo || !/\b(unpaid|not paid|promised|payment|financial)\b/i.test(l)).map(whole);
     const list = (t, x, cls = '') => fit(x).length ? `<div class="ai-part ${cls}"><h4>${t}</h4><ul>${fit(x).map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '';
-    el.innerHTML = `${a.headline ? `<p class="ai-head">${esc(whole(a.headline))}</p>` : ''}<div class="ai-grid">${list('Strengths', a.strengths, 'good')}${list('Season facts', a.legacy)}${list('Room to grow', a.weaknesses, 'bad')}${list('Next steps', a.fix)}${list('How to grow', a.grow, 'wide')}</div>
+    el.innerHTML = `${updating ? '<p class="ai-upd" role="status"><i aria-hidden="true"></i>Updating the analysis for the new numbers…</p>' : ''}${a.headline ? `<p class="ai-head">${esc(whole(a.headline))}</p>` : ''}<div class="ai-grid">${list('Strengths', a.strengths, 'good')}${list('Season facts', a.legacy)}${list('Room to grow', a.weaknesses, 'bad')}${list('Next steps', a.fix)}${list('How to grow', a.grow, 'wide')}</div>
       <p class="fine">${a.fallback ? 'Written from the numbers directly · press ↻ for the AI version' : 'AI analysis'}${a.teams != null ? ` · ${num(a.teams)} teams` : ''}${aiWhen(a)}</p>`;
   }
   function fillAnalysis(fresh = false) {
     const box = root.querySelector('#ai-body');
     let cached = !fresh && (aiCache || peekAnalysis(id));
-    // An analysis made from older numbers (fewer teams than the page shows) is made again.
-    if (cached && cached.teams !== data.teams) { cached = null; fresh = true; }
+    // An analysis made from other numbers (the team count changed): keep it on screen with an "Updating" line, and ask the
+    // backend for the one of the new numbers (its 15-minute run usually has it ready; otherwise it is written now).
+    if (cached && cached.teams !== data.teams && aiTriedFor !== data.teams) {
+      aiCache = cached; if (box) renderAiBody(cached, aiLine || !aiPending);
+      if (!aiPending) updateAnalysis();
+      return;
+    }
     if (cached) {
       aiCache = cached; if (box) renderAiBody(cached);
       // Saved before the page's numbers were last read: ask the server, which keeps it only while the numbers are the same.
@@ -568,8 +575,22 @@ export function renderProject(root, id) {
       return;
     }
     if (box && fresh) box.innerHTML = '<p class="ph">Analyzing live project numbers…</p>';
+    if (fresh) { aiPending = null; aiLine = false; } // ↻ Regenerate wins over a background update
     getAnalysis(id, fresh).then(a => { aiCache = a; renderAiBody(a); })
       .catch(e => { const el = root.querySelector('#ai-body'); if (el) el.innerHTML = `<p class="ph">Analysis unavailable (${esc(e.message)}). Press ↻ to try again.</p>`; });
+  }
+  // Background update: the "Updating" line goes away when the new analysis arrives, when the backend fails (the saved one
+  // stays), or after 90 s at the latest. One try per team count, so the line never comes back for the same numbers.
+  function updateAnalysis() {
+    const want = data.teams; aiLine = true;
+    const timer = setTimeout(() => { if (aiPending === req) { aiLine = false; if (aiCache) renderAiBody(aiCache); } }, 90000);
+    const done = a => {
+      if (aiPending !== req) return;
+      clearTimeout(timer); aiPending = null; aiLine = false; aiTriedFor = want;
+      if (a) aiCache = a;
+      if (alive && aiCache) renderAiBody(aiCache);
+    };
+    const req = aiPending = getAnalysis(id, false, true).then(done, () => done(null));
   }
 
   // After filtration: 1) Full Overview cards read from filtered/approved teams, 2) What changed after filtration below, 3) Drive sheet export.

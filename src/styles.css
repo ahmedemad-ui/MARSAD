@@ -732,3 +732,4 @@ main.page{padding-bottom:120px}
 @media(max-width:700px){
   .org-bars li{grid-template-columns:minmax(0,1.4fr) minmax(48px,.75fr) auto;gap:8px}
 }
+.ai-upd{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:13px;color:var(--mute)}.ai-upd i{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none}

@@ -14,7 +14,7 @@ Change **only** what Ahmed asked for. Never remove, alter, restyle or "tidy" any
 ### 0.2 Live state right now
 - **Desktop app released:** `0.2.22` (Dec 21: wording review for management + clean logos, §22). Before that: `0.2.21` (Dec 14: Top-10 GP/STEM universities & schools charts, visual-first Infographic with `ⓘ` explanations, After filtration Girls & Boys layout fix, §21). Previous: `0.2.20`. Do not bump `package.json` without Ahmed's yes (the bump builds Windows).
 - **Web app:** `https://ahmedemad-ui.github.io/MARSAD/`, live from `0.2.21` (pushes to `main` that touch `src/`, `public/`, `index.html`, `vite.config.js` or `package.json` redeploy the web; `.md` files do not).
-- **Apps Script backend:** deployment **Version 33** live ("MARSAD 0.2.21 - Top-10 GP/STEM orgs (Orgs.gs) + Management viewer support", rollback = **Version 32**). Added `apps-script/Orgs.gs` below `Code.gs` (institution location `orgGov`, `orgModNorm_`, one-time AI `OrgMap` tab, viewer `orgName`/`orgGov` — `Code.gs`, `verify_()`, `CLIENT_ID`, `Session.gs` untouched).
+- **Apps Script backend:** deployment **Version 34** live since Dec 21 ("MARSAD 0.2.22 - management wording review (PDF report + quick analysis)", rollback = **Version 33** "MARSAD 0.2.21 - Top-10 GP/STEM orgs (Orgs.gs) + Management viewer support"). Added `apps-script/Orgs.gs` below `Code.gs` (institution location `orgGov`, `orgModNorm_`, one-time AI `OrgMap` tab, viewer `orgName`/`orgGov` — `Code.gs`, `verify_()`, `CLIENT_ID`, `Session.gs` untouched).
 - **Web-only rounds after 0.2.16** (all live, no new installers): `53267ea` → `939d8d7` — gentle wording everywhere, first-N-days comparison with last year (no last-year final count anywhere), infographic fixes, After filtration before → after cards, orange review dot on anything still needing review, governorates fix themselves (spellings, other members' city, school/university name; `governorate_()` / `GOV_PLACES` in `Code.gs`), governorates after filtration sorted by pass rate.
 - Windows/Mac users get these web-side changes in the next desktop release only (0.2.17 when Ahmed says).
 
@@ -59,7 +59,7 @@ What was built is in §17. Ahmed, Dec 13: «الساعه مش هتفرق», so t
 
 ## 1. Current Version & Sync Status
 
-- **Latest released version on `origin/main`:** `0.2.22` (§22) (web live from `0.2.21`, backend **Version 33** live with `Orgs.gs` — see §0.2)
+- **Latest released version on `origin/main`:** `0.2.22` (§22) (web live from `0.2.22`, backend **Version 34** live — see §0.2)
 - **Previous version:** `0.2.20`
 - **Web app (phones + browsers):** `https://ahmedemad-ui.github.io/MARSAD/` — built by `.github/workflows/pages.yml` on every push to `main`.
 - **Downloads (always the latest):** Windows `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-Setup.exe` · Mac `https://github.com/ahmedemad-ui/MARSAD-downloads/releases/latest/download/MARSAD-mac.dmg`. The repo is public, so Actions minutes are free: Mac is built on GitHub (Actions → Release → Run workflow, "mac" ticked).
@@ -263,6 +263,11 @@ Whenever `apps-script/Code.gs` is updated:
 - Windows builds through `.github/workflows/release.yml` on the version bump; Mac is built on Ahmed's Mac.
 
 ---
+
+## 23. `0.2.23` — AI analysis speed (branch `claude/ai-analysis-speed-0.2.23`, NOT released until Ahmed says)
+Why it was slow: since 0.2.15 (Dec 12) the AI analysis tab dropped the saved analysis whenever the team count changed and called the backend with `fresh = true`, which skips the copy `warmAll` makes every 15 minutes and waits for a new Gemini answer (the page showed "Loading…" meanwhile). During registration the count changes all the time, so nearly every open waited. The model (`gemini-2.5-flash` first, since 0.2.6) did not change.
+Fix (page only: `src/pages/project.js` `fillAnalysis` + new `updateAnalysis`, `src/lib/api.js` `getAnalysis(id, fresh, reload)`, one `.ai-upd` style): the saved analysis stays on screen with the line "Updating the analysis for the new numbers…" (Ahmed asked for it), and the backend is asked with `fresh = false` (ready copy if `warmAll` made it, otherwise written now). The line goes when the new one arrives, when the backend fails (saved one stays), or after 90 s. One try per team count (no loop). ↻ Regenerate still forces a new one and wins over a background update. Backend, model, thinking, replies, org names, voice: untouched. No Apps Script deployment needed.
+Checked: `npm test` all ok, `vite build` ok, harness over the extracted page code (same numbers → instant, no call; count changed → old + line, `fresh:false`; redraw while waiting → no 2nd call; new replaces old; backend error → old stays, line gone, no retry; answer with other numbers → no loop; nothing saved → Loading then analysis; Regenerate wins; slow backend → line hidden after the timer, late answer still shown).
 
 ## 22. Released in `0.2.22` (Dec 21, on Ahmed's go «١ وخلاص واعمل ال ٣٣ تعديل»)
 Wording review for management (his manager studied PMP and data analysis) — the 33 points of the review doc (https://claude.ai/artifact/Xp6u3tTtnHaXs1NB6QAq1U), plus clean logos. Nothing else changed.

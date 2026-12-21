@@ -137,7 +137,8 @@ export async function refreshAll() {
 export async function draftReply(id, msg) { if (isDemo()) return { sure: false, why: 'Preview', subject: 'Re: your message', body: 'Hi,\n\nThank you for your message.\n\nBest regards' }; return (await call('draftReply', { id, msg })).draft; }
 export async function sendReply(id, msg, subject, body) { if (isDemo()) return { ok: true }; return call('sendReply', { id, msg, subject, body }); }
 export async function markReplied(id, mid) { if (isDemo()) return { ok: true }; return call('markReplied', { id, mid }); }
-export async function getAnalysis(id, fresh = false) { if (isDemo()) return null; return remember('ai6:' + id, async () => (await call('analysis', { id, fresh })).analysis, fresh); }
+// reload: ask the backend again (skip this page's 30 s copy) without making the backend write a new one.
+export async function getAnalysis(id, fresh = false, reload = false) { if (isDemo()) return null; return remember('ai6:' + id, async () => (await call('analysis', { id, fresh })).analysis, fresh || reload); }
 export function getSummary(fresh = false) { return remember('summary', () => summaryNow(fresh), fresh); }
 async function summaryNow(fresh) {
   if (isDemo()) { const m = await getMe(), all = demoSummary(); if (m.admin) return all; const ok = visibleProjects(m).map(p => p.id); return Object.fromEntries(Object.entries(all).filter(([k]) => ok.includes(k))); }
