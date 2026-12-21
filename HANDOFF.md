@@ -55,6 +55,23 @@ What was built is in §17. Ahmed, Dec 13: «الساعه مش هتفرق», so t
    - Other apps' folders (same account): Wasel → "Wasl-GIE/Windows" (`10W2MbQpHK4WDEFpcuuMOC3PbCZBB7-bS`) and "Wasl-GIE/Macbook" (`1zqwKyC9imq_1cUaSq1lSrxNdg344TPxN`); Pulse → "GIE Pulse" (`1N0uc4VQQRer4eNLtzcCQghhy1i4SbRWv`).
 4. **Give Ahmed the links**, short, in Egyptian Arabic: the Drive file view links (`https://drive.google.com/file/d/<id>/view`) for Windows and Mac, plus the always-latest GitHub links `…/MARSAD-downloads/releases/latest/download/MARSAD-Setup.exe` and `…/MARSAD-mac.dmg`, and the web `https://ahmedemad-ui.github.io/MARSAD/`.
 
+### 0.6 Agreed for a future version — NOT implemented yet (saved Dec 22, 2026 so Claude / other tools stay in sync)
+Do **not** implement either feature until Ahmed explicitly asks to build it. When implementing, change **only** what is requested (§0.1) and never modify `verify_()` / `CLIENT_ID` / `Session.gs`.
+
+1. **Auto National-ID Correction (`Send email` + `IdFix.gs` private link)** — *agreed to implement first when Ahmed says go:*
+   - **Scope:** In `More details` → `Who should we call?` → `National ID wrong or missing`, add **only** a **`Send email`** button (do not touch anything else).
+   - **How it works:**
+     - Clicking **`Send email`** sends one personalized email **from the signed-in coordinator's own Gmail** (never automatically without pressing Send) to each member/supervisor with a wrong or missing National ID, with the **supervisor in CC**.
+     - Each email contains a **unique private encrypted link** served by a new Apps Script web endpoint (`IdFix.gs`) — so replies never flood the coordinator's inbox and never break if someone replies without CC.
+     - Shows clear per-person status inside MARSAD: **Not sent / Waiting / Fixed ✓**.
+     - When the person submits their corrected 14-digit National ID via the link, `IdFix.gs` validates the 14-digit checksum, **updates the Filtration sheet automatically**, and highlights that row **green** so the coordinator immediately sees who fixed their ID.
+
+2. **Settlement AI Agent** — *in progress / mockup already shown in Director's Cut showcase video; inside `More details` for Coordinators & PMs on supported projects:*
+   - **Stage 1 · Personalized Dispatch:** One automatic email per approved team, dynamically filling team name, member names, team code, and attaching the required document template (ID cards, stamped university letter, etc.).
+   - **Stage 2 · Deep AI Verification:** Checks all submitted National IDs (14-digit validity, expiry, missing cards, mismatched digits), checks exact name matches (`ID = University Letter = Registration Sheet`), verifies the official university stamp is present, and routes any unclear/flagged file to a **`Need Review`** tab so the final decision stays human.
+   - **Stage 3 · Drive Folder & PDF:** Three buttons — **`Create Settlement`**, **`Update Settlement`**, **`End Settlement`** — generate a ready Google Drive folder inside the coordinator's profile (organized by team codes) plus a complete Settlement PDF report with all teams, codes, and details.
+   - **Benchmark reported by Ahmed:** Cuts settlement from days/weeks (up to a month) down to **3–5 hours**, with **90–95% accuracy** tested across **200 real teams** from last year's data.
+
 ---
 
 ## 1. Current Version & Sync Status
