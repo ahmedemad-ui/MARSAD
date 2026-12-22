@@ -196,6 +196,11 @@ processTrackForExport_ = function (sheetUrl, tabName, srcLevel, baseCfg) {
     }
   }
   res.ready = res.ready.filter(function (it) { return !all.some(function (o) { return o.out && o.it === it; }); });
+  // UAE: someone who registered alone passes, marked, and the coordinator decides (Ahmed, Dec 23).
+  if (c.filterMode === 'uae') all.forEach(function (o) {
+    if (o.out || o.p.length !== 1 || o.it.row._fkey) return;
+    o.it.ideaFlag = o.it.yellow = true; (o.it.notes = o.it.notes || []).push('1 person only');
+  });
   res.stat.ready = res.ready.length; res.stat.ideaCheck = res.ready.filter(function (x) { return x.ideaFlag; }).length;
   FLEX_RES_ = res;
   return res;
@@ -263,7 +268,7 @@ filterRulesOf_ = function (c, isDual) {
   var r = filterRulesMainRules_(c, isDual); if (!c.flex) return r;
   var add = [['The same people under another team name: the latest registration is kept, the older one goes to "Same people". To bring a team back, move its row to After filtration.', 'نفس الأشخاص باسم فريق آخر: نأخذ آخر تسجيل، والأقدم يذهب إلى "Same people". لإرجاع فريق، انقل صفه إلى After filtration.'],
     ['One or two people of an older team who joined a newer team: they are taken out of the older team only, and kept in "Removed people".', 'شخص أو اثنان من فريق أقدم انضموا إلى فريق أحدث: يتم إخراجهم من الفريق الأقدم فقط، وبياناتهم محفوظة في "Removed people".']];
-  if (c.filterMode === 'uae') add.push(['All universities (any year) and all schools are accepted.', 'جميع الجامعات (أي سنة) وجميع المدارس مقبولة.'], ['A team from outside the UAE stays, marked in "MARSAD check".', 'الفريق من خارج الإمارات يبقى مع علامة في عمود "MARSAD check".']);
+  if (c.filterMode === 'uae') add.push(['All universities (any year) and all schools are accepted.', 'جميع الجامعات (أي سنة) وجميع المدارس مقبولة.'], ['Someone who registered alone stays, marked "1 person only" in "MARSAD check".', 'من سجل بمفرده يبقى مع علامة "1 person only" في عمود "MARSAD check".'], ['A team from outside the UAE stays, marked in "MARSAD check".', 'الفريق من خارج الإمارات يبقى مع علامة في عمود "MARSAD check".']);
   return r.slice(0, 2).concat(add, r.slice(2));
 };
 

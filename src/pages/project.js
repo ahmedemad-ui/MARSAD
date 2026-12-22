@@ -115,7 +115,7 @@ function filterRules(p, af) {
     'Duplicates removed — the latest submission is kept (same team + email, same supervisor + first member, or same team + phone).',
   ];
   if (p.flex) r.push('The same people under another team name: the latest registration is kept, the older one goes to “Same people”.', 'One or two people of an older team who joined a newer team: they are taken out of the older team only, and kept in “Removed people”.');
-  if (p.id === 'iot-ae') r.push('All universities (any year) and all schools are accepted.', 'A team from outside the UAE stays, marked for a check.');
+  if (p.id === 'iot-ae') r.push('All universities (any year) and all schools are accepted.', 'Someone who registered alone stays, marked “1 person only”.', 'A team from outside the UAE stays, marked for a check.');
   if (p.flex?.group === 'stage') {
     r[1] = 'A startup that registered twice is counted once: the last registration is kept.';
     r.push('Prototype, MVP, Seed and Growth go to After filtration.', `A startup with no clear stage goes to “Stage not clear”: a person decides.${n(c.schoolReview)}`, `Idea goes to “Idea Stage” and is not counted.${n(c.nonStem)}`,

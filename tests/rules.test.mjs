@@ -41,6 +41,7 @@ const back = T('Same people').find(r => r[0] === 'New Name'); T('After filtratio
 st.rows.push(row(75, 'Solo New', '22/12/2026', ['c'])); const n0 = names('After filtration').length; up(); up();
 ok(mails('Half Old').length === 0 && names('After filtration').filter(n => n === 'Half Old').length === 1 && names('After filtration').length === n0 + 1 && /now in team "Half New".*now in team "Solo New"/.test(rowOf('After filtration', 'Half Old')['MARSAD check']), 'the update takes the person out once, and the old team is not added again');
 ok(names('Removed people').length === 2, 'each removed person is written once');
+ok(/1 person only/.test(rowOf('After filtration', 'Solo New')['MARSAD check']) && !/1 person only/.test(rowOf('After filtration', 'Half New')['MARSAD check']), 'someone registered alone passes, marked');
 { const t = T('After filtration'), r = t.find(x => x[0] === 'Half Old'), k = t[0].findIndex(h => /member 1.*mail/i.test(h)); r[k] = 'c@same.com'; up(); ok(mails('Half Old').join() === 'c@same.com', 'a person put back by hand stays'); }
 ok(run("sameTeam_([{mail:'1'},{mail:'2'},{mail:'3'},{mail:'4'},{mail:'5'}], [{mail:'1'}])") === false && run("sameTeam_([{mail:'1'},{mail:'2'},{mail:'3'},{mail:'4'},{mail:'5'}], [{mail:'1'},{mail:'2'},{mail:'3'},{mail:'4'},{mail:'9'}])") === true, 'one of five going alone: not the same team; four of five: the same team');
 { const d = P('iot-ae'); ok(d.filtration || d.funnel, 'the dashboard still reads the sheet'); console.log('    after filtration', JSON.stringify(d.funnel)); }
