@@ -62,7 +62,7 @@ ok(new Set(ids().map(x => x.fixKey)).size === 5, 'two teams with the same name a
 
 ok(/Session expired/.test(post({ action: 'idfixPrepare', id: ID, keys: [] }).error) && /Team only/.test(post({ action: 'idfixPrepare', idToken: 'good', viewAs: 'management', id: ID, keys: [] }).error), 'only the signed-in team can make links');
 const keys = ids().map(x => x.fixKey), pr = post({ action: 'idfixPrepare', idToken: 'good', id: ID, keys });
-ok(pr.ok && pr.people.length === 5 && pr.people.every(x => /\?c=[0-9a-f]{40}$/.test(x.url)) && new Set(pr.people.map(x => x.url)).size === 5, 'a different private link for each person');
+ok(pr.ok && pr.people.length === 5 && pr.people.every(x => /\?k=[0-9a-f]{40}$/.test(x.url)) && new Set(pr.people.map(x => x.url)).size === 5, 'a different private link for each person');
 const who = (t, w, i = 0) => pr.people.filter(x => x.team === t && x.who === w)[i];
 ok(who('Nile Coders', 'Member 1').to === 'm1@x.com' && who('Nile Coders', 'Member 1').cc === 'a@x.com' && who('Smart Farm', 'Supervisor').to === 'c@x.com' && who('Smart Farm', 'Supervisor').cc === '', 'to the person, supervisor in copy; a supervisor gets their own');
 ok(P().lists.issues.filter(x => x.fix).every(x => x.fix.status === 'none'), 'making the links alone does not say "sent"');
@@ -74,7 +74,7 @@ const again = post({ action: 'idfixPrepare', idToken: 'good', id: ID, keys });
 ok(again.people.every((x, i) => x.url === pr.people[i].url) && log().length === 6, 'a reminder keeps the same link');
 
 // ---- the person's side ----
-const tok = x => x.url.split('c=')[1], T1 = tok(who('Nile Coders', 'Member 1', 1)), sub = (c, a, b = a, by) => post({ action: 'idfixSubmit', c, a, b, by });
+const tok = x => x.url.split('k=')[1], T1 = tok(who('Nile Coders', 'Member 1', 1)), sub = (c, a, b = a, by) => post({ action: 'idfixSubmit', c, a, b, by });
 const get = post({ action: 'idfixGet', c: T1 });
 ok(get.state === 'open' && get.name === 'Omar Adel Aly' && get.team === 'Nile Coders' && !JSON.stringify(get).match(/\d{3}|@/), 'the page shows name and team only, no ID, email or mobile');
 ok(post({ action: 'idfixGet', c: 'f'.repeat(40) }).state === 'unknown' && post({ action: 'idfixGet', c: '' }).state === 'unknown', 'a made-up link opens nothing');

@@ -179,7 +179,7 @@ export async function createFiltrationSheet(id, opts = {}) {
 
 // National ID correction: a private link per person, then "these were sent".
 export async function idfixPrepare(id, keys) {
-  if (isDemo()) return keys.map(key => ({ key, team: 'Sample team 1', who: 'Member 3', name: 'Sample Student', to: 'student@example.com', cc: 'supervisor@example.com', url: 'https://example.com/?c=preview' }));
+  if (isDemo()) return keys.map(key => ({ key, team: 'Sample team 1', who: 'Member 3', name: 'Sample Student', to: 'student@example.com', cc: 'supervisor@example.com', url: 'https://example.com/?k=preview' }));
   return (await call('idfixPrepare', { id, keys })).people;
 }
 export async function idfixSent(id, keys) { if (isDemo()) return { ok: true, review: true }; return call('idfixSent', { id, keys }); }

@@ -178,7 +178,7 @@ function idfixPrepare_(id, keys) {
       o = { project: id, key: x.fixKey, token: (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 40), team: x.team, level: x.level || '', who: x.who, name: x.name, status: '', sentOn: '', sentBy: '', times: 0, fixedOn: '', fixedBy: '', nid: '', note: '', inSheet: false };
       idfixWrite_(o);
     }
-    out.push({ key: o.key, team: x.team, who: x.who, name: x.name, toSupervisor: !own && x.who !== 'Supervisor', to: to, cc: own && sup && sup.toLowerCase() !== own.toLowerCase() ? sup : '', url: base + '?c=' + o.token });
+    out.push({ key: o.key, team: x.team, who: x.who, name: x.name, toSupervisor: !own && x.who !== 'Supervisor', to: to, cc: own && sup && sup.toLowerCase() !== own.toLowerCase() ? sup : '', url: base + '?k=' + o.token });
   });
   return out;
 }
