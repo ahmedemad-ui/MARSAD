@@ -1,4 +1,4 @@
-// Startup competitions (Arab FinTech Challenge). Its own file, loaded after Code.gs, Orgs.gs and IdFix.gs.
+// Startup competitions (Arab FinTech Challenge). Its own file, loaded after Code.gs, Analysis.gs, Orgs.gs and IdFix.gs, before Rules.gs.
 // These teams are chosen by the stage of the startup and shown by country: no national IDs and no governorates.
 //   test rows out, registered twice = the last one kept (the same fixed rules as every project)
 //   Prototype / MVP / Seed / Growth → After filtration · Idea → "Idea Stage", not counted (Ahmed, Dec 22) · empty stage → "Stage not clear"
@@ -8,10 +8,9 @@
 // Never touches verify_() or CLIENT_ID.
 var PARTNER_TAB = 'Partner teams';
 PRESETS['fintech'] = { kind: 'ideas', stages: ['Registered', 'Approved'], approvedStage: 'Approved', dedupe: true, dedupeKeep: 'last', filterMode: 'startup', ideaLabel: 'FinTech',
-  sheet: 'https://docs.google.com/spreadsheets/d/1hgkds9z2rUltwfOV7rgfIMyUytPyq-ULXb266MnJ9Ug', teamsTab: "Startups' Application Responses",
-  team: 'Startup Name', date: 'Submission Date', country: 'Country', city: 'City', track: 'Stage of Development', idea: 'What is your solution?',
-  supervisor: 'Member 1: Full name in English', email: ['Member 1: Email Address'], phone: 'Member 1: Mobile Phone',
-  matchKeys: [{ label: 'Startup name', reg: 'Startup Name', fil: 'Startup Name', kind: 'name' }],
+  sheet: 'https://docs.google.com/spreadsheets/d/1hgkds9z2rUltwfOV7rgfIMyUytPyq-ULXb266MnJ9Ug',
+  teamsTab: { find: /application|registration|submission|response|startup/i },   // Rules.gs: the columns are found by their names, so next season only the link changes
+  flex: { who: 'startups', one: 'startup', place: /^country/i, places: ['country', 'countries'], group: /stage/i, groupWord: 'stage' },
   extraTab: PARTNER_TAB, tabNames: { schoolReview: 'Stage not clear', nonStem: 'Idea Stage' } };
 NAMES['fintech'] = 'Arab FinTech Challenge';
 
@@ -35,7 +34,8 @@ function extraTeams_(c) {
   if (!c.extraTab || !c.filSheet) return [];
   var rows = [];
   try { rows = readTab_(c.filSheet, c.extraTab); } catch (e) { return []; }
-  return rows.filter(function (r) { return String(r[c.team] || '').trim(); }).map(function (r) { Object.defineProperty(r, '_partner', { value: true, enumerable: false }); return r; });
+  var team = flexCols_(Object.keys(rows[0] || {}), c).team;
+  return rows.filter(function (r) { return String(r[team] || '').trim(); }).map(function (r) { Object.defineProperty(r, '_partner', { value: true, enumerable: false }); return r; });
 }
 
 var classifyMainStartup_ = classifyRow_;
@@ -54,16 +54,6 @@ classifyRow_ = function (r, c, aiVerdict) {
 // "MVP-Stage" in the form → "MVP" on screen.
 var cleanTrackMainStartup_ = cleanTrack_;
 cleanTrack_ = function (s) { return /^\s*(idea|prototype|mvp|seed|growth)[\s-]*stage\s*$/i.test(String(s || '')) ? startupStage_(s) : cleanTrackMainStartup_(s); };
-
-// Startups come from many countries: the "three names" and national ID checks do not apply. Emails are still checked.
-var dataIssuesMainStartup_ = dataIssues_;
-dataIssues_ = function (rows, c) {
-  var l = dataIssuesMainStartup_(rows, c);
-  if (c.filterMode !== 'startup') return l;
-  return l.filter(function (x) { return x.kinds.indexOf('email') >= 0; }).map(function (x) {
-    x.problems = x.problems.filter(function (_, i) { return x.kinds[i] === 'email'; }); x.kinds = x.kinds.filter(function (k) { return k === 'email'; }); return x;
-  });
-};
 
 var filterRulesMainStartup_ = filterRulesOf_;
 filterRulesOf_ = function (c, isDual) {
@@ -86,7 +76,7 @@ createFiltrationSheet_ = function (user, id, req) {
     try {
       var ss = openSheet_(out.url);
       if (!ss.getSheetByName(c.extraTab)) {
-        var raw = readTab_(c.sheet, c.teamsTab), heads = orderFilHeaders_(cleanFilHeaders_(Object.keys(raw[0] || {})), c);
+        var raw = readTab_(c.sheet, c.teamsTab), heads = orderFilHeaders_(cleanFilHeaders_(Object.keys(raw[0] || {})), flexCols_(Object.keys(raw[0] || {}), Object.assign({}, c)));
         var sh = ss.insertSheet(c.extraTab, ss.getSheets().length);
         sh.getRange(1, 1, 1, heads.length).setValues([heads]).setFontWeight('bold').setBackground('#1E1B4B').setFontColor('#FFFFFF');
         sh.setFrozenRows(1); sh.setTabColor('#0EA5E9');
@@ -94,54 +84,4 @@ createFiltrationSheet_ = function (user, id, req) {
     } catch (e) {}
   }
   return out;
-};
-
-// Management sees the countries too: here they are the main chart.
-var forUserMainStartup_ = forUser_;
-forUser_ = function (p, user) {
-  var safe = forUserMainStartup_(p, user);
-  if (user && user.viewer && safe && safe.lists && p.byStartupStage) {
-    var by = {}; p.lists.teams.forEach(function (t) { by[t.key] = t.country; });
-    safe.byCountry = p.byCountry; safe.lists.teams.forEach(function (t) { t.country = by[t.key] || ''; });
-  }
-  return safe;
-};
-var projectMainStartup_ = project_;
-project_ = function (id, rebuild) {
-  var out = projectMainStartup_(id, rebuild);
-  if (out && (PRESETS[id] || {}).filterMode === 'startup') {
-    out.byStartupStage = true;
-    var short = { 'United Arab Emirates': 'UAE', 'Kingdom of Saudi Arabia': 'Saudi Arabia' }, by = {};   // the full name does not fit on the charts
-    out.lists.teams.forEach(function (t) { t.country = short[t.country] || t.country; if (t.track === 'Not set') t.track = 'Stage not given'; });
-    if (out.byTrack && out.byTrack['Not set']) { out.byTrack['Stage not given'] = out.byTrack['Not set']; delete out.byTrack['Not set']; }
-    Object.keys(out.byCountry || {}).forEach(function (k) { var n = short[k] || k; by[n] = (by[n] || 0) + out.byCountry[k]; });
-    out.byCountry = by;
-  }
-  return out;
-};
-
-// AI Analysis tab: written from the numbers only. The general one speaks of students, governorates and teams still to approve.
-function startupAnalysis_(p) {
-  var top = function (m) { return Object.keys(m || {}).filter(function (k) { return k && k !== 'Stage not given'; }).map(function (k) { return [k, m[k]]; }).sort(function (a, b) { return b[1] - a[1]; }); };
-  var pc = function (a, b) { return b ? Math.round(a / b * 100) : 0; }, one = function (n) { return n + (n === 1 ? ' startup' : ' startups'); };
-  var N = p.teams, cs = top(p.byCountry), st = top(p.byTrack), ok = p.funnel && p.funnel[1] ? p.funnel[1].n : 0, S = [], L = [], W = [], G = [];
-  var passed = {}, pst = {}; p.lists.teams.forEach(function (t) { if (t.paid && t.stage && t.stage !== 'Registered') { passed[t.country] = (passed[t.country] || 0) + 1; pst[t.track] = (pst[t.track] || 0) + 1; } });
-  var pcs = top(passed), ready = (p.byTrack.MVP || 0) + (p.byTrack.Seed || 0) + (p.byTrack.Growth || 0);
-  if (cs.length) S.push('Startups came from ' + cs.length + ' countries.');
-  if (ready) S.push(one(ready) + ' (' + pc(ready, N) + '%) are at MVP stage or later.');
-  if (ok) S.push(ok + ' of ' + N + ' startups passed filtration (' + pc(ok, N) + '%), from ' + pcs.length + ' countries.');
-  if (cs[1]) L.push(cs[0][0] + ' (' + cs[0][1] + ') and ' + cs[1][0] + ' (' + cs[1][1] + ') brought ' + pc(cs[0][1] + cs[1][1], N) + '% of the startups.');
-  if (st[0]) L.push('The biggest group is ' + st[0][0] + ' with ' + one(st[0][1]) + ' (' + pc(st[0][1], N) + '%).');
-  if (p.people) L.push(p.people + ' team members took part.');
-  var few = cs.filter(function (x) { return x[1] <= 2; }); if (few.length) W.push(few.length + ' countries have only 1 or 2 startups: ' + few.map(function (x) { return x[0]; }).join(', ') + '.');
-  if (p.girlsPct != null && Math.abs(p.girlsPct - 50) > 5) W.push((p.girlsPct < 50 ? 'Women are ' + p.girlsPct : 'Men are ' + (100 - p.girlsPct)) + '% of the team members.');
-  if (few.length) G.push('Next season, look for partners in ' + few.slice(0, 4).map(function (x) { return x[0]; }).join(', ') + ' to bring more than 2 startups from each.');
-  if (pcs[0]) G.push('Invite the ' + one(ok) + ' that passed to recommend other startups from their countries.');
-  return { headline: N + ' startups from ' + cs.length + ' countries' + (ok ? ', ' + ok + ' passed filtration' : ''), strengths: S, legacy: L, weaknesses: W, fix: [], grow: G, fixed: true, at: new Date().toISOString(), teams: N };
-}
-var analysisMainStartup_ = analysis_;
-analysis_ = function (id, fresh) {
-  if ((PRESETS[id] || {}).filterMode !== 'startup') return analysisMainStartup_(id, fresh);
-  var p = null; try { p = project_(id); } catch (e) {}
-  return p && p.teams ? startupAnalysis_(p) : analysisMainStartup_(id, fresh);
 };

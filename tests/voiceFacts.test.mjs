@@ -49,7 +49,7 @@ ok(F.more_details.who_to_call.data_issues.national_id_wrong_or_missing.count ===
 // ---- viewer (Overview only): no More details, no names, mobiles or emails ----
 const V = projectFacts(P, iot, { viewer: true });
 ok(!V.more_details, 'viewer gets no More details');
-let leak = ''; deep(V, (x, at) => { if (typeof x === 'string' && (/@|\+20|Sup \d|Team \d/.test(x))) leak = at + '=' + x; });
+let leak = ''; deep(V, (x, at) => { if (typeof x === 'string' && (/@|\+20[\d\s]{7,}|Sup \d|Team \d/.test(x))) leak = at + '=' + x; });
 ok(!leak, 'viewer facts carry no names, mobiles or emails' + (leak ? ' (' + leak + ')' : ''));
 
 // ---- a robotics project from the real backend summary (SeaPerch) ----

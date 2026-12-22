@@ -119,6 +119,15 @@ Do **not** re-implement or break these:
   - AI reply modal + auto-reply (`autoReply` trigger via `installAutoReply()`, `replyFrom`, `replyCc`, `knowledge` in `settings.js` & `Code.gs`).
 - AI Agent Analysis with no outside sources (`Based on AI Agent analysis`).
 
+### Three projects in one release (branch `claude/fintech`, not released): Arab FinTech, NASA Space Apps, UAE AI & IoT
+
+- `apps-script/Rules.gs` (new, after Startup.gs, before Session.gs): fixed rules for the `flex` projects. Next season only the sheet link and the "Opens" date change in Settings; tabs and columns are found by name. An .xlsx link is refused with a clear message (needs a Google Sheet).
+- NASA: no filtration screen. The latest year only; teams = named teams, people without a team are counted apart. Parents' data is never read.
+- UAE: all universities (any year) and all schools accepted; tests out; duplicates keep the latest; unrelated ideas and teams outside the UAE are only marked. High School tab is empty for now and is read by itself when the first school registers.
+- One person, one team (rule of Dec 17, `flex` projects with a filtration sheet): 80% or more of the smaller team shared (email or mobile, never names) -> the older registration goes to the "Same people" tab; less -> both stay and the older is marked. A team a person moves back stays.
+- Messages: FinTech and NASA "Registration is closed. You can still see the numbers."; UAE is Live; the others "Closed, nothing to show right now".
+- Go live order: Code.gs small edits (never paste the whole file), add Startup.gs and Rules.gs, new backend version, sheets linked, then one release. Tests: `npm test`.
+
 ---
 
 ## 4. Released in `0.2.6`

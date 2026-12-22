@@ -37,7 +37,7 @@ function overview(p, d, filtered, full) {
     o.governorates = { rows: Object.fromEntries(g.map(([k, x]) => [k === 'Needs review' ? 'Not clear yet (needs review)' : k, x.GP || x.STEM ? { total: x.n, GP: x.GP, STEM: x.STEM } : x.n])),
       governorates_count: g.filter(([k]) => k !== 'Needs review').length, note: note(NOTES.govs(m)) };
   }
-  if (p.startups) { o.by_country = d.byCountry; o.by_startup_stage = o.by_class; delete o.by_class; }
+  if (p.flex) { o['by_' + p.flex.place[0]] = d.byCountry; if (o.by_class && Object.keys(o.by_class).length) o['by_' + p.flex.group] = o.by_class; delete o.by_class; if (d.noTeam) { o.people = d.people; o.people_without_a_team = d.noTeam; o['people_by_' + p.flex.place[0]] = d.peopleByPlace; } }
   if (p.emirates && d.byEmirate) o.by_emirate = d.byEmirate;
   if (!filtered && p.kind === 'ideas' && Object.keys(d.byLabel || {}).length) o.by_label = d.byLabel;
   return o;

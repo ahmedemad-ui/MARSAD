@@ -4,6 +4,7 @@ import { CONFIG } from '../config.js';
 import { idToken } from './auth.js';
 import { PROJECTS } from '../data/projects.js';
 import { statusOf } from './status.js';
+import { getSettings, setSettings } from './store.js';
 
 // Answers are kept in memory AND localStorage (SWR: stale-while-revalidate), so opening the app,
 // returning Home, or switching projects shows at once, while live sheets always sync in the background.
@@ -108,8 +109,20 @@ export async function getMe() {
     return me;
   }
   me = await call('me');
+  if (applySeason(me.season)) setTimeout(() => dispatchEvent(new Event('marsad:reload')));
   swrWrite(mkey('me'), me);
   return me;
+}
+// Opening dates, target and filtration sheet of the flexible projects come from the server, so a new season set by the
+// owner shows for everybody. Returns true when something on this device changed.
+function applySeason(season) {
+  let changed = false;
+  for (const [id, s] of Object.entries(season || {})) {
+    const now = getSettings(id), patch = {};
+    for (const k of ['dates', 'target', 'filSheet']) if (k in s && JSON.stringify(now[k] || null) !== JSON.stringify(s[k] || null)) patch[k] = s[k] || undefined;
+    if (Object.keys(patch).length) { setSettings(id, patch); changed = true; }
+  }
+  return changed;
 }
 export const resetMe = () => { me = null; };
 export function setViewAs(v) {

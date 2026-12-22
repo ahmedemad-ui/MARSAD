@@ -6,6 +6,8 @@
 // region: 'EG' | 'AE' | 'ARAB' — where the project sits on the globe.
 // liveNow / closedNow: status until dates are set in Settings. Open now (Dec 2026): SeaPerch North Africa, Deep Tech, Egypt AI & IoT.
 
+// flex: the project's sheet may change from season to season (backend: apps-script/Rules.gs). MARSAD shows what the sheet has:
+// who = what a team is called · place = how teams are placed · group = how they are grouped (stage or track).
 export const PROJECTS = [
   {
     id: 'iot-eg', name: 'Egypt AI & IoT', short: 'AI & IoT', logo: 'iot.png', kind: 'ideas', region: 'EG', liveNow: true,
@@ -63,18 +65,19 @@ export const PROJECTS = [
     target: { total: 513 }, lastYear: { total: 466, people: 1500, girls: 760 }
   },
   {
-    id: 'iot-ae', closedNow: true, name: 'UAE AI & IoT Challenge', short: 'UAE AI & IoT', logo: 'iot.png', kind: 'ideas', region: 'AE',
-    lat: 24.45, lon: 54.4, theme: 'iot', emirates: true,
-    tracks: ['High School', 'Startup', 'Graduation Projects'], kitPlan: true,
+    id: 'iot-ae', liveNow: true, hasFiltration: true, name: 'UAE AI & IoT Challenge', short: 'UAE AI & IoT', logo: 'iot.png', kind: 'ideas', region: 'AE',
+    lat: 24.45, lon: 54.4, theme: 'iot',
+    tracks: ['High Schools', 'Startups', 'Grad Projects'], kitPlan: true,
+    flex: { who: 'teams', one: 'team', place: ['emirate', 'emirates'], group: 'track' },
     // Target = last year + 10%, per track too.
-    target: { total: 576, byTrack: { 'High School': 480, Startup: 44, 'Graduation Projects': 53 } }, lastYear: { total: 524, byTrack: { 'High School': 436, Startup: 40, 'Graduation Projects': 48 } }
+    target: { total: 576, byTrack: { 'High Schools': 480, Startups: 44, 'Grad Projects': 53 } }, lastYear: { total: 524, byTrack: { 'High Schools': 436, Startups: 40, 'Grad Projects': 48 } }
   },
   {
     id: 'nasa', name: 'NASA Space Apps UAE & Oman', short: 'NASA Space Apps', logo: 'nasa.png', kind: 'ideas', region: 'AE',
     lat: 25.4, lon: 56.3, theme: 'nasa',
-    tracks: ['Dubai', 'Al-Ain', 'Sharjah', 'Muscat'],
-    target: { total: 271, people: 1107 }, lastYear: { total: 246, people: 1006 },
-    dates: { opens: '2026-09-01', closes: '2026-11-13', done: '2026-11-15' }
+    // The 271 target is for the next season (2026 + 10%): write it in Settings when registration opens.
+    dates: { opens: '2026-09-01', closes: '2026-11-13', done: '2026-11-15' },
+    flex: { who: 'teams', one: 'team', place: ['city', 'cities'] }
   },
   {
     id: 'hackathon-ae', name: 'Hackathon UAE', short: 'Hackathon UAE', logo: 'hack.png', kind: 'ideas', region: 'AE',
@@ -87,9 +90,8 @@ export const PROJECTS = [
   {
     id: 'fintech', name: 'Arab FinTech Challenge', short: 'Arab FinTech', logo: 'afc.png', kind: 'ideas', region: 'ARAB',
     lat: 31.95, lon: 35.9, theme: 'fintech', closedNow: true, hasFiltration: true,
-    // Startups: shown by country and by stage of the startup (backend: apps-script/Startup.gs). The sheet is the 2026 season.
     // The target of 10 is for the next season, so it is not shown against 2026's numbers: write it in Settings when registration opens.
-    startups: true
+    flex: { who: 'startups', one: 'startup', place: ['country', 'countries'], group: 'stage' }
   }
 ];
 

@@ -27,13 +27,18 @@ export const counted = data => (data.lists?.teams || []).filter(t => t.paid);
 /** Approved = passed filtration (any stage after "Registered"). */
 export const approvedOf = data => counted(data).filter(t => t.stage && t.stage !== 'Registered');
 
-/** A startup competition whose registration is over: nothing is "today" or "speeding up" any more. */
-export const endedSeason = p => !!p.startups && ['closed', 'done'].includes(statusOf(p).key);
+/** A flexible project whose registration is over: nothing is "today" or "speeding up" any more. */
+export const endedSeason = p => !!p.flex && ['closed', 'done'].includes(statusOf(p).key);
+export const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+/** A track of the project with no team yet still shows, with 0. */
+export const withAllTracks = (p, map) => (p.flex?.group === 'track' ? Object.fromEntries([...new Set([...(p.tracks || []), ...Object.keys(map || {})])].map(k => [k, map?.[k] || 0])) : byStageOrder(map));
+export const placesOf = map => Object.entries(map || {}).sort((a, b) => (/^(not given|outside)/i.test(a[0]) - /^(not given|outside)/i.test(b[0])) || b[1] - a[1]);
+export const realPlaces = map => placesOf(map).filter(x => !/^(not given|outside)/i.test(x[0]));
 export const STARTUP_STAGES = ['Idea', 'Prototype', 'MVP', 'Seed', 'Growth'];
 export const byStageOrder = map => Object.fromEntries([...STARTUP_STAGES.filter(k => map?.[k]), ...Object.keys(map || {}).filter(k => !STARTUP_STAGES.includes(k))].map(k => [k, map[k]]));
 
 /** Per-day series from registration opening date up to today (falls back to earliest registration day or 21 days). */
-export function daysSinceOpen(p, data = {}, maxDays = 90) {
+export function daysSinceOpen(p, data = {}, maxDays = p.flex ? 400 : 90) {
   const s = getSettings(p.id), opens = s.dates?.opens || p.dates?.opens;
   const keys = Object.keys(data.byDay || {}).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
   let end = new Date(); end.setHours(0, 0, 0, 0);
@@ -43,14 +48,25 @@ export function daysSinceOpen(p, data = {}, maxDays = 90) {
   const minStart = new Date(end - (maxDays - 1) * DAY);
   if (start < minStart) start = minStart;
   const out = [];
-  for (let t = start.getTime(); t <= end.getTime(); t += DAY) {
-    const d = new Date(t);
+  // Day by day on the calendar, not by adding 24 hours: when the clock changes, 24 hours later can be the same date again.
+  for (let i = 0, d = new Date(start); d.getTime() <= end.getTime() + 12 * 36e5; i++, d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)) {
     const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     out.push([k, data.byDay?.[k] || 0]);
   }
   return out;
 }
 
+/** A long season (flexible projects) is drawn by week or by month, so the bars stay readable.
+ *  → { unit: 'day' | 'week' | 'month', list: [[first day, teams, last day], …] } */
+export function bucketDays(p, days) {
+  if (!p.flex || days.length <= 35) return { unit: 'day', list: days };
+  const unit = days.length <= 126 ? 'week' : 'month', list = [];
+  days.forEach(([k, v], i) => {
+    const fresh = unit === 'week' ? i % 7 === 0 : i === 0 || k.slice(0, 7) !== days[i - 1][0].slice(0, 7);
+    if (fresh) list.push([k, v, k]); else { const b = list[list.length - 1]; b[1] += v; b[2] = k; }
+  });
+  return { unit, list };
+}
 const fmtD = iso => new Date(iso + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 /** This season against last season ON THE SAME DAY since registration opened (day 1 = opening day).
  *  Last season is read from its own tab by the backend, cleaned the same way, before filtering. */
@@ -201,7 +217,7 @@ export function beforeAfter(data) {
   const govs = l => new Set(l.map(t => t.governorate).filter(g => g && g !== 'Needs review')).size;
   const lv = (l, k) => l.filter(t => t.level === k).length;
   const boysOf = l => (l.some(t => t.boys != null) ? sum(l, 'boys') : Math.max(0, sum(l, 'people') - sum(l, 'girls')));
-  const block = l => ({ teams: l.length, people: sum(l, 'people') || null, girls: sum(l, 'girls') || null, boys: boysOf(l) || null, govs: govs(l), countries: new Set(l.map(t => t.country).filter(Boolean)).size, GP: lv(l, 'GP'), STEM: lv(l, 'STEM') });
+  const block = l => ({ teams: l.length, people: sum(l, 'people') || null, girls: sum(l, 'girls') || null, boys: boysOf(l) || null, govs: govs(l), countries: new Set(l.map(t => t.country).filter(c => c && !/^(not given|outside)/i.test(c))).size, GP: lv(l, 'GP'), STEM: lv(l, 'STEM') });
   return { before: block(all), after: block(ok), all, ok };
 }
 

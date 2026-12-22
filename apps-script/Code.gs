@@ -347,7 +347,7 @@ function project_(id, rebuild) {
     var c = config_(id);
     if (!c.sheet && !c.gpSheet) return null;
     var teams = c.sheet ? readTab_(c.sheet, c.teamsTab) : [];
-    if (c.extraTab) teams = teams.concat(extraTeams_(c)); // Startup.gs
+    if (c.flex) teams = seasonRows_(teams, c); // Rules.gs
     if (c.gpSheet) {
       teams.forEach(function (r) { r._srcLevel = 'STEM'; });
       var gpRows = readTab_(c.gpSheet, c.gpTab);
@@ -2019,8 +2019,8 @@ function writeSummaryTab_(ss, title, stats, isDual, userEmail, c) {
 
 function processTrackForExport_(sheetUrl, tabName, srcLevel, baseCfg) {
   var raw = readTab_(sheetUrl, tabName);
+  if (baseCfg.flex) raw = seasonRows_(raw, baseCfg); // Rules.gs
   if (!raw.length) return null;
-  if (baseCfg.extraTab) raw = raw.concat(extraTeams_(baseCfg)); // Startup.gs
   var c = Object.assign({}, baseCfg);
   if (srcLevel) raw.forEach(function (r) { r._srcLevel = srcLevel; });
   var rawHeads = Object.keys(raw[0]).filter(function (k) { return k !== '_srcLevel'; });
@@ -2233,6 +2233,7 @@ function createFiltrationSheet_(user, id, req) {
     tab('After filtration', singleRes, 'ready', { isReady: true, always: true, tabColor: '#16A34A' }, '');
     tab('Duplicates', singleRes, 'dups', DUP, '');
     var TN = c.tabNames || {};
+    tab('Same people', singleRes, 'same', DUP, ''); // Rules.gs: the flexible projects only
     tab(TN.schoolReview || 'School Review', singleRes, 'schoolReview', REV, '');
     tab(TN.nonStem || 'Non-STEM', singleRes, 'nonStem', OUT, '');
     tab('Not 2027 GP', singleRes, 'not2027', OUT, '');

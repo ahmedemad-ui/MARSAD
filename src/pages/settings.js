@@ -28,7 +28,7 @@ export function renderSettings(root) {
         <label>Quote every (seconds) on Home<input type="number" min="5" id="qh" value="${a.quoteSecondsHome}"></label>
       </div>
       <label class="set-blk">Overview only — these people see the overview and nothing else. Tarek Salah and Mohamed Abboud are always included. Add more, one email per line<textarea id="vw" rows="3" placeholder="name@gie.xyz">${esc((a.viewers || []).join('\n'))}</textarea></label>
-      <fieldset class="opennow" id="open"><legend>Open now — Management and the Team see only these projects. You (super admin) see all of them.</legend>
+      <fieldset class="opennow" id="open"><legend>Shown to everyone — Management and the Team can open only these projects. A closed project ticked here shows its numbers with “Registration is closed”. You (super admin) see all of them.</legend>
         ${PROJECTS.map(p => `<label class="check"><input type="checkbox" value="${p.id}" ${statusOf(p).key === 'live' ? 'checked' : ''}> ${esc(p.name)}</label>`).join('')}</fieldset>
       <label class="check"><input type="checkbox" id="ht" ${a.hideTests !== false ? 'checked' : ''}> Hide test registrations <span>GIE emails, and teams or schools named "test" or "GIE". On unless you turn it off (turn it off only while IT is testing).</span></label>
     </section>
@@ -87,6 +87,7 @@ export function renderSettings(root) {
             <label class="check"><input type="checkbox" name="autoReply" ${s.autoReply ? 'checked' : ''}> Answer automatically, even at night — only messages the facts fully answer. The rest wait for you.</label>
           </fieldset>
 
+          ${p.flex ? `<p class="fine">New season: paste the new sheet link and save. If the same sheet is used again, also write the date registration opens: older rows are then left out. MARSAD finds the tabs and columns by itself. An Excel file must first be saved as Google Sheets.</p>` : ''}
           <div class="set-foot"><button class="primary save" type="button">Save ${esc(p.short)}</button><span class="saved" role="status"></span></div>
         </div>
       </details>`;

@@ -2,7 +2,7 @@
 // generate the filtration sheet, type the partner's teams in their tab, then leave only the teams that passed.
 import { Sheet, newBook, books, props, cache, g, run, load } from './sheets-mock.mjs';
 import { HEAD, ROWS, PARTNERS, PASSED } from './startup-data.mjs';
-load(['Code.gs', 'Analysis.gs', 'Orgs.gs', 'IdFix.gs', 'Startup.gs', 'Session.gs']);
+load(['Code.gs', 'Analysis.gs', 'Orgs.gs', 'IdFix.gs', 'Startup.gs', 'Rules.gs', 'Session.gs']);
 const T = "Startups' Application Responses";
 export const reg = newBook('FinTech Challenge Database'); reg.s.push(new Sheet(T, [HEAD, ...ROWS.map(r => [...r])]));
 const data = newBook('Data'); data.s.push(new Sheet('Kits', [['Project']])); props.DATA_SHEET = data.id; props.ADMINS = 'owner@gie.xyz';

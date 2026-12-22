@@ -6,6 +6,7 @@ import { openCompose } from './mail.js';
 import { reportMessage } from '../lib/report.js';
 import { session } from '../lib/auth.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num, loader } from './ui.js';
+import { PROJECTS } from '../data/projects.js';
 import { logoImg } from '../lib/logos.js';
 import { decisionsOf, sameDay, pct, daysSinceOpen } from '../lib/insight.js';
 
@@ -24,6 +25,9 @@ export function renderHome(root) {
       return { p, st, s, v, target, linked: !!sum[p.id], pct: target && sum[p.id] ? v / target : null, sd: sum[p.id] ? sameDay(p, s) : null };
     });
     const live = rows.filter(r => r.st.key === 'live');
+    // Projects this person cannot open: named, with a plain reason, never a dead link.
+    const rest = PROJECTS.filter(p => !rows.some(r => r.p.id === p.id));
+    const restLine = p => (statusOf(p).key === 'soon' ? 'Registration is not open yet' : statusOf(p).key === 'live' ? 'Not shown right now' : 'Closed · nothing to show right now');
     const soon = rows.filter(r => r.st.key === 'soon').sort((a, b) => a.st.opens.localeCompare(b.st.opens))
       .concat(rows.filter(r => r.st.key === 'unknown'));
     const done = rows.filter(r => ['done', 'closed'].includes(r.st.key));
@@ -80,8 +84,11 @@ export function renderHome(root) {
       ${soon.length ? `<h2 class="sec">Coming soon</h2>
       <div class="grid small-grid">${soon.map(r => smallCard(r, `${r.st.label} · target ${num(r.target)} teams`)).join('')}</div>` : ''}
 
+      ${rest.length ? `<h2 class="sec">Closed</h2>
+      <div class="grid small-grid">${rest.map(p => `<div class="pcard small off"><span class="logo">${logoImg(p)}</span><span><span class="nm">${esc(p.short)}</span><span class="of">${esc(restLine(p))}</span></span></div>`).join('')}</div>` : ''}
+
       ${done.length ? `<h2 class="sec">Completed</h2>
-      <div class="grid small-grid">${done.map(r => smallCard(r, `${r.st.label}${r.p.lastYear?.total || (r.p.startups && r.v) ? ' · final ' + num(r.s.teams || r.p.lastYear.total) + ' teams' : ''}`)).join('')}</div>` : ''}
+      <div class="grid small-grid">${done.map(r => smallCard(r, `Registration is closed${r.linked ? ', you can still see the numbers' : ''}${r.p.lastYear?.total || (r.p.flex && r.v) ? ' · final ' + num(r.s.teams || r.p.lastYear.total) + ' teams' : ''}`)).join('')}</div>` : ''}
     `;
     root.querySelector('#send-all').onclick = () => {
       const ids = rows.filter(r => r.v || r.st.key === 'live').map(r => r.p.id);
