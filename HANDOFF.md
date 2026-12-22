@@ -12,7 +12,9 @@
 Change **only** what Ahmed asked for. Never remove, alter, restyle or "tidy" anything else while you apply a change: no other text, chart, number, page, setting, sheet, trigger or file. When he says «قولي قبل ما تنفذ», explain the plan and change nothing until he says go. Every number on screen must say what it counts, over what days and compared with what; sentences management reads stay gentle and positive (never "behind", "slowed", "fewer", "only").
 
 ### 0.2 Live state right now
-- **Desktop app released:** `0.2.22` (Dec 21: wording review for management + clean logos, §22). Before that: `0.2.21` (Dec 14: Top-10 GP/STEM universities & schools charts, visual-first Infographic with `ⓘ` explanations, After filtration Girls & Boys layout fix, §21). Previous: `0.2.20`. Do not bump `package.json` without Ahmed's yes (the bump builds Windows).
+- **Latest version: `0.2.24` (Dec 22): `Send email` for wrong National IDs, §24.** Windows + Mac + web. Before it: `0.2.23` (AI analysis speed, §23).
+- **Apps Script backend now: Version 35** ("MARSAD 0.2.24 - Send email, National ID correction (IdFix.gs)"), rollback = **Version 34**. The live `Code.gs` is NOT the same text as `apps-script/Code.gs` here (the organisation-name and governorate parts differ, since 0.2.21), so never paste the whole file over it: make the same small edit in both.
+- **Earlier:** `0.2.22` (Dec 21: wording review for management + clean logos, §22). Before that: `0.2.21` (Dec 14: Top-10 GP/STEM universities & schools charts, visual-first Infographic with `ⓘ` explanations, After filtration Girls & Boys layout fix, §21). Previous: `0.2.20`. Do not bump `package.json` without Ahmed's yes (the bump builds Windows).
 - **Web app:** `https://ahmedemad-ui.github.io/MARSAD/`, live from `0.2.21` (pushes to `main` that touch `src/`, `public/`, `index.html`, `vite.config.js` or `package.json` redeploy the web; `.md` files do not).
 - **Apps Script backend:** deployment **Version 34** live since Dec 21 ("MARSAD 0.2.22 - management wording review (PDF report + quick analysis)", rollback = **Version 33** "MARSAD 0.2.21 - Top-10 GP/STEM orgs (Orgs.gs) + Management viewer support"). Added `apps-script/Orgs.gs` below `Code.gs` (institution location `orgGov`, `orgModNorm_`, one-time AI `OrgMap` tab, viewer `orgName`/`orgGov` — `Code.gs`, `verify_()`, `CLIENT_ID`, `Session.gs` untouched).
 - **Web-only rounds after 0.2.16** (all live, no new installers): `53267ea` → `939d8d7` — gentle wording everywhere, first-N-days comparison with last year (no last-year final count anywhere), infographic fixes, After filtration before → after cards, orange review dot on anything still needing review, governorates fix themselves (spellings, other members' city, school/university name; `governorate_()` / `GOV_PLACES` in `Code.gs`), governorates after filtration sorted by pass rate.
@@ -55,22 +57,20 @@ What was built is in §17. Ahmed, Dec 13: «الساعه مش هتفرق», so t
    - Other apps' folders (same account): Wasel → "Wasl-GIE/Windows" (`10W2MbQpHK4WDEFpcuuMOC3PbCZBB7-bS`) and "Wasl-GIE/Macbook" (`1zqwKyC9imq_1cUaSq1lSrxNdg344TPxN`); Pulse → "GIE Pulse" (`1N0uc4VQQRer4eNLtzcCQghhy1i4SbRWv`).
 4. **Give Ahmed the links**, short, in Egyptian Arabic: the Drive file view links (`https://drive.google.com/file/d/<id>/view`) for Windows and Mac, plus the always-latest GitHub links `…/MARSAD-downloads/releases/latest/download/MARSAD-Setup.exe` and `…/MARSAD-mac.dmg`, and the web `https://ahmedemad-ui.github.io/MARSAD/`.
 
-### 0.6 Agreed for a future version — NOT implemented yet (saved Dec 22, 2026 so Claude / other tools stay in sync)
-Do **not** implement either feature until Ahmed explicitly asks to build it. When implementing, change **only** what is requested (§0.1) and never modify `verify_()` / `CLIENT_ID` / `Session.gs`.
+### 0.6 What MARSAD does now, and what is being built (updated Dec 22, 2026)
+**Newest features (live):**
+- **`Send email` for wrong National IDs (`0.2.24`, §24):** each person gets a private link, corrects the number, and the filtration sheet updates by itself (green row + `National ID review` tab).
+- **AI analysis opens at once (`0.2.23`, §23):** the saved analysis shows while the new one loads.
+- **Management wording review + clean logos (`0.2.22`, §22).**
+- **Top-10 universities / schools charts + visual Infographic (`0.2.21`, §21).**
 
-1. **Auto National-ID Correction (`Send email` + `IdFix.gs` private link)** — *agreed to implement first when Ahmed says go:*
-   - **Scope:** In `More details` → `Who should we call?` → `National ID wrong or missing`, add **only** a **`Send email`** button (do not touch anything else).
-   - **How it works:**
-     - Clicking **`Send email`** sends one personalized email **from the signed-in coordinator's own Gmail** (never automatically without pressing Send) to each member/supervisor with a wrong or missing National ID, with the **supervisor in CC**.
-     - Each email contains a **unique private encrypted link** served by a new Apps Script web endpoint (`IdFix.gs`) — so replies never flood the coordinator's inbox and never break if someone replies without CC.
-     - Shows clear per-person status inside MARSAD: **Not sent / Waiting / Fixed ✓**.
-     - When the person submits their corrected 14-digit National ID via the link, `IdFix.gs` validates the 14-digit checksum, **updates the Filtration sheet automatically**, and highlights that row **green** so the coordinator immediately sees who fixed their ID.
-
-2. **Settlement AI Agent** — *in progress / mockup already shown in Director's Cut showcase video; inside `More details` for Coordinators & PMs on supported projects:*
-   - **Stage 1 · Personalized Dispatch:** One automatic email per approved team, dynamically filling team name, member names, team code, and attaching the required document template (ID cards, stamped university letter, etc.).
-   - **Stage 2 · Deep AI Verification:** Checks all submitted National IDs (14-digit validity, expiry, missing cards, mismatched digits), checks exact name matches (`ID = University Letter = Registration Sheet`), verifies the official university stamp is present, and routes any unclear/flagged file to a **`Need Review`** tab so the final decision stays human.
-   - **Stage 3 · Drive Folder & PDF:** Three buttons — **`Create Settlement`**, **`Update Settlement`**, **`End Settlement`** — generate a ready Google Drive folder inside the coordinator's profile (organized by team codes) plus a complete Settlement PDF report with all teams, codes, and details.
-   - **Benchmark reported by Ahmed:** Cuts settlement from days/weeks (up to a month) down to **3–5 hours**, with **90–95% accuracy** tested across **200 real teams** from last year's data.
+**Being built now: Settlement (التسوية), on its own branch, NOT in any release.** Nothing of it is in `main`. Nobody sees it until Ahmed says so. Agreed so far:
+- **Buttons:** `Create Settlement`, `Update Settlement`, `End Settlement`, in `More details` for coordinators and PMs. After the first Create, every team that uploads its files is checked by itself; Update checks at once; End closes it and makes the final sheet and the combined PDFs.
+- **Checked per team:** ID cards (both sides, clear, valid 6 months from submission), the contract (names, IDs, signatures, delegated student), and for university teams the stamped acknowledgement. School teams have no university letter. Everything is compared with the registration sheet.
+- **Results:** Correct / Wrong (with the reason) / Need review. Anything unclear, and any handwritten number that does not match, goes to Need review: the final decision stays human. MARSAD never emails or deletes a team by itself.
+- **Drive:** a settlement folder in the coordinator's Drive, laid out like last year's (by team code). Drive permission is asked once, on the first Create.
+- **AI reading:** its own separate Gemini key (never MARSAD's), contract read on its own, the other files together, retries when Google is busy, with a spending limit.
+- **Accuracy is not established yet.** The pilot is on about 30 of last year's teams and is not finished. An earlier note here said "90-95% on 200 real teams, 3-5 hours": no test in this project supports those numbers, so do not quote them.
 
 ---
 
@@ -281,14 +281,14 @@ Whenever `apps-script/Code.gs` is updated:
 
 ---
 
-## 24. Send email + National ID correction (branch `claude/id-fix-send-email`, NOT released until Ahmed says)
+## 24. Send email + National ID correction — released in `0.2.24` (Dec 22, on Ahmed's go)
 Built Dec 22. `More details → Who should we call? → National ID wrong or missing` has `Send email` and an `Email status` column (Not sent / Waiting / Fixed ✓).
 - **`apps-script/IdFix.gs`** (new, in the MARSAD Backend, after Code.gs): log tab `IdFix` in MARSAD — Data, private link per person, writes the number in the filtration sheet (green row + note), `National ID review` tab. Wraps `doPost`, `project_`, `createFiltrationSheet_`. `verify_()` / `CLIENT_ID` / `Session.gs` untouched. `Code.gs`: one field added (`supervisorEmail` in `dataIssues_`).
 - **`apps-script/idfix-page/`** (new, a SEPARATE Apps Script project with no permissions): the page behind the link. Never serve HTML from the backend project itself: a visitor could then call its public functions (`warmAll`, `setup`…).
-- **To go live:** create the page project (property `BACKEND_URL`) → deploy Anyone → put its address in the backend property `IDFIX_URL` → add `IdFix.gs` + the `Code.gs` line → new backend version. Then bump the app version.
+- **Live setup:** page project "GIE National ID correction page" (Script Property `BACKEND_URL` = the MARSAD backend); its address is `IDFIX_PAGE` in `IdFix.gs`. "MARSAD TEST - National ID backend copy" and the "MARSAD TEST" sheets hold made-up teams only.
 - **Rules agreed with Ahmed:** link address is Google's own (nothing that shows GitHub); no deadline unless the coordinator types one; the link closes after the correction or when the project closes; reminder = same link; nothing is ever deleted; no "checksum" rule (no official one). Same number in the same team is refused, in another team accepted and noted.
-- **Dec 22, real test:** works on real Google Sheets. The plain address (`script.google.com/macros/s/ID/exec`) gave Ahmed "unable to open the file" (most likely Google moving it to another signed-in account), while two colleagues opened it. On the same phone both `script.google.com/a/~/macros/s/ID/exec` and `script.google.com/a/gie.xyz/macros/s/ID/exec` opened. So `IDFIX_URL` must use the `a/~/` form (students are outside gie.xyz); it is not documented by Google, so the email also says what to do if the page does not open. `idfix-web/` is a spare copy for Firebase Hosting, NOT used; do not put it in the GIE Pulse Firebase project (Ahmed's decision).
-- Tests: `tests/idfix.test.mjs` (25 checks on an imitation of Google Sheets). Not tried yet on real Google Sheets / Gmail.
+- **Dec 22, real test:** works on real Google Sheets. The plain address (`script.google.com/macros/s/ID/exec`) gave Ahmed "unable to open the file" (most likely Google moving it to another signed-in account), while two colleagues opened it. On the same phone both `script.google.com/a/~/macros/s/ID/exec` and `script.google.com/a/gie.xyz/macros/s/ID/exec` opened. So `IDFIX_PAGE` uses the `a/~/` form (students are outside gie.xyz); it is not documented by Google, so the email also says what to do if the page does not open. Nothing goes in the GIE Pulse Firebase project (Ahmed's decision).
+- Tests: `tests/idfix.test.mjs` (25 checks on an imitation of Google Sheets).
 
 ## 23. `0.2.23` — AI analysis speed (branch `claude/ai-analysis-speed-0.2.23`, NOT released until Ahmed says)
 Why it was slow: since 0.2.15 (Dec 12) the AI analysis tab dropped the saved analysis whenever the team count changed and called the backend with `fresh = true`, which skips the copy `warmAll` makes every 15 minutes and waits for a new Gemini answer (the page showed "Loading…" meanwhile). During registration the count changes all the time, so nearly every open waited. The model (`gemini-2.5-flash` first, since 0.2.6) did not change.
