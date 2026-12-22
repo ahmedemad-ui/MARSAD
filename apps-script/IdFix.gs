@@ -3,10 +3,12 @@
 //   coordinator presses "Send email" → idfixPrepare gives every person a private link → the app sends from the coordinator's Gmail
 //   → idfixSent marks them "Waiting" → the person opens the link (apps-script/idfix-page, a separate project with no permissions)
 //   → idfixGet / idfixSubmit check the number, write it in the filtration sheet (green row) and in the "National ID review" tab.
-// Nothing here ever deletes a team or a row. The page address is the Script Property IDFIX_URL.
+// Nothing here ever deletes a team or a row. The page address is IDFIX_PAGE (a Script Property IDFIX_URL replaces it, for tests).
 var IDFIX_TAB = 'IdFix', IDFIX_REVIEW = 'National ID review';
 var IDFIX_HEAD = ['Project', 'Key', 'Token', 'Team', 'Track', 'Who', 'Name', 'Status', 'Sent on', 'Sent by', 'Times sent', 'Fixed on', 'Fixed by', 'New National ID', 'Note', 'In sheet'];
 var IDFIX_GREEN = '#BBF7D0';
+// a/~/ in the address: without it Google can move the link to another signed-in account and fail with "unable to open the file".
+var IDFIX_PAGE = 'https://script.google.com/a/~/macros/s/AKfycbzNsJItOm-jE3vRQi9M4lK5VklbtMgnkguVoriZnc-I4Rd4VCAcSPgXLdq17RFAUrJd/exec';
 
 // ---------- pure helpers (covered by tests/idfix.test.mjs) ----------
 function idfixClean_(v) { return toLatinDigits_(v).replace(/[\s\-.]/g, ''); }
@@ -163,8 +165,7 @@ function idfixTeam_(req) {
   return user;
 }
 function idfixPrepare_(id, keys) {
-  var base = PropertiesService.getScriptProperties().getProperty('IDFIX_URL');
-  if (!base) throw new Error('The correction page is not set up yet.');
+  var base = PropertiesService.getScriptProperties().getProperty('IDFIX_URL') || IDFIX_PAGE;
   var want = {}; (keys || []).forEach(function (k) { want[k] = true; });
   var log = {}; idfixRead_(function (o) { return o.project === id; }).forEach(function (o) { log[o.key] = o; });
   var out = [], used = {};
