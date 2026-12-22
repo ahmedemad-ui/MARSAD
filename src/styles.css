@@ -745,10 +745,10 @@ main.page{padding-bottom:120px}
 .stl-slot{grid-column:1/-1}.stl-slot:empty{display:none}
 .stl-mode{border:0;padding:0;margin:0 0 16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .stl-mode legend{padding:0;margin-bottom:10px;color:var(--mute)}
-.stl-mode label{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border:1px solid var(--line);border-radius:14px;cursor:pointer;color:var(--mute);line-height:1.5}
+.stl-slot .stl-mode label{display:flex;flex-direction:row;gap:12px;align-items:flex-start;padding:14px 16px;border:1px solid var(--line);border-radius:14px;cursor:pointer;color:var(--mute);line-height:1.5}
 .stl-mode label:has(:checked){border-color:var(--v);background:rgba(142,116,255,.1)}
 .stl-mode label:focus-within{outline:2px solid var(--v);outline-offset:2px}
-.stl-mode input{accent-color:var(--v);width:18px;height:18px;margin:3px 0 0;flex:none}
+.stl-slot .stl-mode input{accent-color:var(--v);width:18px;height:18px;min-height:0;margin:3px 0 0;padding:0;flex:none}
 .stl-mode b{display:block;color:var(--ink)}
 .stl-prog{margin:0 0 10px;font-size:17px;color:var(--mute)}.stl-prog b{font:300 34px/1 Sora,sans-serif;color:var(--ink);margin-inline-end:4px}
 .stl-bar{display:flex;gap:2px;height:12px;border-radius:99px;overflow:hidden;background:rgba(255,255,255,.08)}
