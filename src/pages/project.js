@@ -114,7 +114,7 @@ function filterRules(p, af) {
     `Test registrations removed (team names with “test” or “GIE”, GIE emails).${n(c.tests)}`,
     'Duplicates removed — the latest submission is kept (same team + email, same supervisor + first member, or same team + phone).',
   ];
-  if (p.flex) r.push('The same people under another team name: the latest registration is kept, the older one goes to “Same people”.');
+  if (p.flex) r.push('The same people under another team name: the latest registration is kept, the older one goes to “Same people”.', 'One or two people of an older team who joined a newer team: they are taken out of the older team only, and kept in “Removed people”.');
   if (p.id === 'iot-ae') r.push('All universities (any year) and all schools are accepted.', 'A team from outside the UAE stays, marked for a check.');
   if (p.flex?.group === 'stage') {
     r[1] = 'A startup that registered twice is counted once: the last registration is kept.';

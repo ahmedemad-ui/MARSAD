@@ -142,66 +142,127 @@ function seasonRows_(rows, c) {
   return c.extraTab ? rows.concat(extraTeams_(c)) : rows;
 }
 
-// ---------- one person, one team (Ahmed, Dec 17) ----------
-// The same people under another team name: 80% or more of the smaller team → the latest registration stays, the older one goes to
-// "Same people" and is not counted. Fewer → both stay, the older one is marked. Compared by email or mobile, never by name.
-// Nobody is lost: a coordinator can move a row back to After filtration, and it stays there.
+// ---------- one person, one team (Ahmed, Dec 17 + 23) ----------
+// Most of the team again under another name (80% or more) → the latest registration stays, the older one goes to "Same people" and is
+// not counted. Only one or two people of an older team in a newer one → they are taken out of the OLD team and stay in the new one;
+// the old team stays, marked, and what was taken out is kept in "Removed people". Compared by email or mobile, never by name.
+// Nobody is lost: what a coordinator puts back by hand stays back.
+var REMOVED_TAB = 'Removed people';
 function peopleOf_(r) {
   var by = {};
   Object.keys(r).forEach(function (k) {
     var m = k.match(/^member\s*(\d+)\b/i); if (!m) return;
-    var v = String(r[k] || ''), x = by[m[1]] = by[m[1]] || {};
-    if (/e-?mail/i.test(k)) x.mail = normEmail_(v); else if (/phone|mobile/i.test(k)) { v = v.replace(/\D+/g, '').slice(-9); if (v.length === 9) x.tel = v; }
+    var v = String(r[k] || '').trim(), x = by[m[1]] = by[m[1]] || { keys: [], mail: '', tel: '', name: '' };
+    x.keys.push(k);
+    if (/e-?mail/i.test(k)) x.mail = normEmail_(v); else if (/phone|mobile/i.test(k)) { v = v.replace(/\D+/g, '').slice(-9); if (v.length === 9) x.tel = v; } else if (/name/i.test(k) && !x.name) x.name = v;
   });
   return Object.keys(by).map(function (i) { return by[i]; }).filter(function (x) { return x.mail || x.tel; });
 }
-function sameShare_(a, b) {
-  if (!a.length || !b.length) return { n: 0, share: 0 };
-  var s = a.length <= b.length ? a : b, l = s === a ? b : a;
-  var n = s.filter(function (x) { return l.some(function (y) { return (x.mail && x.mail === y.mail) || (x.tel && x.tel === y.tel); }); }).length;
-  return { n: n, share: n / s.length };
+function samePerson_(x, y) { return !!((x.mail && x.mail === y.mail) || (x.tel && x.tel === y.tel)); }
+function inTeam_(list, other) { return list.filter(function (x) { return other.some(function (y) { return samePerson_(x, y); }); }); }
+function sameTeam_(older, newer) {
+  if (!older.length || !newer.length) return false;
+  var n = inTeam_(older, newer).length, small = older.length <= newer.length ? n / older.length : inTeam_(newer, older).length / newer.length;
+  return small >= 0.8 && (n >= 3 || n / older.length >= 0.8); // one or two people leaving a bigger team do not take the whole team with them
 }
+function removedNote_(n, team) { return n + (n === 1 ? ' person' : ' people') + ' removed: now in team "' + team + '"'; }
+function removedKey_(team, x, to) { return [normName_(team), x.mail || x.tel, normName_(to)].join('|'); }
+var FLEX_RES_ = null; // the last result of this run, for the Removed people tab
 var processMainRules_ = processTrackForExport_;
 processTrackForExport_ = function (sheetUrl, tabName, srcLevel, baseCfg) {
   var res = processMainRules_(sheetUrl, tabName, srcLevel, baseCfg);
   if (!res || !baseCfg.flex) return res;
   var c = res.c, all = res.ready.map(function (it, i) { var d = parseDate_(it.row[c.date]); return { it: it, p: peopleOf_(it.row), t: d ? d.getTime() : 0, i: i }; }).sort(function (x, y) { return x.t - y.t || x.i - y.i; });
-  res.same = [];
-  all.forEach(function (o, i) {
-    if (o.it.row._partner) return;
-    for (var j = all.length - 1; j > i; j--) {
-      var s = sameShare_(o.p, all[j].p), name = all[j].it.row[c.team]; if (!s.n) continue;
-      if (s.share >= 0.8) { o.out = true; res.same.push({ row: o.it.row, reason: 'The same people registered again later as "' + name + '": the latest is kept' }); return; }
-      o.it.ideaFlag = o.it.yellow = true; (o.it.notes = o.it.notes || []).push('Check: ' + s.n + (s.n === 1 ? ' person is' : ' people are') + ' also in the newer team "' + name + '"');
+  res.same = []; res.removed = [];
+  for (var i = all.length - 1; i >= 0; i--) { // the newest first: a team is only compared with teams that stay
+    var o = all[i]; if (o.it.row._partner) continue;
+    var newer = all.slice(i + 1).reverse().filter(function (x) { return !x.out; }), twin = newer.filter(function (x) { return sameTeam_(o.p, x.p); })[0];
+    if (twin) { o.out = true; res.same.unshift({ row: o.it.row, reason: 'The same people registered again later as "' + twin.it.row[c.team] + '": the latest is kept' }); continue; }
+    var left = o.p, row = null, email = c.email && c.email[0];
+    newer.forEach(function (x) {
+      var gone = inTeam_(left, x.p), to = x.it.row[c.team]; if (!gone.length) return;
+      if (!row) { row = Object.assign({}, o.it.row); row._fkey = normName_(row[c.team]) + '|' + (email ? normEmail_(row[email]) : ''); }
+      left = left.filter(function (y) { return gone.indexOf(y) < 0; });
+      gone.forEach(function (y) {
+        res.removed.push({ team: row[c.team], to: to, who: y, key: row._fkey, details: y.keys.filter(function (k) { return String(o.it.row[k] || '').trim(); }).map(function (k) { return k + ': ' + flatCell_(o.it.row[k]); }).join(' · ').replace(/: '/g, ': ') });
+        y.keys.forEach(function (k) { row[k] = ''; });
+      });
+      o.it.ideaFlag = o.it.yellow = true; (o.it.notes = o.it.notes || []).push(removedNote_(gone.length, to));
+    });
+    if (row) {
+      if (c.membersCount && parseInt(row[c.membersCount], 10)) row[c.membersCount] = Math.max(0, parseInt(row[c.membersCount], 10) - (o.p.length - left.length));
+      if (left.length < 2) o.it.notes.push(left.length ? 'Only 1 person left' : 'Nobody left in this team');
+      o.it.row = row;
     }
-  });
-  var gone = all.filter(function (o) { return o.out; }).map(function (o) { return o.it; });
-  res.ready = res.ready.filter(function (it) { return gone.indexOf(it) < 0; });
+  }
+  res.ready = res.ready.filter(function (it) { return !all.some(function (o) { return o.out && o.it === it; }); });
   res.stat.ready = res.ready.length; res.stat.ideaCheck = res.ready.filter(function (x) { return x.ideaFlag; }).length;
+  FLEX_RES_ = res;
   return res;
 };
-// Update: an older team already sitting in After filtration moves to "Same people" once. If a person brings it back, it stays.
+// A team keeps its place in the sheet's memory even when its first member (the email it is known by) was taken out.
+var filKeyMainRules_ = filKey_;
+filKey_ = function (r, c, track) { return r && r._fkey ? (track || '') + '|' + r._fkey : filKeyMainRules_(r, c, track); };
+// Update: teams already sitting in After filtration follow the same two rules, once each. What a person puts back stays.
+function samePeopleUpdate_(url, res) {
+  var ss = openSheet_(url), af = ss.getSheetByName('After filtration'); if (!af) return;
+  var c = res.c, email = c.email && c.email[0], before = {}, done = {};
+  var t0 = ss.getSheetByName('Same people'); if (t0) t0.getDataRange().getValues().slice(1).forEach(function (r) { before[normName_(r[0])] = true; });
+  removedRows_(ss).forEach(function (k) { done[k] = true; });
+  var v = af.getDataRange().getValues(), h = v[0].map(function (x) { return String(x || '').trim(); }), ti = h.indexOf(c.team), mi = h.indexOf(email), ci = h.indexOf('MARSAD check'), ni = c.membersCount ? h.indexOf(c.membersCount) : -1;
+  if (ti < 0) return;
+  for (var i = v.length - 1; i > 0; i--) {
+    var team = normName_(v[i][ti]), mail = mi < 0 ? '' : normEmail_(v[i][mi]); if (!team) continue;
+    var mine = function (key) { return key === team + '|' + mail || (!mail && key.indexOf(team + '|') === 0); };
+    var old = before[team] ? null : res.same.filter(function (x) { return mine(normName_(x.row[c.team]) + '|' + (email ? normEmail_(x.row[email]) : '')); })[0];
+    if (old) {
+      var sh = ss.getSheetByName('Same people');
+      if (sh) appendFilRows_(sh, [old], { withReason: true, issueTint: '#FEE2E2' }); else writeCleanTab_(ss, 'Same people', res.heads, [old], { withReason: true, issueTint: '#FEE2E2', tabColor: '#DC2626' }, c, null);
+      af.deleteRow(i + 1); continue;
+    }
+    var o = {}; h.forEach(function (k, j) { o[k] = v[i][j]; });
+    var byTeam = {}, n = 0;
+    peopleOf_(o).forEach(function (x) {
+      var hit = res.removed.filter(function (y) { return mine(y.key) && samePerson_(x, y.who) && !done[removedKey_(y.team, y.who, y.to)]; })[0]; if (!hit) return;
+      x.keys.forEach(function (k) { af.getRange(i + 1, h.indexOf(k) + 1).setValue(''); }); byTeam[hit.to] = (byTeam[hit.to] || 0) + 1; n++;
+    });
+    if (!n) continue;
+    if (ni >= 0 && parseInt(v[i][ni], 10)) af.getRange(i + 1, ni + 1).setValue(Math.max(0, parseInt(v[i][ni], 10) - n));
+    if (ci >= 0) af.getRange(i + 1, ci + 1).setValue([String(v[i][ci] || '').trim()].concat(Object.keys(byTeam).map(function (t) { return removedNote_(byTeam[t], t); })).filter(String).join(' · '));
+    af.getRange(i + 1, 1, 1, h.length).setBackground('#FEF3C7');
+  }
+}
+var REMOVED_HEADS = ['Team', 'Person', 'Email', 'Mobile', 'Now in team', 'Removed details'];
+function removedRows_(ss) {
+  var sh = ss.getSheetByName(REMOVED_TAB); if (!sh) return [];
+  return sh.getDataRange().getValues().slice(1).map(function (r) { return removedKey_(r[0], { mail: normEmail_(r[2]), tel: String(r[3] || '').replace(/\D+/g, '').slice(-9) }, r[4]); });
+}
+// The record: everything taken out, so a coordinator can put it back.
+function writeRemoved_(url, res) {
+  if (!res.removed.length) return;
+  var ss = openSheet_(url), done = {}, af = ss.getSheetByName('After filtration'); if (!af) return;
+  removedRows_(ss).forEach(function (k) { done[k] = true; });
+  var v = af.getDataRange().getValues(), ti = v[0].map(String).indexOf(res.c.team), here = {}; v.slice(1).forEach(function (r) { here[normName_(r[ti])] = true; });
+  var rows = res.removed.filter(function (x) { return here[normName_(x.team)] && !done[removedKey_(x.team, x.who, x.to)]; })
+    .map(function (x) { return { row: { 'Team': x.team, 'Person': x.who.name, 'Email': x.who.mail, 'Mobile': x.who.tel, 'Now in team': x.to, 'Removed details': x.details } }; });
+  if (!rows.length) return;
+  var sh = ss.getSheetByName(REMOVED_TAB), look = { issueTint: '#FEF9C3', tabColor: '#F59E0B' };
+  if (sh) appendFilRows_(sh, rows, look); else writeCleanTab_(ss, REMOVED_TAB, REMOVED_HEADS, rows, look, { team: 'Team' }, null);
+}
 var createFiltrationMainRules_ = createFiltrationSheet_;
 createFiltrationSheet_ = function (user, id, req) {
-  var c = config_(id), url = c.flex && req && req.update ? (req.url || c.filSheet) : '', before = {}, res = null;
-  if (url) try {
-    res = processTrackForExport_(c.sheet, c.teamsTab, '', c);
-    var t0 = openSheet_(url).getSheetByName('Same people'); if (t0) t0.getDataRange().getValues().slice(1).forEach(function (r) { before[normName_(r[0])] = true; });
-  } catch (e) { res = null; }
-  if (res && res.same.length) try {
-    var ss = openSheet_(url), af = ss.getSheetByName('After filtration'), v = af.getDataRange().getValues(), h = v[0].map(String), ti = h.indexOf(res.c.team), mi = h.indexOf(res.c.email[0]);
-    for (var i = v.length - 1; i > 0; i--) {
-      if (before[normName_(v[i][ti])]) continue;
-      if (res.same.some(function (x) { return normName_(x.row[res.c.team]) === normName_(v[i][ti]) && (mi < 0 || normEmail_(x.row[res.c.email[0]]) === normEmail_(v[i][mi])); })) { af.deleteRow(i + 1); var sameRow = res.same.filter(function (x) { return normName_(x.row[res.c.team]) === normName_(v[i][ti]); });
-        var sh = ss.getSheetByName('Same people'); if (sh) appendFilRows_(sh, sameRow, { withReason: true, issueTint: '#FEE2E2' }); else writeCleanTab_(ss, 'Same people', res.heads, sameRow, { withReason: true, issueTint: '#FEE2E2', tabColor: '#DC2626' }, res.c, null); }
-    }
-  } catch (e) {}
-  return createFiltrationMainRules_(user, id, req);
+  var c = config_(id), url = c.flex && req && req.update ? (req.url || c.filSheet) : '';
+  if (url) samePeopleUpdate_(url, processTrackForExport_(c.sheet, c.teamsTab, '', c));
+  FLEX_RES_ = null;
+  var out = createFiltrationMainRules_(user, id, req);
+  if (c.flex && FLEX_RES_ && out && !out.exists && !out.skipped && (out.url || url)) writeRemoved_(out.url || url, FLEX_RES_);
+  return out;
 };
 var filterRulesMainRules_ = filterRulesOf_;
 filterRulesOf_ = function (c, isDual) {
   var r = filterRulesMainRules_(c, isDual); if (!c.flex) return r;
-  var add = [['The same people under another team name: the latest registration is kept, the older one goes to "Same people". To bring a team back, move its row to After filtration.', 'نفس الأشخاص باسم فريق آخر: نأخذ آخر تسجيل، والأقدم يذهب إلى "Same people". لإرجاع فريق، انقل صفه إلى After filtration.']];
+  var add = [['The same people under another team name: the latest registration is kept, the older one goes to "Same people". To bring a team back, move its row to After filtration.', 'نفس الأشخاص باسم فريق آخر: نأخذ آخر تسجيل، والأقدم يذهب إلى "Same people". لإرجاع فريق، انقل صفه إلى After filtration.'],
+    ['One or two people of an older team who joined a newer team: they are taken out of the older team only, and kept in "Removed people".', 'شخص أو اثنان من فريق أقدم انضموا إلى فريق أحدث: يتم إخراجهم من الفريق الأقدم فقط، وبياناتهم محفوظة في "Removed people".']];
   if (c.filterMode === 'uae') add.push(['All universities (any year) and all schools are accepted.', 'جميع الجامعات (أي سنة) وجميع المدارس مقبولة.'], ['A team from outside the UAE stays, marked in "MARSAD check".', 'الفريق من خارج الإمارات يبقى مع علامة في عمود "MARSAD check".']);
   return r.slice(0, 2).concat(add, r.slice(2));
 };
