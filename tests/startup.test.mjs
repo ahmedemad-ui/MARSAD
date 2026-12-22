@@ -16,7 +16,7 @@ ok(marked.includes('India Farm') && marked.includes('Quebec Hire') && !marked.in
 ok(names('Partner teams').length === 0 && tab('Partner teams').rows[0].includes('Country'), 'an empty Partner teams tab with the form columns');
 addPartners(); const up = make({ update: true });
 ok(up.ok && names('After filtration').length === 24 && names('After filtration').includes('Xray'), 'partner teams join After filtration by themselves');
-p = P(); ok(p.teams === 25 && p.byCountry.Egypt === 4, 'partner teams count as registered: 25');
+p = P(); ok(p.teams === 25 && p.byCountry.Egypt === 4 && p.byTrack.MVP === 11 && !Object.keys(p.byTrack).some(k => /not set|not given/i.test(k)), 'partner teams count as registered: 25, every one with a stage');
 keepPassed(); p = P();
 ok(p.funnel[1].n === 9 && p.matching.sure === 9 && !p.matching.review && !p.matching.notFound, '9 passed, all linked');
 make({ update: true, auto: true }); p = P();

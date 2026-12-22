@@ -112,7 +112,8 @@ project_ = function (id, rebuild) {
   if (out && (PRESETS[id] || {}).filterMode === 'startup') {
     out.byStartupStage = true;
     var short = { 'United Arab Emirates': 'UAE', 'Kingdom of Saudi Arabia': 'Saudi Arabia' }, by = {};   // the full name does not fit on the charts
-    out.lists.teams.forEach(function (t) { t.country = short[t.country] || t.country; });
+    out.lists.teams.forEach(function (t) { t.country = short[t.country] || t.country; if (t.track === 'Not set') t.track = 'Stage not given'; });
+    if (out.byTrack && out.byTrack['Not set']) { out.byTrack['Stage not given'] = out.byTrack['Not set']; delete out.byTrack['Not set']; }
     Object.keys(out.byCountry || {}).forEach(function (k) { var n = short[k] || k; by[n] = (by[n] || 0) + out.byCountry[k]; });
     out.byCountry = by;
   }
@@ -121,7 +122,7 @@ project_ = function (id, rebuild) {
 
 // AI Analysis tab: written from the numbers only. The general one speaks of students, governorates and teams still to approve.
 function startupAnalysis_(p) {
-  var top = function (m) { return Object.keys(m || {}).filter(function (k) { return k && k !== 'Not set'; }).map(function (k) { return [k, m[k]]; }).sort(function (a, b) { return b[1] - a[1]; }); };
+  var top = function (m) { return Object.keys(m || {}).filter(function (k) { return k && k !== 'Stage not given'; }).map(function (k) { return [k, m[k]]; }).sort(function (a, b) { return b[1] - a[1]; }); };
   var pc = function (a, b) { return b ? Math.round(a / b * 100) : 0; }, one = function (n) { return n + (n === 1 ? ' startup' : ' startups'); };
   var N = p.teams, cs = top(p.byCountry), st = top(p.byTrack), ok = p.funnel && p.funnel[1] ? p.funnel[1].n : 0, S = [], L = [], W = [], G = [];
   var passed = {}, pst = {}; p.lists.teams.forEach(function (t) { if (t.paid && t.stage && t.stage !== 'Registered') { passed[t.country] = (passed[t.country] || 0) + 1; pst[t.track] = (pst[t.track] || 0) + 1; } });

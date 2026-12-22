@@ -17,7 +17,7 @@ export const tab = n => book().s.find(s => s.name === n);
 export const names = n => { const s = tab(n); return s ? s.rows.slice(1).map(r => r[0]).filter(Boolean) : null; };
 export function addPartners() {
   const t = tab('Partner teams'), h = t.rows[0];
-  PARTNERS.forEach(([d, n], i) => t.rows.push(h.map(c => c === 'Startup Name' ? n : c === 'Country' ? 'Egypt' : c === 'Submission Date' ? d : c === 'Member 1: Email Address' ? `partner${i}@example.com` : c === 'Member 1: Gender' ? (i % 2 ? 'Male' : 'Female') : '')));
+  PARTNERS.forEach(([d, n], i) => t.rows.push(h.map(c => c === 'Startup Name' ? n : c === 'Country' ? 'Egypt' : c === 'Stage of Development' ? 'MVP-Stage' : c === 'Submission Date' ? d : c === 'Member 1: Email Address' ? `partner${i}@example.com` : c === 'Member 1: Gender' ? (i % 2 ? 'Male' : 'Female') : '')));
 }
 export const keepPassed = () => { const t = tab('After filtration'); t.rows = t.rows.filter((r, i) => !i || PASSED.includes(r[0])); };
 export { g, run };
