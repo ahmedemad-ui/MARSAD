@@ -1148,7 +1148,7 @@ function dataIssues_(rows, c) {
       if (!probs.length) return;
       out.push({ key: team + '|' + who, team: team, level: level, org: org, who: who, name: name, phone: phone, email: email,
         nid: String(nid == null ? '' : nid).trim(),                // the national ID exactly as typed in the form
-        supervisor: supName, supervisorPhone: supPhone, problems: probs,
+        supervisor: supName, supervisorPhone: supPhone, supervisorEmail: String(r[sup.email] || '').trim(), problems: probs,
         kinds: probs.map(function (p) { return /^National ID/.test(p) ? 'id' : /^Name/.test(p) ? 'name' : 'email'; }) });
     };
     add('Supervisor', supName, supPhone, String(r[sup.email] || '').trim(), [

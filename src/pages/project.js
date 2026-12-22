@@ -19,6 +19,7 @@ import { lyLines, lyLinesText } from './lyChart.js';
 import { highDays } from '../lib/highDays.js';
 import { openDrawer, col, copyText, telLink } from './drawer.js';
 import { openCompose } from './mail.js';
+import { openIdFix, fixHtml, FIX_TEXT } from './idfix.js';
 import { reportDoc, reportMessage, today } from '../lib/report.js';
 import { session } from '../lib/auth.js';
 import { showMessage, openReply } from './reply.js';
@@ -227,7 +228,8 @@ export function renderProject(root, id) {
   const DRILLS = {
     issues: v => {
       const names = { id: 'National ID wrong or missing', name: 'Name not complete or empty', email: 'Email wrong or empty' };
-      const list = (data.lists?.issues || []).filter(x => !v || x.kinds.includes(v));
+      const list = (data.lists?.issues || []).filter(x => !v || x.kinds.includes(v)), byLink = v === 'id' && !me.viewer && list.some(x => x.fix);
+      if (v === 'id') list.push(...(data.lists?.idFixed || []));
       const isSup = r => r.who === 'Supervisor';
       const whoText = r => isSup(r) ? 'Supervisor' : `Team member ${String(r.who).replace(/^Member\s*/i, '')}`;
       const tel = (n) => n ? telLink(n) : '<span class="mute">Not in the form</span>';
@@ -237,6 +239,7 @@ export function renderProject(root, id) {
         { key: 'who', label: 'Whose data is wrong', html: r => `<span class="who-tag ${isSup(r) ? 'sup' : 'mem'}">${esc(whoText(r))}</span>`, text: whoText },
         { key: 'name', label: 'Name in the form' },
         ...(v === 'id' || !v ? [{ key: 'nid', label: 'National ID in the form', cls: 'nowrap', html: r => !hasId(r) || r.nid == null ? '' : (r.nid ? `<span class="nid-bad">${esc(r.nid)}</span>` : '<span class="mute">Empty</span>'), text: r => !hasId(r) || r.nid == null ? '' : (r.nid || 'Empty') }] : []),
+        ...(v === 'id' && list.some(x => x.fix) ? [{ key: 'fix', label: 'Email status', cls: 'nowrap', html: r => r.fix ? fixHtml(r) : '', text: r => r.fix ? FIX_TEXT[r.fix.status] : '' }] : []),
         { key: 'problems', label: 'What is wrong', html: r => probsOf(r).map(esc).join('<br>'), text: r => probsOf(r).join(' · ') },
         { key: 'phone', label: 'This person\'s mobile', cls: 'nowrap', html: r => tel(r.phone), text: r => r.phone },
         { key: 'supervisor', label: 'Supervisor\'s name', html: r => isSup(r) ? '<span class="mute">Same person</span>' : esc(r.supervisor || ''), text: r => isSup(r) ? 'Same person' : r.supervisor },
@@ -245,7 +248,11 @@ export function renderProject(root, id) {
       const title = names[v] || 'Missing or wrong data';
       const nm = list.filter(r => !isSup(r)).length, ns = list.length - nm;
       openDrawer({ title, desc: `One row per person: ${nm} team member${nm === 1 ? '' : 's'} and ${ns} supervisor${ns === 1 ? '' : 's'}. Each row says whose data is wrong. Call that person, or their supervisor, to fix it in the form.`, rows: list, columns: cols,
-        actions: [sendList(title, cols), ...sheetAction(title, cols),
+        actions: [...(byLink ? [{ label: 'Send email', run: l => openIdFix({ id, project: p.name, rows: l, onDone: keys => {
+            const on = new Date().toLocaleString('sv-SE', { timeZone: 'Africa/Cairo' }).slice(0, 16);
+            (data.lists?.issues || []).forEach(x => { if (keys.includes(x.fixKey)) x.fix = { status: 'sent', on }; });
+            forget(id); DRILLS.issues('id');
+          } }) }] : []), sendList(title, cols), ...sheetAction(title, cols),
           { label: 'Copy mobiles', run: l => copyText(l.map(r => `${r.team}\t${whoText(r)}\t${r.name}\t${r.phone}\t${isSup(r) ? '' : r.supervisor}\t${isSup(r) ? '' : r.supervisorPhone}`).join('\n')).then(ok => toast(ok ? 'Copied' : 'Copy was blocked')) }] });
     },
     teams: () => show(tab === 'filtration' ? 'Approved teams' : (robo ? 'Paid teams' : 'Registered teams'), tab === 'filtration' ? 'Teams approved after filtration.' : (robo ? 'Every team with an order number (paid).' : 'Every registered team (duplicates keep latest submission).'), scopeTeams()),

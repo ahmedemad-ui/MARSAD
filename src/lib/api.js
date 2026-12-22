@@ -177,6 +177,13 @@ export async function createFiltrationSheet(id, opts = {}) {
   return call('createFiltrationSheet', { id, ...opts });
 }
 
+// National ID correction: a private link per person, then "these were sent".
+export async function idfixPrepare(id, keys) {
+  if (isDemo()) return keys.map(key => ({ key, team: 'Sample team 1', who: 'Member 3', name: 'Sample Student', to: 'student@example.com', cc: 'supervisor@example.com', url: 'https://example.com/?c=preview' }));
+  return (await call('idfixPrepare', { id, keys })).people;
+}
+export async function idfixSent(id, keys) { if (isDemo()) return { ok: true, review: true }; return call('idfixSent', { id, keys }); }
+
 export async function setGov(id, key, governorate) {
   if (isDemo()) return { ok: true, key, governorate };
   return call('setGov', { id, key, governorate });
@@ -241,6 +248,8 @@ function demoExtras(id, p) {
       { key: 'S2|Supervisor', team: 'Sample team 2', who: 'Supervisor', name: 'Sample Supervisor Two', phone: '+20 11 0000 0202', email: 'supervisor2@example.com', nid: '29813451201234', supervisor: 'Sample Supervisor Two', supervisorPhone: '+20 11 0000 0202', org: 'Sample University', level: 'GP', problems: ['National ID: birth date inside it is not real'], kinds: ['id'] },
       { key: 'S3|Member 1', team: 'Sample team 3', who: 'Member 1', name: 'Sample Student', phone: '', email: 'student1@example.com', nid: '', ...sup, problems: ['Name not complete (2 of 3 names)', 'National ID empty'], kinds: ['name', 'id'] }
     ];
+    p.lists.issues.forEach((x, i) => { if (x.kinds.includes('id')) { x.fixKey = x.key; x.supervisorEmail = 'supervisor1@example.com'; x.fix = { status: i === 1 ? 'sent' : 'none', on: i === 1 ? '2026-12-22 14:10' : '' }; } });
+    p.lists.idFixed = [{ ...p.lists.issues[0], key: 'S4|Member 2', fixKey: 'S4|Member 2', team: 'Sample team 4', who: 'Member 2', name: 'Sample Student Name Two', fix: { status: 'fixed', on: '2026-12-22 15:32' } }];
     const has = k => p.lists.issues.filter(x => x.kinds.includes(k)).length;
     p.dataIssues = { id: has('id'), name: has('name'), email: has('email'), people: p.lists.issues.length, teams: 3 };
   }

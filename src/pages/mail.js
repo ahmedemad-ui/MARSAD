@@ -194,3 +194,10 @@ export async function sendEmail({ to = [], cc = [], bcc = [], subject, text, htm
   await gapi('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ raw }) });
   remember([...to, ...cc].map(email => ({ name: '', email })));
 }
+
+// One finished HTML email (its own layout) from the signed-in person's Gmail. Used by the National ID correction.
+export const askGoogle = () => accessToken();
+export async function sendHtmlEmail({ to, cc = [], subject, html }) {
+  const raw = b64url(mime({ to, cc, bcc: [], subject, html }));
+  await gapi('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ raw }) });
+}

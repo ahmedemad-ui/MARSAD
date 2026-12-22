@@ -281,6 +281,14 @@ Whenever `apps-script/Code.gs` is updated:
 
 ---
 
+## 24. Send email + National ID correction (branch `claude/id-fix-send-email`, NOT released until Ahmed says)
+Built Dec 22. `More details → Who should we call? → National ID wrong or missing` has `Send email` and an `Email status` column (Not sent / Waiting / Fixed ✓).
+- **`apps-script/IdFix.gs`** (new, in the MARSAD Backend, after Code.gs): log tab `IdFix` in MARSAD — Data, private link per person, writes the number in the filtration sheet (green row + note), `National ID review` tab. Wraps `doPost`, `project_`, `createFiltrationSheet_`. `verify_()` / `CLIENT_ID` / `Session.gs` untouched. `Code.gs`: one field added (`supervisorEmail` in `dataIssues_`).
+- **`apps-script/idfix-page/`** (new, a SEPARATE Apps Script project with no permissions): the page behind the link. Never serve HTML from the backend project itself: a visitor could then call its public functions (`warmAll`, `setup`…).
+- **To go live:** create the page project (property `BACKEND_URL`) → deploy Anyone → put its address in the backend property `IDFIX_URL` → add `IdFix.gs` + the `Code.gs` line → new backend version. Then bump the app version.
+- **Rules agreed with Ahmed:** link address is Google's own (nothing that shows GitHub); no deadline unless the coordinator types one; the link closes after the correction or when the project closes; reminder = same link; nothing is ever deleted; no "checksum" rule (no official one). Same number in the same team is refused, in another team accepted and noted.
+- Tests: `tests/idfix.test.mjs` (25 checks on an imitation of Google Sheets). Not tried yet on real Google Sheets / Gmail.
+
 ## 23. `0.2.23` — AI analysis speed (branch `claude/ai-analysis-speed-0.2.23`, NOT released until Ahmed says)
 Why it was slow: since 0.2.15 (Dec 12) the AI analysis tab dropped the saved analysis whenever the team count changed and called the backend with `fresh = true`, which skips the copy `warmAll` makes every 15 minutes and waits for a new Gemini answer (the page showed "Loading…" meanwhile). During registration the count changes all the time, so nearly every open waited. The model (`gemini-2.5-flash` first, since 0.2.6) did not change.
 Fix (page only: `src/pages/project.js` `fillAnalysis` + new `updateAnalysis`, `src/lib/api.js` `getAnalysis(id, fresh, reload)`, one `.ai-upd` style): the saved analysis stays on screen with the line "Updating the analysis for the new numbers…" (Ahmed asked for it), and the backend is asked with `fresh = false` (ready copy if `warmAll` made it, otherwise written now). The line goes when the new one arrives, when the backend fails (saved one stays), or after 90 s. One try per team count (no loop). ↻ Regenerate still forces a new one and wins over a background update. Backend, model, thinking, replies, org names, voice: untouched. No Apps Script deployment needed.
