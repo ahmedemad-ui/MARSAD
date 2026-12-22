@@ -73,7 +73,7 @@ export function openIdFix({ id, project, rows, onDone }) {
       }
     } catch (x) { stop = x.message; }
     busy = false;
-    if (sent.length) onDone?.(sent);
+    if (sent.length) { onDone?.(sent); document.body.append(el); } // the refreshed list opens on top: bring "Sent" back in front
     if (stop && !sent.length) { err.textContent = stop; btn.disabled = false; btn.textContent = label; return; }
     el.querySelector('form').innerHTML = `<header><h2>Sent</h2><button class="ghost" type="button" data-x>Close</button></header><p class="fx-line">${sent.length} ${sent.length === 1 ? 'email' : 'emails'} sent from your Gmail.${esc(note)}</p>${stop ? `<p class="err">It stopped before the end: ${esc(stop)}</p>` : ''}`;
   });
