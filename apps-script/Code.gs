@@ -347,6 +347,7 @@ function project_(id, rebuild) {
     var c = config_(id);
     if (!c.sheet && !c.gpSheet) return null;
     var teams = c.sheet ? readTab_(c.sheet, c.teamsTab) : [];
+    if (c.extraTab) teams = teams.concat(extraTeams_(c)); // Startup.gs
     if (c.gpSheet) {
       teams.forEach(function (r) { r._srcLevel = 'STEM'; });
       var gpRows = readTab_(c.gpSheet, c.gpTab);
@@ -1978,8 +1979,9 @@ function writeSummaryTab_(ss, title, stats, isDual, userEmail, c) {
     rows.push(['Numbers', 'Count']);
     rows.push(['Registered', st.raw]); rows.push(['Test rows removed', st.tests]); rows.push(['Duplicates removed (latest kept)', st.dups]);
     rows.push(['Unique teams before filtration', st.unique]);
-    if (st.schoolReview) rows.push(['School Review', st.schoolReview]);
-    if (st.nonStem) rows.push(['Non-STEM school', st.nonStem]);
+    var TN = c.tabNames || {};
+    if (st.schoolReview) rows.push([TN.schoolReview || 'School Review', st.schoolReview]);
+    if (st.nonStem) rows.push([TN.nonStem || 'Non-STEM school', st.nonStem]);
     if (st.not2027) rows.push(['Not 2027 GP', st.not2027]);
     rows.push(['After filtration', st.ready]); rows.push(['…of them, idea to check', st.ideaCheck]);
   }
@@ -2018,6 +2020,7 @@ function writeSummaryTab_(ss, title, stats, isDual, userEmail, c) {
 function processTrackForExport_(sheetUrl, tabName, srcLevel, baseCfg) {
   var raw = readTab_(sheetUrl, tabName);
   if (!raw.length) return null;
+  if (baseCfg.extraTab) raw = raw.concat(extraTeams_(baseCfg)); // Startup.gs
   var c = Object.assign({}, baseCfg);
   if (srcLevel) raw.forEach(function (r) { r._srcLevel = srcLevel; });
   var rawHeads = Object.keys(raw[0]).filter(function (k) { return k !== '_srcLevel'; });
@@ -2229,8 +2232,9 @@ function createFiltrationSheet_(user, id, req) {
   } else {
     tab('After filtration', singleRes, 'ready', { isReady: true, always: true, tabColor: '#16A34A' }, '');
     tab('Duplicates', singleRes, 'dups', DUP, '');
-    tab('School Review', singleRes, 'schoolReview', REV, '');
-    tab('Non-STEM', singleRes, 'nonStem', OUT, '');
+    var TN = c.tabNames || {};
+    tab(TN.schoolReview || 'School Review', singleRes, 'schoolReview', REV, '');
+    tab(TN.nonStem || 'Non-STEM', singleRes, 'nonStem', OUT, '');
     tab('Not 2027 GP', singleRes, 'not2027', OUT, '');
   }
 

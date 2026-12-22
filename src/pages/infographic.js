@@ -1,6 +1,6 @@
 // Infographic tab: visual-first Data Analysis dashboard inside the app,
 // plus crisp white A4 printable styling when exported to PDF via infographicDoc().
-import { metrics, NOTES, daysSinceOpen, beforeAfter, pct, split100, LEVEL_NAMES } from '../lib/insight.js';
+import { endedSeason, byStageOrder, metrics, NOTES, daysSinceOpen, beforeAfter, pct, split100, LEVEL_NAMES } from '../lib/insight.js';
 import { esc, num } from './ui.js';
 import { narrowScreen } from './lyChart.js';
 import { highDays } from '../lib/highDays.js';
@@ -190,7 +190,7 @@ function hbar(label, v, max, { color = C.all, parts, lo, hi, ly, right, cls = ''
 }
 
 // Two charts, one scale each (never two scales on one chart): daily bars, then running total line.
-function trendSvg(days, word = 'teams', hi = null) {
+function trendSvg(days, word = 'teams', hi = null, closed = false) {
   const total = days.reduce((a, d) => a + d[1], 0);
   if (!total) return `<p class="lg">No ${word} yet since opening. The bars appear with the first one.</p>`;
   const nar = narrowScreen(), f = nar ? 1.3 : 1;
@@ -211,8 +211,8 @@ function trendSvg(days, word = 'teams', hi = null) {
     const h = (v / top) * ch;
     const x = xAt(i) - bw / 2, y = padT + ch - h, last = i === n - 1;
     const num_ = n <= (nar ? 14 : 31) || v === maxDay || last ? `<text class="ig-num" x="${xAt(i).toFixed(1)}" y="${(padT + ch + 14 * f).toFixed(1)}" text-anchor="middle" font-size="${11.5 * f}" font-weight="700">${num(v)}</text>` : '';
-    const date = i % every === 0 || last ? `<text class="ig-mut" x="${xAt(i).toFixed(1)}" y="${H - 4}" text-anchor="middle" font-size="${9.5 * f}"${last ? ' font-weight="700"' : ''}>${last ? 'Today' : esc(label(d))}</text>` : '';
-    return `<g class="ig-day" data-drill="day" data-v="${d}" role="button" aria-label="${esc(label(d))}: ${num(v)} ${word}"><rect x="${(xAt(i) - slot / 2).toFixed(1)}" y="${padT}" width="${slot.toFixed(1)}" height="${(ch + 2).toFixed(1)}" fill="transparent"/><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(v ? 2 : 0, h).toFixed(1)}" rx="3" style="fill:${last ? C.v2 : C.v}"/></g>${num_}${date}`;
+    const date = i % every === 0 || last ? `<text class="ig-mut" x="${xAt(i).toFixed(1)}" y="${H - 4}" text-anchor="middle" font-size="${9.5 * f}"${last ? ' font-weight="700"' : ''}>${last && !closed ? 'Today' : esc(label(d))}</text>` : '';
+    return `<g class="ig-day" data-drill="day" data-v="${d}" role="button" aria-label="${esc(label(d))}: ${num(v)} ${word}"><rect x="${(xAt(i) - slot / 2).toFixed(1)}" y="${padT}" width="${slot.toFixed(1)}" height="${(ch + 2).toFixed(1)}" fill="transparent"/><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(v ? 2 : 0, h).toFixed(1)}" rx="3" style="fill:${last && !closed ? C.v2 : C.v}"/></g>${num_}${date}`;
   }).join('');
 
   const H2 = 88, t2 = 18, c2 = H2 - t2 - 10;
@@ -225,7 +225,7 @@ function trendSvg(days, word = 'teams', hi = null) {
     ${bars}
     ${hi ? (yL => `<line x1="${padL}" y1="${yL}" x2="${W - padR - 18}" y2="${yL}" style="stroke:${C.hi}" stroke-width="1.5" stroke-dasharray="5 4" pointer-events="none"/><text x="${W - padR}" y="${(+yL + 3.5).toFixed(1)}" text-anchor="end" font-size="${10.5 * f}" font-weight="700" style="fill:${C.hi}">${num(hi.need)}</text>`)((padT + ch - (hi.need / top) * ch).toFixed(1)) : ''}
   </svg>
-  <p class="lg"><span><i style="background:${C.v}"></i>Daily ${word}</span><span><i style="background:${C.v2}"></i>Today</span>${hi ? `<span><i style="height:0;border-top:2px dashed ${C.hi};vertical-align:3px"></i>Above the dashed line = a high day: ${num(hi.need)} or more ${word} that day</span>` : ''}<span>Best day: ${num(maxDay)} ${word}${(b => b ? ` (${esc(label(b[0]))})` : '')(days.find(d => d[1] === maxDay))}</span></p>
+  <p class="lg"><span><i style="background:${C.v}"></i>Daily ${word}</span>${closed ? '' : `<span><i style="background:${C.v2}"></i>Today</span>`}${hi ? `<span><i style="height:0;border-top:2px dashed ${C.hi};vertical-align:3px"></i>Above the dashed line = a high day: ${num(hi.need)} or more ${word} that day</span>` : ''}<span>Best day: ${num(maxDay)} ${word}${(b => b ? ` (${esc(label(b[0]))})` : '')(days.find(d => d[1] === maxDay))}</span></p>
   <svg viewBox="0 0 ${W} ${H2}" width="100%" style="display:block;overflow:visible;margin-top:8px" role="img" aria-label="Running total of teams">
     <line class="ig-grid" x1="${padL}" y1="${t2 + c2}" x2="${W - padR}" y2="${t2 + c2}"/>
     <polyline points="${pts}" fill="none" style="stroke:${C.all}" stroke-width="2" stroke-linejoin="round"/>
@@ -283,7 +283,10 @@ export function infographic(p, data, who = '') {
     : `<b class="kv">—</b><small class="ks">No target set</small>`;
 
   const cmpMax = sd ? Math.max(1, m.v, sd.at.all) : Math.max(1, m.weekNew || 0, m.prev || 0);
-  const kpi3Body = sd
+  const ended = endedSeason(p), cty = Object.entries(data.byCountry || {}).sort((a, b) => b[1] - a[1]);
+  const kpi3Body = p.startups && ended
+    ? `<div class="kpi-top"><span class="kpi-lbl">Countries</span></div><b class="kv">${num(cty.length)}</b><small class="ks">${esc(cty.slice(0, 3).map(x => x[0]).join(' · '))}</small>`
+    : sd
     ? `<div class="kpi-top"><span class="kpi-lbl">Days 1–${num(sd.day)}: this year vs last year</span><b style="font-size:16px;color:${dly >= 0 ? C.stem : C.warn}">${dly >= 0 ? '+' : '−'}${num(Math.abs(dly))}</b></div>
        <div class="cmp-bars">
          <div class="cmp-r"><span>This year</span><div class="cmp-t"><i style="width:${(m.v / cmpMax * 100).toFixed(1)}%;background:${C.v}"></i></div><b>${num(m.v)}</b></div>
@@ -303,7 +306,7 @@ export function infographic(p, data, who = '') {
 
   out.push(`<div class="kpis${sd ? ' k3' : ''}">
     <div class="kpi"><span class="kpi-lbl">${esc(m.unit)}</span><b class="kv">${num(m.v)}</b>${kpi1Visual}</div>
-    <div class="kpi"><span class="kpi-lbl">${m.range ? 'Min target' : 'Target'}</span>${kpi2Body}</div>
+    ${p.startups && !m.target && m.approved != null ? `<div class="kpi"><span class="kpi-lbl">Passed filtration</span><div class="kpi-ring">${ringSvg(pct(m.approved, m.v), C.stem, 54)}<div><b class="kv">${num(m.approved)} <small style="font-size:13px;font-weight:500">/ ${num(m.v)}</small></b><small class="ks">${pct(m.approved, m.v)}% of registered</small></div></div></div>` : `<div class="kpi"><span class="kpi-lbl">${m.range ? 'Min target' : 'Target'}</span>${kpi2Body}</div>`}
     <div class="kpi">${kpi3Body}</div>
     ${sd ? '' : `<div class="kpi">${kpi4Body}</div>`}
   </div>`);
@@ -342,7 +345,7 @@ export function infographic(p, data, who = '') {
       `A full bar = each row's minimum target. Coloured bar = this year's first ${dd} days; grey bar = last year's first ${dd} days on the same scale.`,
       row('All teams', m.v, m.range.low, m.range.high, sd.at.all, C.all) + row(LEVEL_NAMES.GP, gpN, P.GP[0], P.GP[1], sd.at.GP, C.gp) + row(LEVEL_NAMES.STEM, stN, P.STEM[0], P.STEM[1], sd.at.STEM, C.stem),
       take, NOTES.target(m)));
-  } else {
+  } else if (!p.startups || m.target) {
     const take = tgtLow
       ? (m.v >= tgtLow ? `Reached the target with ${num(m.v)} ${m.unit}.` : `${num(m.v)} ${m.unit} so far (${pct(m.v, tgtLow)}% of target) — ${num(tgtLow - m.v)} more needed.`)
       : 'Add a target in Settings to track progress.';
@@ -356,18 +359,20 @@ export function infographic(p, data, who = '') {
   const last7 = sumD(days.slice(-7)), prev7 = days.length >= 14 ? sumD(days.slice(-14, -7)) : null;
   const openTxt = days[0] ? new Date(days[0][0] + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'opening';
   const firstWeek = days.length <= 7;
-  const dailyQ = firstWeek
+  const dailyQ = ended ? 'When did the startups register?' : firstWeek
     ? `How many ${tw} joined in the first ${num(days.length)} day${days.length === 1 ? '' : 's'}?`
     : (p.kind === 'robotics' ? 'How many paid teams join each day?' : 'How many teams register each day?');
-  const dailyTake = firstWeek
+  const best = days.reduce((b, d) => (d[1] > b[1] ? d : b), ['', 0]), dTxt = k => new Date(k + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const dailyTake = ended ? (best[1] ? `The busiest day was ${dTxt(best[0])} with ${num(best[1])} startups.` : '')
+    : firstWeek
     ? `${num(last7)} ${tw} joined in the first ${num(days.length)} day${days.length === 1 ? '' : 's'} since ${openTxt}.`
     : prev7 != null
       ? `Last 7 days added ${num(last7)} ${tw}, after ${num(prev7)} in the 7 days before.`
       : `Last 7 days added ${num(last7)} ${tw} since ${openTxt}.`;
   out.push(chart(dailyQ,
-    `Each day's new ${tw} and running total since ${openTxt}. ${firstWeek ? `Days 1–${num(days.length)}: ${num(last7)} ${tw}.` : `Last 7 days (today included): ${num(last7)}${prev7 != null ? ` vs ${num(prev7)} prior 7 days` : ''}.`}`,
-    trendSvg(days, tw, (hd => hd.fromSettings ? hd : null)(highDays(p, data, days, m, getSettings(p.id).highDay))),
-    dailyTake, NOTES.speed(m)));
+    ended ? `Startups registered each day from ${openTxt} to ${dTxt(days[days.length - 1][0])}, and the running total.` : `Each day's new ${tw} and running total since ${openTxt}. ${firstWeek ? `Days 1–${num(days.length)}: ${num(last7)} ${tw}.` : `Last 7 days (today included): ${num(last7)}${prev7 != null ? ` vs ${num(prev7)} prior 7 days` : ''}.`}`,
+    trendSvg(days, tw, (hd => hd.fromSettings ? hd : null)(highDays(p, data, days, m, getSettings(p.id).highDay)), ended),
+    dailyTake, ended ? null : NOTES.speed(m)));
 
   const halves = [];
   if (!(m.byLevel && (m.byLevel.GP || m.byLevel.STEM)) && Object.keys(data.byTrack || {}).length) {
@@ -375,14 +380,14 @@ export function infographic(p, data, who = '') {
     const take = tr[1] && tr[1][1] === tr[0][1]
       ? `${tr[0][0]} and ${tr[1][0]} lead equally with ${num(tr[0][1])} teams each.`
       : `${tr[0][0]} leads with ${num(tr[0][1])} teams (${pct(tr[0][1], m.v)}%).`;
-    halves.push(chart('Which category has the most teams?', 'Share of teams across competition categories.', donutChart(classParts(tr)), take));
+    halves.push(p.startups ? chart('What stage are they at?', 'From the earliest stage to the latest.', Object.entries(byStageOrder(data.byTrack)).map(([k, v]) => hbar(k, v, tr[0][1])).join(''), take) : chart('Which category has the most teams?', 'Share of teams across competition categories.', donutChart(classParts(tr)), take));
   }
   if (m.girlsPct != null) {
     const bp = m.boysPct ?? (100 - m.girlsPct);
     halves.push(chart('How many girls and boys joined?',
       `${num(m.girls)} girls and ${m.boys != null ? num(m.boys) : '—'} boys, out of ${num(m.gendered ?? m.people)} members with gender filled.`,
       donutChart([{ l: 'Girls', v: m.girls || 0, c: C.girl }, { l: 'Boys', v: m.boys || 0, c: C.boy }]),
-      `${m.girlsPct}% girls (${num(m.girls)}) and ${bp}% boys (${num(m.boys ?? 0)}) across ${num(m.gendered ?? m.people)} members.`, NOTES.girls(m)));
+      `${m.girlsPct}% girls (${num(m.girls)}) and ${bp}% boys (${num(m.boys ?? 0)}) across ${num(m.gendered ?? m.people)} members.`, ended ? null : NOTES.girls(m)));
   } else if (p.kind === 'robotics' && data.pending != null) {
     const paidPct = pct(m.v, m.v + data.pending);
     halves.push(chart('How many teams have paid?', 'Paid teams (teams with an order number) and teams still waiting to pay.',
@@ -399,7 +404,11 @@ export function infographic(p, data, who = '') {
   }
 
   const row4 = [];
-  if (m.govs.length) {
+  if (p.startups && cty.length) {
+    const tie = cty.filter(x => x[1] === cty[0][1]);
+    row4.push(chart('Which countries do they come from?', `Startups by country · ${num(cty.length)} countries.`, cty.map(([k, v]) => hbar(k, v, cty[0][1])).join(''),
+      tie.length > 1 ? `${tie.map(x => x[0]).join(' and ')} lead with ${num(cty[0][1])} startups each.` : `${cty[0][0]} leads with ${num(cty[0][1])} startups (${pct(cty[0][1], m.v)}%).`));
+  } else if (m.govs.length) {
     const g = m.govs.slice(0, 8), max = g[0][1];
     const lv = {};
     for (const t of data.lists?.teams || []) if (t.paid !== false && (t.level === 'GP' || t.level === 'STEM') && t.governorate) (lv[t.governorate] ||= { GP: 0, STEM: 0 })[t.level]++;
@@ -429,8 +438,8 @@ export function infographic(p, data, who = '') {
       ${hbar('Approved', m.approved, max, { color: C.stem, right: `${num(m.approved)} (${passP}%)` })}
     </div></div>`;
     const leftN = Math.max(0, ba.before.teams - m.approved);
-    const take = leftN ? `${num(m.approved)} of ${num(ba.before.teams)} registered teams (${passP}%) passed filtration; ${num(leftN)} did not pass or are still under review.` : `All ${num(m.approved)} registered teams passed filtration.`;
-    row4.push(chart('How many teams passed filtration?', 'Registered teams compared with teams approved after filtration.', filVisual, take, NOTES.filtration(m)));
+    const take = leftN ? `${num(m.approved)} of ${num(ba.before.teams)} registered teams (${passP}%) passed filtration; ${num(leftN)} ${ended ? 'did not pass' : 'did not pass or are still under review'}.` : `All ${num(m.approved)} registered teams passed filtration.`;
+    row4.push(chart('How many teams passed filtration?', 'Registered teams compared with teams approved after filtration.', filVisual, take, ended ? null : NOTES.filtration(m)));
   }
   out.push(...row4);
 

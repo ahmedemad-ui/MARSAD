@@ -64,6 +64,13 @@ What was built is in §17. Ahmed, Dec 13: «الساعه مش هتفرق», so t
 - **Management wording review + clean logos (`0.2.22`, §22).**
 - **Top-10 universities / schools charts + visual Infographic (`0.2.21`, §21).**
 
+**Built, waiting for Ahmed's word: Arab FinTech (branch `claude/fintech`, NOT in any release).** Registration is closed; it is shown as the 2026 season.
+- `apps-script/Startup.gs` (new file, after Code.gs, Analysis.gs, Orgs.gs and IdFix.gs in the file list) + 4 small edits in `Code.gs` (`extraTab` twice, `tabNames` twice: make the same edits in the live file, never paste the whole file). Front end: `startups: true` on `fintech`.
+- Rules (Ahmed, 22 Dec): tests out; registered twice = the last one kept; Prototype, MVP, Seed and Growth count; Idea does not; not clearly FinTech = marked, never removed. No national IDs, no governorates: countries and stage.
+- Teams a partner brings without the form go in the sheet's `Partner teams` tab: they count as registered. For 2026: 22 from the form + 3 = 25 registered, 9 passed (36%). On screen there is no note about the 3 (Ahmed's choice).
+- To put it live: add the backend file and edits, new version, press Generate for `fintech`, fill `Partner teams`, Update, leave only the 9 rows in `After filtration`, tick the project in Settings → Open now, then release the app.
+- `tests/startup.test.mjs` (19 checks, made-up names) on `tests/sheets-mock.mjs`.
+
 **Being built now: Settlement (التسوية), on its own branch, NOT in any release.** Nothing of it is in `main`. Nobody sees it until Ahmed says so. Agreed so far:
 - **Buttons:** `Create Settlement`, `Update Settlement`, `End Settlement`, in `More details` for coordinators and PMs. After the first Create, every team that uploads its files is checked by itself; Update checks at once; End closes it and makes the final sheet and the combined PDFs.
 - **Checked per team:** ID cards (both sides, clear, valid 6 months from submission), the contract (names, IDs, signatures, delegated student), and for university teams the stamped acknowledgement. School teams have no university letter. Everything is compared with the registration sheet.

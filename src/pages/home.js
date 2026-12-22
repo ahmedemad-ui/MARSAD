@@ -81,7 +81,7 @@ export function renderHome(root) {
       <div class="grid small-grid">${soon.map(r => smallCard(r, `${r.st.label} · target ${num(r.target)} teams`)).join('')}</div>` : ''}
 
       ${done.length ? `<h2 class="sec">Completed</h2>
-      <div class="grid small-grid">${done.map(r => smallCard(r, `${r.st.label}${r.p.lastYear?.total ? ' · final ' + num(r.s.teams || r.p.lastYear.total) + ' teams' : ''}`)).join('')}</div>` : ''}
+      <div class="grid small-grid">${done.map(r => smallCard(r, `${r.st.label}${r.p.lastYear?.total || (r.p.startups && r.v) ? ' · final ' + num(r.s.teams || r.p.lastYear.total) + ' teams' : ''}`)).join('')}</div>` : ''}
     `;
     root.querySelector('#send-all').onclick = () => {
       const ids = rows.filter(r => r.v || r.st.key === 'live').map(r => r.p.id);

@@ -27,11 +27,17 @@ export const counted = data => (data.lists?.teams || []).filter(t => t.paid);
 /** Approved = passed filtration (any stage after "Registered"). */
 export const approvedOf = data => counted(data).filter(t => t.stage && t.stage !== 'Registered');
 
+/** A startup competition whose registration is over: nothing is "today" or "speeding up" any more. */
+export const endedSeason = p => !!p.startups && ['closed', 'done'].includes(statusOf(p).key);
+export const STARTUP_STAGES = ['Idea', 'Prototype', 'MVP', 'Seed', 'Growth'];
+export const byStageOrder = map => Object.fromEntries([...STARTUP_STAGES.filter(k => map?.[k]), ...Object.keys(map || {}).filter(k => !STARTUP_STAGES.includes(k))].map(k => [k, map[k]]));
+
 /** Per-day series from registration opening date up to today (falls back to earliest registration day or 21 days). */
 export function daysSinceOpen(p, data = {}, maxDays = 90) {
   const s = getSettings(p.id), opens = s.dates?.opens || p.dates?.opens;
   const keys = Object.keys(data.byDay || {}).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
-  const end = new Date(); end.setHours(0, 0, 0, 0);
+  let end = new Date(); end.setHours(0, 0, 0, 0);
+  if (endedSeason(p) && keys.length) end = new Date(keys[keys.length - 1] + 'T00:00'); // closed: the chart stops at the last registration
   let start = opens ? new Date(opens + 'T00:00') : (keys[0] ? new Date(keys[0] + 'T00:00') : new Date(end - 20 * DAY));
   if (isNaN(start.getTime()) || start > end) start = new Date(end - 20 * DAY);
   const minStart = new Date(end - (maxDays - 1) * DAY);
@@ -88,7 +94,7 @@ export function metrics(p, data = {}) {
   const totalSpan = opens && closes ? Math.max(1, new Date(closes) - new Date(opens)) : null;
   const elapsedPct = totalSpan ? Math.min(100, Math.max(0, Math.round((Date.now() - new Date(opens)) / totalSpan * 100))) : null;
   const dayNo = opens ? Math.max(1, Math.ceil((Date.now() - new Date(opens + 'T00:00')) / DAY)) : null, dayAll = totalSpan ? Math.max(1, Math.round(totalSpan / DAY)) : null;
-  const phase = elapsedPct == null ? 'Registration open' : `${elapsedPct < 30 ? 'Early' : elapsedPct < 70 ? 'Middle' : 'Final'} stage · day ${Math.min(dayNo, dayAll)} of ${dayAll}`;
+  const phase = endedSeason(p) ? 'Registration closed' : elapsedPct == null ? 'Registration open' : `${elapsedPct < 30 ? 'Early' : elapsedPct < 70 ? 'Middle' : 'Final'} stage · day ${Math.min(dayNo, dayAll)} of ${dayAll}`;
   const gap = target ? Math.max(0, target - v) : null;
   const promised = data.promised || 0;
   const coveragePct = target ? pct(v + promised, target) : null;
@@ -195,7 +201,7 @@ export function beforeAfter(data) {
   const govs = l => new Set(l.map(t => t.governorate).filter(g => g && g !== 'Needs review')).size;
   const lv = (l, k) => l.filter(t => t.level === k).length;
   const boysOf = l => (l.some(t => t.boys != null) ? sum(l, 'boys') : Math.max(0, sum(l, 'people') - sum(l, 'girls')));
-  const block = l => ({ teams: l.length, people: sum(l, 'people') || null, girls: sum(l, 'girls') || null, boys: boysOf(l) || null, govs: govs(l), GP: lv(l, 'GP'), STEM: lv(l, 'STEM') });
+  const block = l => ({ teams: l.length, people: sum(l, 'people') || null, girls: sum(l, 'girls') || null, boys: boysOf(l) || null, govs: govs(l), countries: new Set(l.map(t => t.country).filter(Boolean)).size, GP: lv(l, 'GP'), STEM: lv(l, 'STEM') });
   return { before: block(all), after: block(ok), all, ok };
 }
 
@@ -233,6 +239,7 @@ export function afterData(data = {}) {
     byLevel: data.byLevel ? countMap(t => t.level) : null,
     byTrack: countMap(t => t.track),
     byGovernorate: countMap(t => t.governorate),
+    byCountry: data.byCountry ? countMap(t => t.country) : data.byCountry,
     byEmirate: data.byEmirate ? countMap(t => t.governorate || t.track) : null,
     byDay: countMap(t => t.date),
     weekNew: ok.filter(t => tms(t) >= wkAgo).length,

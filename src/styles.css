@@ -740,3 +740,5 @@ main.page{padding-bottom:120px}
 .fix-tag.fixed{background:color-mix(in srgb,var(--ok) 20%,transparent);color:var(--ok)}
 .fix-on{display:block;margin-top:3px;color:var(--mute);font-size:12px}
 .fx-line{margin:0}.fx-date input{color-scheme:dark}.fx-prev{height:min(420px,46vh)}
+
+.cols.lab.ended button:last-child i{background:var(--v)}

@@ -13,7 +13,7 @@ import {
   saveProjectSettings, getAnalysis, peekAnalysis, emitSync, exportSheet
 } from '../lib/api.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num, loader } from './ui.js';
-import { metrics, NOTES, beforeAfter, daysSinceOpen, todayIso, approvedOf, LEVEL_NAMES, speedOf, afterData, govRows, kitPlanRows, pct, genderPcts } from '../lib/insight.js';
+import { endedSeason, byStageOrder, metrics, NOTES, beforeAfter, daysSinceOpen, todayIso, approvedOf, LEVEL_NAMES, speedOf, afterData, govRows, kitPlanRows, pct, genderPcts } from '../lib/insight.js';
 import { infographic, infographicDoc, IG_CSS } from './infographic.js';
 import { lyLines, lyLinesText } from './lyChart.js';
 import { highDays } from '../lib/highDays.js';
@@ -44,17 +44,19 @@ function daily(p, srcData, unit = 'teams') {
   const peak = days.slice(0, -1).reduce((b, d) => (d[1] > b[1] ? d : b), ['', 0]);
   const every = days.length <= 10 ? 1 : Math.ceil(days.length / 8);
   const sp = speedOf(days, unit), today = days[days.length - 1][1];
-  const head = `<div class="spd ${sp.key}"><b>${esc(sp.label)}</b><span>${esc(sp.line)}</span>
+  const ended = endedSeason(p), sum = days.reduce((t, d) => t + d[1], 0), bestAll = days.reduce((b, d) => (d[1] > b[1] ? d : b), ['', 0]);
+  const head = ended ? `<div class="spd flat"><b>Registration is closed</b><span>${sum ? `${num(sum)} ${unit} registered from ${fmtDay(days[0][0])} to ${fmtDay(days[days.length - 1][0])}.` : ''}</span>
+      <span class="spd-sub">${bestAll[1] ? `Best day: ${fmtDay(bestAll[0])} (${num(bestAll[1])})` : ''}</span></div>` : `<div class="spd ${sp.key}"><b>${esc(sp.label)}</b><span>${esc(sp.line)}</span>
       <span class="spd-sub">${peak[1] ? `Best day: ${fmtDay(peak[0])} (${num(peak[1])}) · ` : ''}Today so far: ${num(today)}</span></div>`;
   const bars = days.map(([k, v], i) => {
-    const last = i === days.length - 1, d = new Date(k + 'T00:00');
+    const last = !ended && i === days.length - 1, d = new Date(k + 'T00:00');
     const newMonth = i === 0 || d.getDate() <= every; // first label of a month carries the month name
     const lbl = last ? 'Today' : (i % every === 0 ? (every === 1 || newMonth ? fmtDay(k) : String(d.getDate())) : '');
     return `<button type="button" class="drill${last ? ' today' : ''}" data-drill="day" data-v="${k}" title="${fmtDay(k)}: ${v}" aria-label="${fmtDay(k)}: ${v} ${unit}${last ? ' so far' : ''}">
       <em>${v ? num(v) : ''}</em><i style="height:${Math.max(v ? 3 : 0, v / m * 78)}%"></i><small>${lbl}</small></button>`;
   }).join('');
-  return `${head}<div class="cols lab" style="grid-template-columns:repeat(${days.length},minmax(0,1fr))" role="group" aria-label="${unit} per day since opening">${bars}${hiN ? `<div class="hl" style="bottom:calc(19px + ${(hiN / m * 78).toFixed(2)}%)" aria-hidden="true"><b>${num(hiN)}</b></div>` : ''}</div>
-    <p class="axis spd-key"><span><i class="sw"></i>${unit[0].toUpperCase() + unit.slice(1)} that day (number on each bar)</span><span><i class="sw today"></i>Today (still counting)</span>${hiN ? `<span><i class="sw hl"></i>Above the dashed line = a high day: ${num(hiN)} or more ${unit} that day</span>` : ''}${hiN ? '<span>Tap a day to see its teams and why</span>' : ''}</p>`;
+  return `${head}<div class="cols lab${ended ? ' ended' : ''}" style="grid-template-columns:repeat(${days.length},minmax(0,1fr))" role="group" aria-label="${unit} per day since opening">${bars}${hiN ? `<div class="hl" style="bottom:calc(19px + ${(hiN / m * 78).toFixed(2)}%)" aria-hidden="true"><b>${num(hiN)}</b></div>` : ''}</div>
+    <p class="axis spd-key"><span><i class="sw"></i>${unit[0].toUpperCase() + unit.slice(1)} that day (number on each bar)</span>${ended ? '' : '<span><i class="sw today"></i>Today (still counting)</span>'}${hiN ? `<span><i class="sw hl"></i>Above the dashed line = a high day: ${num(hiN)} or more ${unit} that day</span>` : ''}${hiN ? '<span>Tap a day to see its teams and why</span>' : ''}</p>`;
 }
 
 // "What changed after filtration?" blocks: pick 3 or 4 columns so rows come out full,
@@ -100,11 +102,16 @@ function filterRules(p, af) {
     `Test registrations removed (team names with “test” or “GIE”, GIE emails).${n(c.tests)}`,
     'Duplicates removed — the latest submission is kept (same team + email, same supervisor + first member, or same team + phone).',
   ];
+  if (p.startups) {
+    r[1] = 'A startup that registered twice is counted once: the last registration is kept.';
+    r.push('Prototype, MVP, Seed and Growth go to After filtration.', `A startup with no clear stage goes to “Stage not clear”: a person decides.${n(c.schoolReview)}`, `Idea goes to “Idea Stage” and is not counted.${n(c.nonStem)}`,
+      'A startup that may not be about FinTech, or has no website and no files, stays in, marked in “MARSAD check” for review.');
+  }
   if (af?.mode === 'egypt' || ['iot-eg', 'deeptech'].includes(p.id)) {
     r.push(`STEM: STEM schools only. Unclear school names go to “School Review”${n(c.schoolReview)}; other schools to “Non-STEM”${n(c.nonStem)}.`);
     r.push(`GP: graduation projects of 2027 only. Other years go to “Not 2027 GP”${n(c.notGrad2027)}.`);
   }
-  r.push(`Ideas that may not be about ${topic} stay in, marked in “MARSAD check” for review.${n(c.ideaCheck ?? c.unrelated)}`);
+  if (!p.startups) r.push(`Ideas that may not be about ${topic} stay in, marked in “MARSAD check” for review.${n(c.ideaCheck ?? c.unrelated)}`);
   r.push('Then the coordinator deletes the row of every team that does not qualify. Numbers here = rows left in the After filtration tabs.');
   return `<ol class="fil-rules">${r.map(x => `<li>${x}</li>`).join('')}</ol>`;
 }
@@ -126,7 +133,7 @@ export function renderProject(root, id) {
   // AI analysis for new numbers: the saved one stays on screen while the new one is made in the background.
   let aiPending = null, aiLine = false, aiTriedFor = null;
   const robo = p.kind === 'robotics', U = robo ? 'paid teams' : 'teams', UC = robo ? 'Paid teams' : 'Teams';
-  const hasAutoFil = ['iot-eg', 'deeptech', 'iot-ae'].includes(p.id);
+  const hasAutoFil = ['iot-eg', 'deeptech', 'iot-ae', 'fintech'].includes(p.id);
   const showFilTab = p.hasFiltration || hasAutoFil;
   // Green dot on the After filtration tab: always shown (it used to fade after 6.5 s, once per browser session), hidden only while that tab is open.
   const showNudge = showFilTab;
@@ -318,7 +325,7 @@ export function renderProject(root, id) {
         }
       });
     },
-    country: v => show(v, `${UC} from this country.`, paid().filter(t => t.country === v)),
+    country: v => show(v, `${UC} from this country.`, scopeTeams().filter(t => t.country === v)),
     kitplan: v => kitPlanDrawer(v),
     pipeline: () => leadDrawer('pipeline', 'Teams pipeline', 'Teams that told us they will register. Waiting rows count as promised.'),
     interested: () => leadDrawer('interested', 'Teams interested', 'Early leads who expressed interest before committing.'),
@@ -447,6 +454,10 @@ export function renderProject(root, id) {
           info: `Teams whose track is ${k}. Target: ${r[0]} to ${r[1]} teams. % = ${k} teams ÷ ${r[0]} teams.${ly && last ? ` Grey line = last year's final ${k} count (${num(ly)} teams).` : ''}`,
           note: NOTES.level(m, k) }));
       });
+    } else if (p.startups && !m.target) {
+      cards.push(qcard({ q: filtered ? 'How many startups passed?' : 'How many startups registered?', desc: filtered ? 'Startups that passed filtration.' : 'Every startup counted once: its last registration is kept.',
+        body: `${big(num(v), 'teams')}<span class="of">${filtered ? `${pct(v, data.teams)}% of the ${num(data.teams)} registered startups` : 'startups'}</span>${filtered ? bar(v, data.teams) : ''}`,
+        info: 'Test registrations and repeated registrations are removed.' }));
     } else {
       cards.push(qcard({ q: filtered ? 'How many approved teams, against the target?' : 'Are we on target?', desc: `${filtered ? 'Approved teams' : UC} against this year’s target.${last ? ' White mark = last year.' : ''}`,
         body: `${big(num(v), 'teams')}<span class="of">${m.target ? `of ${num(m.target)} target · ${pct(v, m.target)}%${v < m.target ? ` · ${num(m.target - v)} to go` : ' · target reached'}` : U}</span>${m.target ? bar(v, m.target, last) : ''}${!filtered && m.promised ? `<p class="of">+ ${num(m.promised)} promised teams. If they all register: <b>${num(v + m.promised)}</b> teams (${m.coveragePct}% of the target)</p>` : ''}`,
@@ -466,17 +477,17 @@ export function renderProject(root, id) {
         note: NOTES.vsLast(m) }));
     }
 
-    cards.push(qcard({ q: filtered ? 'When did the approved teams register?' : 'Are we speeding up?',
+    cards.push(qcard({ q: filtered ? 'When did the approved teams register?' : endedSeason(p) ? 'When did the startups register?' : 'Are we speeding up?',
       desc: filtered ? 'Approved teams, by the day they registered. Tap a bar to see the teams.' : robo ? 'Paid teams, by the day they registered. Tap a bar to see the teams.' : 'Teams that registered each day since opening. Tap a bar to see the teams.',
       body: daily(p, srcData, filtered ? 'approved teams' : U),
-      info: 'Compares the last full days with the same number of days just before them (up to 7 + 7). Today is left out of the comparison because it is still being counted. Days start from the opening date in Settings, or the first registration in the sheet.',
-      note: NOTES.speed(m) }));
+      info: endedSeason(p) ? 'Days start from the first registration and end at the last one in the sheet.' : 'Compares the last full days with the same number of days just before them (up to 7 + 7). Today is left out of the comparison because it is still being counted. Days start from the opening date in Settings, or the first registration in the sheet.',
+      note: endedSeason(p) ? null : NOTES.speed(m) }));
 
-    if (m.range && !filtered && data.funnel?.[1]) {
+    if ((m.range || p.startups) && !filtered && data.funnel?.[1]) {
       const reg = data.funnel[0].n, ok = data.funnel[1].n;
       cards.push(qcard({ q: 'How many passed filtration?', desc: 'Teams in the After filtration sheet, out of all registered teams (tests and duplicates removed).',
-        body: `<div class="duo"><div>${big(num(ok), 'approved')}<span class="of">${ok === 1 ? 'team' : 'teams'} passed · ${pct(ok, reg)}% of ${num(reg)} registered ${reg === 1 ? 'team' : 'teams'}</span></div><div><span class="big dim">${num(reg - ok)}</span><span class="of">${reg - ok === 1 ? 'team' : 'teams'} did not pass (yet)</span></div></div>${bar(ok, reg)}`,
-        take: reg - ok ? `${num(reg - ok)} teams are out or still under review — see After filtration.` : 'Every registered team passed.',
+        body: `<div class="duo"><div>${big(num(ok), 'approved')}<span class="of">${ok === 1 ? 'team' : 'teams'} passed · ${pct(ok, reg)}% of ${num(reg)} registered ${reg === 1 ? 'team' : 'teams'}</span></div><div><span class="big dim">${num(reg - ok)}</span><span class="of">${reg - ok === 1 ? 'team' : 'teams'} did not pass${endedSeason(p) ? '' : ' (yet)'}</span></div></div>${bar(ok, reg)}`,
+        take: reg - ok ? (endedSeason(p) ? `${pct(ok, reg)}% of the registered teams passed.` : `${num(reg - ok)} teams are out or still under review — see After filtration.`) : 'Every registered team passed.',
         info: 'Passed = matched to a row in the After filtration tabs of the filtration sheet.' }));
     } else if (!filtered && m.target && m.promised) cards.push(qcard({ q: 'How much of the target is covered?', desc: `${m.elapsedPct == null ? 'Where the project stands against its target' : m.phase}${m.weeksLeft != null ? ` · ${num(m.weeksLeft)} week${m.weeksLeft === 1 ? '' : 's'} remaining` : ''}.`,
       body: m.target ? `<div class="duo"><div><span class="big">${m.coveragePct}%</span><span class="of">target covered${!filtered && m.promised ? ' (actual + pipeline)' : ''}</span></div><div><span class="big dim">${num(m.gap)}</span><span class="of">${m.gap ? 'remaining to target' : 'target reached'}</span></div></div>`
@@ -484,9 +495,15 @@ export function renderProject(root, id) {
       info: 'Coverage = (teams registered + teams promised) ÷ target. Remaining = target − teams registered.',
       note: NOTES.pipelineCoverage(m) }));
 
-    if (!m.byLevel && topTrack) cards.push(qcard({ q: 'Which category has the most teams?', desc: `${filtered ? 'Approved' : UC} per category. Tap a category to see its teams.`, body: rows(srcData.byTrack, { drill: 'track' }),
+    if (p.startups) {
+      const cs = Object.entries(srcData.byCountry || {}).sort((a, b) => b[1] - a[1]);
+      if (cs.length) cards.push(qcard({ q: 'Which countries do they come from?', desc: `${filtered ? 'Approved startups' : 'Startups'} by country. Tap a country to see its startups.`, body: rows(srcData.byCountry, { drill: 'country', limit: 25 }),
+        take: cs[1] && cs[1][1] === cs[0][1] ? `${cs.filter(x => x[1] === cs[0][1]).map(x => x[0]).join(' and ')} lead with ${num(cs[0][1])} each, across ${num(cs.length)} countries.` : `${cs[0][0]} leads with ${num(cs[0][1])}, across ${num(cs.length)} countries.`, info: 'From the country column of the form.' }));
+      if (topTrack) cards.push(qcard({ q: 'What stage are they at?', desc: `${filtered ? 'Approved startups' : 'Startups'} from the earliest stage to the latest. Tap a stage to see its startups.`, body: rows(byStageOrder(srcData.byTrack), { drill: 'track', sort: false }),
+        info: 'From the “Stage of Development” question in the form.' }));
+    } else if (!m.byLevel && topTrack) cards.push(qcard({ q: 'Which category has the most teams?', desc: `${filtered ? 'Approved' : UC} per category. Tap a category to see its teams.`, body: rows(srcData.byTrack, { drill: 'track' }),
       take: `${topTrack[0]} leads with ${num(topTrack[1])} teams.`, info: 'From the category column of the form.' }));
-    if (!filtered && data.funnel) cards.push(qcard({ q: 'How many teams reach each stage?', desc: 'Registered teams, then approved after filtration, then later stages.',
+    if (!filtered && data.funnel && !p.startups) cards.push(qcard({ q: 'How many teams reach each stage?', desc: 'Registered teams, then approved after filtration, then later stages.',
       body: rows(Object.fromEntries(data.funnel.map(x => [x.stage, x.n])), { drill: 'stage', sort: false }),
       info: 'Approved = matched in after-filtration sheet or cleared automated filtration rules.', note: NOTES.filtration(m) }));
     if (!filtered && robo && data.pending != null) cards.push(qcard({ q: 'Who registered but did not pay?', desc: 'Teams without a numeric Order ID yet (blank or "Ordered").',
@@ -495,7 +512,7 @@ export function renderProject(root, id) {
       info: 'Only numeric Order IDs count as paid. Text values like "Ordered" stay in pending.' }));
     cards.push(qcard({ q: 'How many girls and boys joined?', desc: `Members of ${filtered ? 'approved teams' : U} by gender.`,
       body: genderBody(m),
-      info: 'Share = girls (or boys) ÷ members whose gender is filled in the form. Members with no gender are counted apart.', note: NOTES.girls(m) }));
+      info: 'Share = girls (or boys) ÷ members whose gender is filled in the form. Members with no gender are counted apart.', note: endedSeason(p) ? null : NOTES.girls(m) }));
     if (p.governorates === 'management') cards.push(qcard({ q: 'Where do teams come from?', cls: 'wide', desc: `${filtered ? 'Approved teams' : 'Teams'} by governorate — total, GP and STEM. Tap one to see its teams.`, body: srcData.lists?.teams?.length ? govTable(srcData.lists.teams.filter(t => t.paid !== false), 30, !me.viewer) : rows(srcData.byGovernorate, { drill: 'gov' }),
       info: 'Arabic and English spellings are matched to one governorate name.', note: NOTES.govs(m) }));
     if (p.levels && p.governorates === 'management') {
@@ -563,7 +580,7 @@ export function renderProject(root, id) {
     const fit = x => (x || []).filter(l => robo || !/\b(unpaid|not paid|promised|payment|financial)\b/i.test(l)).map(whole);
     const list = (t, x, cls = '') => fit(x).length ? `<div class="ai-part ${cls}"><h4>${t}</h4><ul>${fit(x).map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '';
     el.innerHTML = `${updating ? '<p class="ai-upd" role="status"><i aria-hidden="true"></i>Updating the analysis for the new numbers…</p>' : ''}${a.headline ? `<p class="ai-head">${esc(whole(a.headline))}</p>` : ''}<div class="ai-grid">${list('Strengths', a.strengths, 'good')}${list('Season facts', a.legacy)}${list('Room to grow', a.weaknesses, 'bad')}${list('Next steps', a.fix)}${list('How to grow', a.grow, 'wide')}</div>
-      <p class="fine">${a.fallback ? 'Written from the numbers directly · press ↻ for the AI version' : 'AI analysis'}${a.teams != null ? ` · ${num(a.teams)} teams` : ''}${aiWhen(a)}</p>`;
+      <p class="fine">${a.fixed ? 'Written from the numbers directly' : a.fallback ? 'Written from the numbers directly · press ↻ for the AI version' : 'AI analysis'}${a.teams != null ? ` · ${num(a.teams)} teams` : ''}${aiWhen(a)}</p>`;
   }
   function fillAnalysis(fresh = false) {
     const box = root.querySelector('#ai-body');
@@ -602,9 +619,10 @@ export function renderProject(root, id) {
 
   // After filtration: 1) Full Overview cards read from filtered/approved teams, 2) What changed after filtration below, 3) Drive sheet export.
   function filtration() {
+    const PK = p.startups ? 'country' : 'governorate', PW = p.startups ? 'country' : 'governorate', PWS = p.startups ? 'countries' : 'governorates', PM = (p.startups ? data.byCountry : data.byGovernorate) || {};
     const m = metrics(p, data), af = data.autoFiltration, sFil = getSettings(p.id).filSheet || '';
     const genCard = hasAutoFil && !me.viewer ? qcard({ q: 'Filtration Sheet on Google Drive', cls: 'wide',
-      desc: 'One Google Sheet: the Summary page first (English + Arabic), After filtration - GP and - STEM, then a tab for each group of removed teams with the reason. New registrations are added by themselves every 15 minutes.',
+      desc: p.startups ? 'One Google Sheet: the Summary page first (English + Arabic), After filtration, then a tab for each group of removed startups with the reason. New registrations are added by themselves every 15 minutes.' : 'One Google Sheet: the Summary page first (English + Arabic), After filtration - GP and - STEM, then a tab for each group of removed teams with the reason. New registrations are added by themselves every 15 minutes.',
       body: `<div class="fil-actions">
           ${sFil ? `<a class="primary" href="${esc(sFil)}" target="_blank" rel="noopener">Open sheet after filtration</a>` : ''}
           <button class="${sFil ? 'ghost' : 'primary'}" type="button" id="gen-fil">${sFil ? 'Update same sheet' : 'Generate Filtration Sheet on Drive'}</button>
@@ -626,7 +644,7 @@ export function renderProject(root, id) {
       <div class="ba-n"><div>${drillB ? big(num(x), drillB, 'dim') : `<span class="big dim">${x == null ? '—' : num(x)}</span>`}<span class="of">registered</span></div><span class="ba-arrow" aria-hidden="true">→</span>
       <div>${drillA ? big(num(y), drillA) : `<span class="big">${y == null ? '—' : num(y)}</span>`}<span class="of">left after filtration${x ? ` · ${pct(y || 0, x)}% of registered` : ''}</span></div></div>${extra}</section>`;
     const share = (o, k) => { const t = (o.girls || 0) + (o.boys || 0); return t ? genderPcts(o.girls || 0, o.boys || 0)[k + 'Pct'] : null; };
-    const govRate = Object.entries(data.byGovernorate || {}).filter(([g, n]) => g !== 'Needs review' && n >= 3).map(([g, n]) => [g, Math.round(paid().filter(t => t.governorate === g && t.stage && t.stage !== 'Registered').length / n * 100), n]).sort((x, y) => y[1] - x[1]);
+    const govRate = Object.entries(PM).filter(([g, n]) => g !== 'Needs review' && n >= 3).map(([g, n]) => [g, Math.round(paid().filter(t => t[PK] === g && t.stage && t.stage !== 'Registered').length / n * 100), n]).sort((x, y) => y[1] - x[1]);
     const lvRate = k => (b[k] ? pct(a[k], b[k]) : null);
 
     const blocks = [
@@ -634,7 +652,7 @@ export function renderProject(root, id) {
       blk('Members', b.people, a.people),
       blk('Girls', b.girls, a.girls, '', '', share(b, 'girls') != null ? `<p class="of">${share(a, 'girls') ?? '—'}% of members after filtration · ${share(b, 'girls')}% of registered members</p>` : ''),
       blk('Boys', b.boys, a.boys, '', '', share(b, 'boys') != null ? `<p class="of">${share(a, 'boys') ?? '—'}% of members after filtration · ${share(b, 'boys')}% of registered members</p>` : ''),
-      blk('Governorates', b.govs, a.govs),
+      p.startups ? blk('Countries', b.countries, a.countries) : blk('Governorates', b.govs, a.govs),
       ...(b.GP || b.STEM ? [blk('GP (university)', b.GP, a.GP), blk('STEM (school)', b.STEM, a.STEM)] : []),
       `<section class="qcard ba"><header><h3>Removed or marked for a check</h3></header><ul class="list">
         <li><span>Duplicates removed (kept latest)</span><b>${num(data.duplicates || 0)}</b></li>
@@ -648,31 +666,31 @@ export function renderProject(root, id) {
       </ul></section>`
     ];
     const best = govRate[0], worst = govRate[govRate.length - 1];
-    const summary = qcard({ q: 'What changed after filtration?', cls: 'wide', desc: 'Summary of filtration impact across teams, levels, and governorates.',
+    const summary = qcard({ q: 'What changed after filtration?', cls: 'wide', desc: p.startups ? 'Summary of filtration impact across startups and countries.' : 'Summary of filtration impact across teams, levels, and governorates.',
       body: `<ul class="list"><li><span>Passed filtration</span><b>${num(a.teams)} of ${num(b.teams)} · ${m.passRate}%</b></li>
         ${lvRate('GP') != null ? `<li><span>GP pass rate</span><b>${lvRate('GP')}%</b></li><li><span>STEM pass rate</span><b>${lvRate('STEM') ?? '—'}%</b></li>` : ''}
-        ${best ? `<li><span>Governorate with the highest pass rate (3+ teams)</span><b>${esc(best[0])} · ${best[1]}%</b></li>` : ''}
-        ${worst && worst !== best ? `<li><span>Governorate with the lowest pass rate (3+ teams)</span><b>${esc(worst[0])} · ${worst[1]}%</b></li>` : ''}</ul>`,
+        ${best ? `<li><span>${p.startups ? 'Country' : 'Governorate'} with the highest pass rate (3+ teams)</span><b>${esc(best[0])} · ${best[1]}%</b></li>` : ''}
+        ${worst && worst !== best ? `<li><span>${p.startups ? 'Country' : 'Governorate'} with the lowest pass rate (3+ teams)</span><b>${esc(worst[0])} · ${worst[1]}%</b></li>` : ''}</ul>`,
       info: af && !data.matching ? 'Computed live by MARSAD automated filtration rules directly on the registration sheet.' : 'Registered = unique registrations. Left after filtration = matched in the after-filtration sheet.',
-      note: NOTES.filtration(m) });
-    const passedIn = g => paid().filter(t => t.governorate === g && t.stage && t.stage !== 'Registered').length;
+      note: endedSeason(p) ? null : NOTES.filtration(m) });
+    const passedIn = g => paid().filter(t => t[PK] === g && t.stage && t.stage !== 'Registered').length;
     // The 10 governorates with the most registered teams, then shown highest pass rate first (ties: more teams first).
-    const govBA = Object.entries(data.byGovernorate || {}).filter(([g]) => g !== 'Needs review').sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).slice(0, 10)
+    const govBA = Object.entries(PM).filter(([g]) => g !== 'Needs review').sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).slice(0, 10)
       .map(([g, n]) => [g, n, passedIn(g)]).sort((x, y) => (y[2] / y[1]) - (x[2] / x[1]) || y[1] - x[1] || x[0].localeCompare(y[0]));
     const gtop = Math.max(1, ...govBA.map(g => g[1]));
     // One row per governorate: the bar is that governorate's own pass rate (full bar = every team passed).
-    const govCard = govBA.length ? qcard({ q: 'How many teams passed in each governorate?', cls: 'wide',
-      desc: 'The 10 governorates with the most registered teams, highest pass rate first (same rate: more teams first). For each: how many of its registered teams passed filtration. Tap one to see its teams.',
+    const govCard = govBA.length ? qcard({ q: `How many teams passed in each ${PW}?`, cls: 'wide',
+      desc: `The ${govBA.length < 10 ? num(govBA.length) : 10} ${PWS} with the most registered teams, highest pass rate first (same rate: more teams first). For each: how many of its registered teams passed filtration. Tap one to see its teams.`,
       body: `<ul class="gov-pass">${govBA.map(([g, n, k]) => { const r = n ? Math.round(k / n * 100) : 0;
-        return `<li class="drill" tabindex="0" role="button" data-drill="gov" data-v="${esc(g)}"><span class="k">${esc(g)}</span><span class="t" role="img" aria-label="${r}% passed"><i style="width:${r}%"></i></span><span class="r"><b>${num(k)} of ${num(n)}</b> ${n === 1 ? 'team' : 'teams'} passed</span><span class="p${r === 100 ? ' full' : r === 0 ? ' none' : ''}">${r}%</span></li>`; }).join('')}</ul>
-        <p class="axis gov-key"><span><i class="sw pass"></i>Passed</span><span><i class="sw left"></i>Did not pass (yet)</span></p>`,
-      info: 'Per governorate: teams in the After filtration sheet ÷ teams that registered from it (after removing tests and duplicates).' }) : '';
+        return `<li class="drill" tabindex="0" role="button" data-drill="${p.startups ? 'country' : 'gov'}" data-v="${esc(g)}"><span class="k">${esc(g)}</span><span class="t" role="img" aria-label="${r}% passed"><i style="width:${r}%"></i></span><span class="r"><b>${num(k)} of ${num(n)}</b> ${n === 1 ? 'team' : 'teams'} passed</span><span class="p${r === 100 ? ' full' : r === 0 ? ' none' : ''}">${r}%</span></li>`; }).join('')}</ul>
+        <p class="axis gov-key"><span><i class="sw pass"></i>Passed</span><span><i class="sw left"></i>Did not pass${endedSeason(p) ? '' : ' (yet)'}</span></p>`,
+      info: 'Per ' + PW + ': teams in the After filtration sheet ÷ teams that registered from it (after removing tests and duplicates).' }) : '';
 
     const readAt = data.updated ? new Date(data.updated).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
     const rulesCard = qcard({ q: 'How we filter', cls: 'wide', desc: 'The rules MARSAD uses for this project, before the coordinator’s review.', body: filterRules(p, af),
       info: 'The same rules are written on the first page of the filtration sheet. New registrations are added to the sheet automatically every 15 minutes; rows the coordinator deleted never come back.' });
     return `<h2 class="sec" style="margin-top:6px">The Overview numbers, after filtration</h2>
-      ${readAt ? `<p class="read-at">Read from the sheet at ${readAt} · checked again every 2 minutes · new registrations join the sheet every 15 minutes</p>` : ''}
+      ${readAt && !endedSeason(p) ? `<p class="read-at">Read from the sheet at ${readAt} · checked again every 2 minutes · new registrations join the sheet every 15 minutes</p>` : ''}
       <div class="grid details-grid">${balanceGrid(filteredOverview)}</div>
       <h2 class="sec">What changed after filtration?</h2>
       <div class="grid ba-grid" style="${baCols(blocks.length)}">${baFill(blocks).join('')}</div>
@@ -785,17 +803,17 @@ export function renderProject(root, id) {
       ${robo ? `<li class="drill" role="button" tabindex="0" data-drill="pending"><span>Registered, but not paid yet</span><b>${num(np)}</b></li>` : ''}
       ${ks?.need ? `<li class="drill" role="button" tabindex="0" data-drill="kitleft"><span>Kit not shipped yet</span><b>${num(ks.left)}</b></li>` : ''}
       ${data.dataIssues ? `<li class="sub"><span>Missing or wrong data in the registration form</span></li>
-        ${[['id', 'National ID wrong or missing'], ['name', 'Name not complete (under 3 names) or empty'], ['email', 'Email wrong or empty']].map(([k, t]) => { const n = data.dataIssues[k], l = (data.lists?.issues || []).filter(x => x.kinds.includes(k)), s = l.filter(x => x.who === 'Supervisor').length; return `<li class="drill" role="button" tabindex="0" data-drill="issues" data-v="${k}"><span>${t}${n ? RV_DOT : ''}${n ? `<small class="who-split">${l.length - s} team member${l.length - s === 1 ? '' : 's'} · ${s} supervisor${s === 1 ? '' : 's'}</small>` : ''}</span><b class="${n ? 'warnt' : ''}">${num(n)}</b></li>`; }).join('')}
+        ${[['id', 'National ID wrong or missing'], ['name', 'Name not complete (under 3 names) or empty'], ['email', 'Email wrong or empty']].filter(x => !p.startups || x[0] === 'email').map(([k, t]) => { const n = data.dataIssues[k], l = (data.lists?.issues || []).filter(x => x.kinds.includes(k)), s = l.filter(x => x.who === 'Supervisor').length; return `<li class="drill" role="button" tabindex="0" data-drill="issues" data-v="${k}"><span>${t}${n ? RV_DOT : ''}${n ? `<small class="who-split">${l.length - s} team member${l.length - s === 1 ? '' : 's'} · ${s} supervisor${s === 1 ? '' : 's'}</small>` : ''}</span><b class="${n ? 'warnt' : ''}">${num(n)}</b></li>`; }).join('')}
         <li class="drill" role="button" tabindex="0" data-drill="issues" data-v=""><span>All of them together</span><b>${num(data.dataIssues.people)} people · ${num(data.dataIssues.teams)} teams</b></li>` : ''}
       ${data.questions ? `<li class="drill" role="button" tabindex="0" data-drill="questions" data-v="waiting"><span>Sent a message on the website, not answered yet</span><b>${num(data.questions.waiting ?? data.questions.total)}</b></li>` : ''}</ul>` }));
 
     if (p.governorates === 'details') parts.push(qcard({ q: 'Teams by governorate', desc: 'Egyptian teams. Arabic or English spellings are matched to one name.', body: rows(data.byGovernorate, { drill: 'gov', empty: robo ? 'No paid teams yet.' : 'No registrations yet.' }) }));
-    if (data.byCountry && Object.keys(data.byCountry).length) parts.push(qcard({ q: 'Teams by country', desc: 'Where paid teams registered from.', body: rows(data.byCountry, { drill: 'country' }) }));
+    if (!p.startups && data.byCountry && Object.keys(data.byCountry).length) parts.push(qcard({ q: 'Teams by country', desc: 'Where paid teams registered from.', body: rows(data.byCountry, { drill: 'country' }) }));
     parts.push(qcard({ q: 'Data checks', desc: 'Things to clean in the sheet.', body: `<ul class="list">
       ${data.matching ? `<li><span>Approved teams matched for sure (${esc((data.matching.keys || []).join(' + '))})</span><b>${num(data.matching.sure)}</b></li>
       <li class="drill" role="button" tabindex="0" data-drill="review"><span>Approved teams to check by hand${data.matching.review && !me.viewer ? RV_DOT : ''}</span><b class="${data.matching.review ? 'warnt' : ''}">${num(data.matching.review)}</b></li>
       <li class="drill" role="button" tabindex="0" data-drill="notfound"><span>In the filtration sheet but not in registration</span><b>${num(data.matching.notFound)}</b></li>` : ''}
-      <li><span>Governorate needs review${data.byGovernorate?.['Needs review'] ? RV_DOT : ''}</span><b>${num(data.byGovernorate?.['Needs review'] || 0)}</b></li>
+      ${p.startups ? '' : `<li><span>Governorate needs review${data.byGovernorate?.['Needs review'] ? RV_DOT : ''}</span><b>${num(data.byGovernorate?.['Needs review'] || 0)}</b></li>`}
       ${robo ? `<li><span>Kit type unknown</span><b>${num(data.kits?.['Kit type unknown'] || 0)}</b></li>` : ''}
       <li><span>Test registrations hidden</span><b>${num(data.hiddenTests || 0)}</b></li></ul>` }));
 
@@ -957,7 +975,7 @@ export function renderProject(root, id) {
     });
   };
 
-  const openDrill = d => { if (!d?.key || !DRILLS[d.key]) return; if (me.viewer && !['teams', 'today', 'day', 'track', 'level', 'approved', 'gov', 'stage', 'org', 'orgall'].includes(d.key)) return; DRILLS[d.key](d.value); };
+  const openDrill = d => { if (!d?.key || !DRILLS[d.key]) return; if (me.viewer && !['teams', 'today', 'day', 'track', 'level', 'approved', 'gov', 'stage', 'org', 'orgall', ...(p.startups ? ['country'] : [])].includes(d.key)) return; DRILLS[d.key](d.value); };
   let loaded = false, noSheet = false;
   const onDrill = e => { if (loaded) openDrill(e.detail); else sessionStorage.setItem('marsad.drill', JSON.stringify(e.detail)); };
   addEventListener('marsad:drill', onDrill);
