@@ -1,0 +1,25 @@
+name: Mac file from Drive
+
+# For a Mac version built on Ahmed's Mac (scripts/build-mac.sh): takes the dmg from the public "MARSAD - GIE" Drive folder
+# and puts it on the MARSAD-downloads release as MARSAD-mac.dmg, so installed Mac apps show the update bar.
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: "Version, e.g. 0.2.25", required: true }
+      drive_id: { description: "Drive file id of the dmg", required: true }
+      sha256: { description: "SHA-256 of the checked dmg", required: true }
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          V: ${{ inputs.version }}
+          ID: ${{ inputs.drive_id }}
+          SHA: ${{ inputs.sha256 }}
+        run: |
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$ID" =~ ^[A-Za-z0-9_-]{20,60}$ && "$SHA" =~ ^[0-9a-f]{64}$ ]]
+          curl -fsSL -o MARSAD-mac.dmg "https://drive.usercontent.google.com/download?id=$ID&export=download&confirm=t"
+          echo "$SHA  MARSAD-mac.dmg" | sha256sum -c -
+          gh release upload "v$V" MARSAD-mac.dmg --repo ahmedemad-ui/MARSAD-downloads --clobber
