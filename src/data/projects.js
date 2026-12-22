@@ -10,7 +10,7 @@ export const PROJECTS = [
   {
     id: 'iot-eg', name: 'Egypt AI & IoT', short: 'AI & IoT', logo: 'iot.png', kind: 'ideas', region: 'EG', liveNow: true,
     lat: 30.0, lon: 31.2, theme: 'iot', hasFiltration: true, governorates: 'management',
-    tracks: ['Graduation Projects', 'STEM'], levels: true, kitPlan: true,
+    tracks: ['Graduation Projects', 'STEM'], levels: true, kitPlan: true, settlement: true,
     // This year: GP (university) 250–300 · STEM (school) 200–250. (550 was last year — not the target.)
     target: { range: { GP: [250, 300], STEM: [200, 250] } },
     dates: { opens: '2026-12-06' }, // registration opened 6 Dec 2026 (closing date not set yet)
@@ -20,7 +20,7 @@ export const PROJECTS = [
   {
     id: 'deeptech', name: 'Deep Tech Geeks Egypt', short: 'Deep Tech', logo: 'dt.png', kind: 'ideas', region: 'EG', liveNow: true,
     lat: 31.2, lon: 29.9, theme: 'deeptech', hasFiltration: true, governorates: 'management',
-    tracks: ['Graduation Projects', 'STEM'], levels: true, kitPlan: true,
+    tracks: ['Graduation Projects', 'STEM'], levels: true, kitPlan: true, settlement: true,
     target: { range: { GP: [250, 300], STEM: [200, 250] } },
     lastYear: { total: 473, byLevel: { GP: 245, STEM: 228 } },
     labels: null // fixed list still to agree (merge duplicates)

@@ -15,7 +15,7 @@
     "dist:mac": "vite build && electron-builder --mac",
     "android:sync": "vite build && npx cap sync android",
     "android:open": "npx cap open android",
-    "test": "node tests/summarize.test.mjs && node tests/voiceFacts.test.mjs && node tests/idfix.test.mjs",
+    "test": "node tests/summarize.test.mjs && node tests/voiceFacts.test.mjs && node tests/idfix.test.mjs && node tests/settlement.test.mjs",
     "dist": "vite build && electron-builder --publish never"
   },
   "devDependencies": {

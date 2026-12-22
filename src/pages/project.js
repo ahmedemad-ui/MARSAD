@@ -19,6 +19,7 @@ import { lyLines, lyLinesText } from './lyChart.js';
 import { highDays } from '../lib/highDays.js';
 import { openDrawer, col, copyText, telLink } from './drawer.js';
 import { openCompose } from './mail.js';
+import { mountSettlement, settlementSlot } from './settlement.js';
 import { openIdFix, fixHtml, FIX_TEXT } from './idfix.js';
 import { reportDoc, reportMessage, today } from '../lib/report.js';
 import { session } from '../lib/auth.js';
@@ -122,6 +123,7 @@ export function renderProject(root, id) {
   const p = byId(id);
   if (!p) { location.hash = '/home'; return; }
   const st = statusOf(p);
+  let stlState; // settlement record: undefined = not read yet, null = not created
   let tab = 'overview', alive = true, data = {}, me = peekMe() || { viewer: true }, aiCache = null, renderedSig = '';
   // AI analysis for new numbers: the saved one stays on screen while the new one is made in the background.
   let aiPending = null, aiLine = false, aiTriedFor = null;
@@ -799,7 +801,7 @@ export function renderProject(root, id) {
       ${robo ? `<li><span>Kit type unknown</span><b>${num(data.kits?.['Kit type unknown'] || 0)}</b></li>` : ''}
       <li><span>Test registrations hidden</span><b>${num(data.hiddenTests || 0)}</b></li></ul>` }));
 
-    return `<div class="grid details-grid">${balanceGrid(parts)}</div>`;
+    return `<div class="grid details-grid">${p.settlement && !me.viewer ? settlementSlot : ''}${balanceGrid(parts)}</div>`;
   }
 
   // ---------- kits plan ----------
@@ -889,6 +891,8 @@ export function renderProject(root, id) {
         : tab === 'infographic' ? infoTab()
           : tab === 'ai' ? aiTab()
             : overview();
+    const stl = view.querySelector('#stl');
+    if (stl) mountSettlement(stl, { id, project: p.name, state: stlState, setState: x => { stlState = x; }, toast });
     view.querySelector('#send-ig')?.addEventListener('click', sendInfographic);
     if (tab === 'ai') {
       fillAnalysis(false);

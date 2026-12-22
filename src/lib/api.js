@@ -235,8 +235,43 @@ export async function saveProjectSettings(id, settings) {
   return call('saveSettings', { id, settings });
 }
 
+// ---------------- settlement ----------------
+export async function settlementGet(id) { if (isDemo()) return demoSettle[id] || null; return (await call('settlementGet', { id })).settlement; }
+export async function settlementCreate(id, contract) {
+  if (isDemo()) return demoSettle[id] = { status: 'open', contract, createdOn: new Date().toISOString(), lastCheck: new Date().toISOString(), teams: demoSettleTeams(id) };
+  return (await call('settlementCreate', { id, contract })).settlement;
+}
+export async function settlementUpdate(id) {
+  if (isDemo()) { const s = demoSettle[id]; s.lastCheck = new Date().toISOString(); s.teams.forEach(t => { if (t.files.contract === 'waiting') Object.keys(t.files).forEach(k => { t.files[k] = 'ok'; }); }); return s; }
+  return (await call('settlementUpdate', { id })).settlement;
+}
+export async function settlementEnd(id) {
+  if (isDemo()) return Object.assign(demoSettle[id], { status: 'ended', endedOn: new Date().toISOString() });
+  return (await call('settlementEnd', { id })).settlement;
+}
+export async function settlementDecide(id, code, v) {
+  if (isDemo()) { demoSettle[id].teams.find(t => t.code === code).decision = v ? { v, by: 'preview@gie.xyz', on: new Date().toISOString() } : null; return demoSettle[id]; }
+  return (await call('settlementDecide', { id, code, v })).settlement;
+}
+
 // ---------------- demo data (shown with a "Demo numbers" tag) ----------------
 const demoShip = {}, demoPlan = {}, demoPipe = {}, demoInt = {};
+const demoSettle = {};
+// Made-up teams and results, to preview the Settlement section.
+function demoSettleTeams(id) {
+  const n = { GP: 0, STEM: 0 }, pre = id === 'deeptech' ? { GP: 'DGP27_', STEM: 'DSTEM27_' } : { GP: 'IGP27_', STEM: 'ISTEM27_' };
+  return demoSummary()[id].lists.teams.filter(t => t.stage === 'Approved').map((t, i) => {
+    const gp = t.level === 'GP', f = { ids: 'ok', contract: 'ok', ...(gp ? { letter: 'ok' } : {}) }, why = [], k = i % 12;
+    if (k === 1) { f.contract = 'review'; why.push('Contract: 1 handwritten National ID differs by one digit'); }
+    if (k === 4) { f.ids = 'wrong'; why.push('ID cards: 1 card expires in less than 6 months', 'ID cards: the back of 1 card is missing'); }
+    if (k === 6) { if (gp) { f.letter = 'wrong'; why.push('University letter: no stamp'); } else { f.contract = 'wrong'; why.push('Contract: 1 name has no signature'); } }
+    if (k === 8) { f.ids = 'review'; why.push('ID cards: 1 photo is not clear'); }
+    if (k === 9) f.contract = 'missing';
+    if (k === 10) Object.keys(f).forEach(x => { f[x] = 'missing'; });
+    if (k === 11) Object.keys(f).forEach(x => { f[x] = 'waiting'; });
+    return { code: pre[t.level] + String(++n[t.level]).padStart(3, '0'), team: t.team, level: t.level, email: t.email, files: f, reasons: why, decision: null };
+  });
+}
 function demoExtras(id, p) {
   if (!p) return p;
   p.kitPlan = Object.values(demoPlan[id] || {}).map(r => ({ 'Team key': r.key, Team: r.team, 'Kit type': r.kit, Needed: r.needed, Missing: r.missing, 'Contact needed': r.contact, Done: r.done, Note: r.note, By: r.by, On: r.on }));

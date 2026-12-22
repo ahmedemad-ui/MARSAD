@@ -70,6 +70,9 @@ What was built is in §17. Ahmed, Dec 13: «الساعه مش هتفرق», so t
 - **Results:** Correct / Wrong (with the reason) / Need review. Anything unclear, and any handwritten number that does not match, goes to Need review: the final decision stays human. MARSAD never emails or deletes a team by itself.
 - **Drive:** a settlement folder in the coordinator's Drive, laid out like last year's (by team code). Drive permission is asked once, on the first Create.
 - **AI reading:** its own separate Gemini key (never MARSAD's), contract read on its own, the other files together, retries when Google is busy, with a spending limit.
+- **Contract, both ways (Ahmed, 22 Dec):** blank and written by hand (the default, he thinks it will stay this way) or filled in by MARSAD. He will confirm. The choice is on the first screen, before `Create Settlement`.
+- **Built so far (branch `claude/settlement`):** the whole screen on made-up numbers: `src/pages/settlement.js`, rules in `src/lib/settlement.js` (`tests/settlement.test.mjs`, 11 checks), `settlement*` calls in `src/lib/api.js`, `settlement: true` on `iot-eg` and `deeptech`. The section hides itself while the server does not answer `settlementGet`.
+- **Not built yet:** the server side (`Settlement.gs`: Drive folder, form uploads, AI reading, final sheet, combined PDFs) and the automatic check. The Drive permission, the form's response sheet and the paid AI key are still needed.
 - **Accuracy is not established yet.** The pilot is on about 30 of last year's teams and is not finished. An earlier note here said "90-95% on 200 real teams, 3-5 hours": no test in this project supports those numbers, so do not quote them.
 
 ---
