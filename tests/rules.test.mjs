@@ -47,5 +47,5 @@ ok(run("sameTeam_([{mail:'1'},{mail:'2'},{mail:'3'},{mail:'4'},{mail:'5'}], [{ma
 { const d = P('iot-ae'); ok(d.filtration || d.funnel, 'the dashboard still reads the sheet'); console.log('    after filtration', JSON.stringify(d.funnel)); }
 delete props['settings:iot-ae'];
 setting('nasa', { regSheet: 'https://docs.google.com/spreadsheets/d/EXCELEXCELEXCELEXCELEXCELEXCEL/edit' }); let err = ''; try { P('nasa'); } catch (e) { err = e.message; } ok(/Save as Google Sheets/.test(err), 'an Excel link says what to do'); delete props['settings:nasa'];
-const mv = post({ action: 'project', id: 'nasa', viewAs: 'management' }).project; ok(mv.byCountry.Dubai === 137 && mv.lists.teams[0].country && mv.people === 1006, 'management sees the cities');
+const mv = post({ action: 'project', id: 'nasa', viewAs: 'management' }).project; ok(!('noTeam' in mv) && post({ action: 'project', id: 'nasa' }).project.noTeam === 458, 'people without a team name: More details only, never sent to management'); ok(mv.byCountry.Dubai === 137 && mv.lists.teams[0].country && mv.people === 1006, 'management sees the cities');
 for (const id of ['nasa', 'iot-ae']) { const a = run(`analysis_('${id}', true)`), l = [a.headline, ...a.strengths, ...a.legacy, ...a.weaknesses, ...a.grow]; ok(a.fixed && !l.some(x => /governorate|student|undefined|NaN|null/i.test(x)), id + ': ' + l.join(' | ')); }

@@ -495,11 +495,11 @@ export function renderProject(root, id) {
         note: NOTES.vsLast(m) }));
     }
 
-    if (p.flex && !filtered && data.noTeam) {
+    if (p.flex && !filtered && data.peopleByPlace) {
       const pp = placesOf(data.peopleByPlace);
-      cards.push(qcard({ q: 'How many people took part?', desc: `Everyone who registered, with a team or alone, by ${p.flex.place[0]}.`,
-        body: `<div class="duo"><div><span class="big">${num(data.people)}</span><span class="of">people</span></div><div><span class="big dim">${num(data.noTeam)}</span><span class="of">of them registered without a team</span></div></div>${rows(Object.fromEntries(pp), { sort: false })}`,
-        info: 'Counted from the rows of the sheet, one per person. People whose team is empty or “N/A” are counted here, not as a team.' }));
+      cards.push(qcard({ q: 'How many people registered?', desc: `Everyone who registered, by ${p.flex.place[0]}.`,
+        body: `<span class="big">${num(data.people)}</span><div class="of">people</div>${rows(Object.fromEntries(pp), { sort: false })}`,
+        info: 'Counted from the rows of the sheet, one per person.' }));
     }
     const hasDays = Object.keys(srcData.byDay || {}).length;
     if (!p.flex || hasDays || !endedSeason(p)) cards.push(qcard({ q: filtered ? 'When did the approved teams register?' : endedSeason(p) ? `When did the ${p.flex.who} register?` : 'Are we speeding up?',
@@ -840,6 +840,7 @@ export function renderProject(root, id) {
       <li class="drill" role="button" tabindex="0" data-drill="review"><span>Approved teams to check by hand${data.matching.review && !me.viewer ? RV_DOT : ''}</span><b class="${data.matching.review ? 'warnt' : ''}">${num(data.matching.review)}</b></li>
       <li class="drill" role="button" tabindex="0" data-drill="notfound"><span>In the filtration sheet but not in registration</span><b>${num(data.matching.notFound)}</b></li>` : ''}
       ${p.flex ? '' : `<li><span>Governorate needs review${data.byGovernorate?.['Needs review'] ? RV_DOT : ''}</span><b>${num(data.byGovernorate?.['Needs review'] || 0)}</b></li>`}
+      ${data.noTeam ? `<li><span>People registered without a team name (empty or “N/A”)</span><b>${num(data.noTeam)}</b></li>` : ''}
       ${robo ? `<li><span>Kit type unknown</span><b>${num(data.kits?.['Kit type unknown'] || 0)}</b></li>` : ''}
       <li><span>Test registrations hidden</span><b>${num(data.hiddenTests || 0)}</b></li></ul>` }));
 

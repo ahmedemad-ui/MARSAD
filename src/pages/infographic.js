@@ -306,7 +306,7 @@ export function infographic(p, data, who = '') {
 
   out.push(`<div class="kpis${sd ? ' k3' : ''}">
     <div class="kpi"><span class="kpi-lbl">${esc(m.unit)}</span><b class="kv">${num(m.v)}</b>${kpi1Visual}</div>
-    ${F && !m.target && data.noTeam ? `<div class="kpi"><span class="kpi-lbl">Without a team</span><b class="kv">${num(data.noTeam)}</b><small class="ks">people registered alone (${pct(data.noTeam, m.people)}%)</small></div>` : F && !m.target && m.approved != null ? `<div class="kpi"><span class="kpi-lbl">Passed filtration</span><div class="kpi-ring">${ringSvg(pct(m.approved, m.v), C.stem, 54)}<div><b class="kv">${num(m.approved)} <small style="font-size:13px;font-weight:500">/ ${num(m.v)}</small></b><small class="ks">${pct(m.approved, m.v)}% of registered</small></div></div></div>` : `<div class="kpi"><span class="kpi-lbl">${m.range ? 'Min target' : 'Target'}</span>${kpi2Body}</div>`}
+    ${F && !m.target && data.peopleByPlace ? `<div class="kpi"><span class="kpi-lbl">${esc(F.place[1][0].toUpperCase() + F.place[1].slice(1))}</span><b class="kv">${num(placesOf(data.peopleByPlace).length)}</b><small class="ks">with registrations</small></div>` : F && !m.target && m.approved != null ? `<div class="kpi"><span class="kpi-lbl">Passed filtration</span><div class="kpi-ring">${ringSvg(pct(m.approved, m.v), C.stem, 54)}<div><b class="kv">${num(m.approved)} <small style="font-size:13px;font-weight:500">/ ${num(m.v)}</small></b><small class="ks">${pct(m.approved, m.v)}% of registered</small></div></div></div>` : `<div class="kpi"><span class="kpi-lbl">${m.range ? 'Min target' : 'Target'}</span>${kpi2Body}</div>`}
     <div class="kpi">${kpi3Body}</div>
     ${sd ? '' : `<div class="kpi">${kpi4Body}</div>`}
   </div>`);
@@ -408,7 +408,7 @@ export function infographic(p, data, who = '') {
     const top = Math.max(...cty.map(x => x[1])), tie = ctyR.filter(x => x[1] === ctyR[0][1]);
     row4.push(chart(`Which ${F.place[1]} do they come from?`, `${cap(F.who)} by ${F.place[0]} · ${num(ctyR.length)} ${F.place[1]}.`, cty.map(([k, v]) => hbar(k, v, top)).join(''),
       !tie.length ? '' : tie.length > 1 ? `${tie.map(x => x[0]).join(' and ')} lead with ${num(tie[0][1])} ${F.who} each.` : `${tie[0][0]} leads with ${num(tie[0][1])} ${F.who} (${pct(tie[0][1], m.v)}%).`));
-    if (data.peopleByPlace) { const pp = placesOf(data.peopleByPlace); row4.push(chart('How many people took part?', `${num(data.people)} people by ${F.place[0]}, with a team or alone.`, pp.map(([k, v]) => hbar(k, v, pp[0][1])).join(''), `${num(data.people - (data.noTeam || 0))} people were in ${num(m.v)} ${F.who}; ${num(data.noTeam || 0)} came without a team.`)); }
+    if (data.peopleByPlace) { const pp = placesOf(data.peopleByPlace); row4.push(chart('How many people registered?', `${num(data.people)} people by ${F.place[0]}.`, pp.map(([k, v]) => hbar(k, v, pp[0][1])).join(''), `${pp[0][0]} brought the most people: ${num(pp[0][1])}.`)); }
   } else if (m.govs.length) {
     const g = m.govs.slice(0, 8), max = g[0][1];
     const lv = {};

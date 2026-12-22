@@ -308,6 +308,7 @@ dataIssues_ = function (rows, c) {
 var forUserMainRules_ = forUser_;
 forUser_ = function (p, user) {
   var safe = forUserMainRules_(p, user);
+  if (user && user.viewer && safe && safe.noTeam != null) { safe = Object.assign({}, safe); delete safe.noTeam; } // More details only (Ahmed, Dec 23)
   if (user && user.viewer && safe && safe.lists && p.place) {
     var by = {}; p.lists.teams.forEach(function (t) { by[t.key + '|' + t.team] = t.country; });
     safe.byCountry = p.byCountry; safe.lists.teams.forEach(function (t) { t.country = by[t.key + '|' + t.team] || ''; });
@@ -322,7 +323,7 @@ function flexAnalysis_(p, c) {
   var pc = function (a, b) { var r = b ? Math.round(a / b * 100) : 0; return r >= 100 && a < b ? 99 : r; }, N = p.teams, cs = top(p.byCountry), st = top(p.byTrack), S = [], L = [], W = [], G = [];
   var ok = p.funnel && p.funnel[1] ? p.funnel[1].n : 0, passed = {};
   p.lists.teams.forEach(function (t) { if (t.paid && t.stage && t.stage !== 'Registered') passed[t.country] = 1; });
-  if (p.people) S.push(p.people + ' people took part' + (p.noTeam ? ', ' + (p.people - p.noTeam) + ' of them in ' + W1(N) : ' in ' + W1(N)) + '.');
+  if (p.people) S.push(p.people + (p.peopleByPlace ? ' people registered.' : ' people took part in ' + W1(N) + '.'));
   if (cs.length > 1) S.push(f.who.charAt(0).toUpperCase() + f.who.slice(1) + ' came from ' + cs.length + ' ' + PL[1] + '.');
   if (c.filterMode === 'startup') { var r = (p.byTrack.MVP || 0) + (p.byTrack.Seed || 0) + (p.byTrack.Growth || 0); if (r) S.push(W1(r) + ' (' + pc(r, N) + '%) are at MVP stage or later.'); }
   if (ok) S.push(ok + ' of ' + W1(N) + ' passed filtration (' + pc(ok, N) + '%), from ' + Object.keys(passed).length + ' ' + (Object.keys(passed).length === 1 ? PL[0] : PL[1]) + '.');
@@ -330,10 +331,8 @@ function flexAnalysis_(p, c) {
   if (cs[1]) L.push(cs[0][0] + ' (' + cs[0][1] + ') and ' + cs[1][0] + ' (' + cs[1][1] + ') brought ' + pc(cs[0][1] + cs[1][1], N) + '% of the ' + f.who + '.');
   if (st[1]) L.push('The biggest ' + f.groupWord + ' is ' + st[0][0] + ' with ' + W1(st[0][1]) + ' (' + pc(st[0][1], N) + '%).');
   if (p.target && p.teams < p.target) W.push(W1(p.target - N) + ' to go to the target of ' + p.target + '.');
-  if (p.noTeam) W.push(p.noTeam + ' people (' + pc(p.noTeam, p.people) + '%) registered without a team.');
   var few = cs.length > 3 ? cs.filter(function (x) { return x[1] <= 2; }) : []; if (few.length) W.push((few.length === 1 ? '1 ' + PL[0] + ' has' : few.length + ' ' + PL[1] + ' have') + ' only 1 or 2 ' + f.who + ': ' + few.map(function (x) { return x[0]; }).join(', ') + '.');
   if (p.girlsPct != null && Math.abs(p.girlsPct - 50) > 5) W.push((p.girlsPct < 50 ? 'Girls are ' + p.girlsPct : 'Boys are ' + (100 - p.girlsPct)) + '% of the members.');
-  if (p.noTeam) G.push('Help people who come alone find a team before the event: ' + p.noTeam + ' had none.');
   if (few.length) G.push('Look for partners in ' + few.slice(0, 4).map(function (x) { return x[0]; }).join(', ') + ' to bring more than 2 ' + f.who + ' from each.');
   if (!G.length && cs.length > 2) G.push(cs[cs.length - 1][0] + ' has room to grow: ' + W1(cs[cs.length - 1][1]) + ' so far.');
   return { headline: W1(N) + ' from ' + cs.length + ' ' + (cs.length === 1 ? PL[0] : PL[1]) + (ok ? ', ' + ok + ' passed filtration' : ''), strengths: S, legacy: L, weaknesses: W, fix: [], grow: G, fixed: true, at: new Date().toISOString(), teams: N };

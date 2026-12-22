@@ -37,7 +37,7 @@ function overview(p, d, filtered, full) {
     o.governorates = { rows: Object.fromEntries(g.map(([k, x]) => [k === 'Needs review' ? 'Not clear yet (needs review)' : k, x.GP || x.STEM ? { total: x.n, GP: x.GP, STEM: x.STEM } : x.n])),
       governorates_count: g.filter(([k]) => k !== 'Needs review').length, note: note(NOTES.govs(m)) };
   }
-  if (p.flex) { o['by_' + p.flex.place[0]] = d.byCountry; if (o.by_class && Object.keys(o.by_class).length) o['by_' + p.flex.group] = o.by_class; delete o.by_class; if (d.noTeam) { o.people = d.people; o.people_without_a_team = d.noTeam; o['people_by_' + p.flex.place[0]] = d.peopleByPlace; } }
+  if (p.flex) { o['by_' + p.flex.place[0]] = d.byCountry; if (o.by_class && Object.keys(o.by_class).length) o['by_' + p.flex.group] = o.by_class; delete o.by_class; if (d.peopleByPlace) { o.people = d.people; o['people_by_' + p.flex.place[0]] = d.peopleByPlace; } }
   if (p.emirates && d.byEmirate) o.by_emirate = d.byEmirate;
   if (!filtered && p.kind === 'ideas' && Object.keys(d.byLabel || {}).length) o.by_label = d.byLabel;
   return o;
@@ -112,6 +112,7 @@ export function projectFacts(p, data, { viewer = false, plan = null } = {}) {
   if (hasFil) out.after_filtration = filtration(p, data);
   else out.after_filtration = { note: 'This project has no filtration stage. Teams count once they pay (order ID).', duplicates_removed: data.duplicates || 0, test_registrations_hidden: data.hiddenTests || 0 };
   if (!viewer) out.more_details = details(p, data, plan);
+  if (!viewer && data.noTeam) out.more_details.people_registered_without_a_team_name = data.noTeam;
   return clean(out);
 }
 
