@@ -498,7 +498,7 @@ export function renderProject(root, id) {
     if (p.flex && !filtered && data.peopleByPlace) {
       const pp = placesOf(data.peopleByPlace);
       cards.push(qcard({ q: 'How many people registered?', desc: `Everyone who registered, by ${p.flex.place[0]}.`,
-        body: `<span class="big">${num(data.people)}</span><div class="of">people</div>${rows(Object.fromEntries(pp), { sort: false })}`,
+        body: `<div class="duo"><div><span class="big">${num(data.people)}</span><span class="of">people</span></div></div>${rows(Object.fromEntries(pp), { sort: false })}`,
         info: 'Counted from the rows of the sheet, one per person.' }));
     }
     const hasDays = Object.keys(srcData.byDay || {}).length;

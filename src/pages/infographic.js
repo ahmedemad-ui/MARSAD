@@ -304,9 +304,9 @@ export function infographic(p, data, who = '') {
        <div class="mleg"><span>Girls ${num(m.girls)}</span><span>Boys ${num(m.boys ?? 0)}</span></div>`
     : `<span class="kpi-lbl">Members</span><b class="kv">${m.people ? num(m.people) : '—'}</b><small class="ks">Total participants</small>`;
 
-  out.push(`<div class="kpis${sd ? ' k3' : ''}">
+  out.push(`<div class="kpis${sd || (F && !m.target && data.peopleByPlace) ? ' k3' : ''}">
     <div class="kpi"><span class="kpi-lbl">${esc(m.unit)}</span><b class="kv">${num(m.v)}</b>${kpi1Visual}</div>
-    ${F && !m.target && data.peopleByPlace ? `<div class="kpi"><span class="kpi-lbl">${esc(F.place[1][0].toUpperCase() + F.place[1].slice(1))}</span><b class="kv">${num(placesOf(data.peopleByPlace).length)}</b><small class="ks">with registrations</small></div>` : F && !m.target && m.approved != null ? `<div class="kpi"><span class="kpi-lbl">Passed filtration</span><div class="kpi-ring">${ringSvg(pct(m.approved, m.v), C.stem, 54)}<div><b class="kv">${num(m.approved)} <small style="font-size:13px;font-weight:500">/ ${num(m.v)}</small></b><small class="ks">${pct(m.approved, m.v)}% of registered</small></div></div></div>` : `<div class="kpi"><span class="kpi-lbl">${m.range ? 'Min target' : 'Target'}</span>${kpi2Body}</div>`}
+    ${F && !m.target && data.peopleByPlace ? `` : F && !m.target && m.approved != null ? `<div class="kpi"><span class="kpi-lbl">Passed filtration</span><div class="kpi-ring">${ringSvg(pct(m.approved, m.v), C.stem, 54)}<div><b class="kv">${num(m.approved)} <small style="font-size:13px;font-weight:500">/ ${num(m.v)}</small></b><small class="ks">${pct(m.approved, m.v)}% of registered</small></div></div></div>` : `<div class="kpi"><span class="kpi-lbl">${m.range ? 'Min target' : 'Target'}</span>${kpi2Body}</div>`}
     <div class="kpi">${kpi3Body}</div>
     ${sd ? '' : `<div class="kpi">${kpi4Body}</div>`}
   </div>`);
