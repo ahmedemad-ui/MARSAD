@@ -103,10 +103,15 @@ export function genderOf(d = {}) {
     genderMissing: known != null && d.people ? Math.max(0, d.people - known) : 0 };
 }
 
+/** On pages that list all projects, “AI & IoT” alone could be Egypt's or the UAE's. */
+export const homeName = p => (p.id === 'iot-eg' ? p.name : p.short);
+
 export function metrics(p, data = {}) {
   const st = statusOf(p), target = targetOf(p), range = rangeOf(p), v = data.teams || 0;
   const s = getSettings(p.id), opens = s.dates?.opens || p.dates?.opens, closes = st.closes || p.dates?.closes;
-  const weekNew = data.weekNew || 0, prev = data.prevWeekNew;
+  let weekNew = data.weekNew || 0, prev = data.prevWeekNew, fullDays = false;
+  // Every card of a page compares the same days: the last 7 full days with the 7 before (today is still counting). Egypt AI & IoT and Deep Tech keep their own cards.
+  if (!range && !endedSeason(p)) { const f = daysSinceOpen(p, data).slice(0, -1); if (f.length >= 14) { const t = a => a.reduce((x, d) => x + d[1], 0); weekNew = t(f.slice(-7)); prev = t(f.slice(-14, -7)); fullDays = true; } }
   const todayNew = data.byDay?.[todayIso()] || 0;
   const activeDays = Object.values(data.byDay || {}).filter(x => x > 0).length;
   const daysOpen = opens ? Math.max(1, Math.ceil((Date.now() - new Date(opens + 'T00:00')) / DAY)) : Math.max(1, activeDays || 7);
@@ -126,7 +131,7 @@ export function metrics(p, data = {}) {
   const approved = data.funnel?.[1]?.n ?? data.autoFiltration?.counts?.passed ?? null;
   const ly = data.lastYearLive || null;
   return { st, target, range, v, last: ly ? ly.total : (p.lastYear?.total || null), lastByLevel: ly ? ly.byLevel : (p.lastYear?.byLevel || null), sd: sameDay(p, data), opens, closes,
-    todayNew, activeDays, daysOpen, weekNew, prev, perDay, change, changePct, elapsedPct, phase,
+    todayNew, activeDays, daysOpen, weekNew, prev, fullDays, perDay, change, changePct, elapsedPct, phase,
     weeksLeft, gap, promised, coveragePct, byLevel, govs, unit: unitOf(p),
     people: data.people || null, girls: data.girls ?? null, girlsPct: data.girlsPct ?? null, ...genderOf(data), approved,
     passRate: approved != null && v ? pct(approved, v) : null };
@@ -158,6 +163,7 @@ export const NOTES = {
       todo: 'Share today’s registration link with pending supervisors and active school partners.' };
   },
   speed(m) {
+    if (m.unit === 'paid teams' && !m.v) return { miss: 'No team has paid yet.', means: 'Most teams pay in the last weeks before registration closes.', todo: 'Call the teams that registered and have not paid yet.' };
     if (m.daysOpen < 14) return { miss: `Registration opened ${n(m.daysOpen)} day${m.daysOpen === 1 ? '' : 's'} ago — too soon for a week-on-week view.`, means: 'The day-by-day bars above are the fair comparison for now; student competitions usually surge near the deadline.', todo: 'Keep outreach steady and check again once two full weeks have passed.' };
     if (m.change == null) return { miss: 'Not enough full weeks yet to compare.', means: 'Early weeks are usually quiet; most teams register in the later weeks.', todo: m.promised ? 'Follow up with the promised teams.' : 'Keep outreach steady and check again next week.' };
     const small = Math.abs(m.change) <= 2 || (m.changePct != null && Math.abs(m.changePct) < 10);
@@ -278,7 +284,7 @@ const fmt = x => (x ?? 0).toLocaleString('en');
 export function decisionsOf(live) {
   const out = [], pl = (x, a, b) => fmt(x) + ' ' + (x === 1 ? a : b);
   for (const r of live) {
-    const { p, s } = r, short = p.short, id = p.id;
+    const { p, s } = r, short = homeName(p), id = p.id;
     if (!r.linked) { out.push({ id, short, score: 40, text: 'Connect its registration sheet so its numbers show here.' }); continue; }
     const q = s.questions || {};
     if (q.waiting) out.push({ id, short, score: 90 + q.waiting, text: `Answer ${pl(q.waiting, 'waiting website message', 'waiting website messages')}.` });

@@ -112,12 +112,24 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
       x.beginPath(); x.moveTo(a0.x, a0.y); x.quadraticCurveTo(mxp + dx / dl * lift, myp + dy / dl * lift, b.x, b.y); x.stroke(); x.setLineDash([]);
     });
     const groups = { EG: P.filter(p => p.region === 'EG'), AE: P.filter(p => p.region !== 'EG') };
+    const at = [];
     P.forEach((p, i) => {
       const q = proj(p.lat, p.lon, g), el = pinEls[i];
       if (q.v < .05) { el.style.display = 'none'; return; } el.style.display = '';
       const eg = p.region === 'EG', grp = eg ? groups.EG : groups.AE, idx = grp.indexOf(p), cnt = grp.length;
       const ang = (eg ? -2.4 : -.6) + (idx - (cnt - 1) / 2) * .5, len = g.R * (eg ? .74 : .66) + (idx % 2) * 46;
-      const px = q.x + Math.cos(ang) * len, py = q.y + Math.sin(ang) * len;
+      at.push({ p, i, q, el, px: q.x + Math.cos(ang) * len, py: q.y + Math.sin(ang) * len });
+    });
+    // No project covers another: two that come too close push each other apart, a little every pass, so nothing jumps.
+    const sx = W < 640 ? 84 : 122, sy = W < 640 ? 88 : 122, minY = W < 640 ? 110 : 132;
+    for (let k = 0; k < 14; k++) {
+      for (let a = 0; a < at.length; a++) for (let b = a + 1; b < at.length; b++) {
+        const A = at[a], Z = at[b], dx = (Z.px - A.px) / sx, dy = (Z.py - A.py) / sy, d = Math.hypot(dx, dy) || .01; if (d >= 1) continue;
+        const f = (1 - d) / d * .5; A.px -= dx * f * sx; Z.px += dx * f * sx; A.py -= dy * f * sy; Z.py += dy * f * sy;
+      }
+      at.forEach(o => { if (o.py < minY) o.py = minY; });
+    }
+    at.forEach(({ p, i, q, el, px, py }) => {
       x.strokeStyle = 'rgba(200,185,255,.45)'; x.lineWidth = 1; x.beginPath(); x.moveTo(q.x, q.y); x.lineTo(px, py); x.stroke();
       const pulse = 1 + Math.sin(t / 500 + i) * .3;
       x.fillStyle = 'rgba(255,255,255,.95)'; x.beginPath(); x.arc(q.x, q.y, 2.6, 0, 6.28); x.fill();

@@ -199,7 +199,9 @@ export const filState = id => (isDemo() ? Promise.resolve({ url: '', closed: nul
 export const teamsData = id => (isDemo() ? Promise.resolve({ form: '', sheet: '', waiting: [], fix: [], noMail: [], teams: [], mails: {}, answered: 0, ready: 0 }) : call('teamsData', { id }));
 export const teamsDataSent = (id, kind, list) => (isDemo() ? Promise.resolve({ ok: true }) : call('teamsDataSent', { id, kind, list }));
 export const teamsMailSave = (id, kind, subject, text) => (isDemo() ? Promise.resolve({ ok: true }) : call('teamsMailSave', { id, kind, subject, text }));
-export const feedback = id => (isDemo() ? Promise.resolve({ seasons: [], linked: false }) : call('feedback', { id }));
+// Kept like the project's numbers: the last answer shows at once, the new one follows. The project page reads it before the tab is opened.
+export const feedback = id => (isDemo() ? Promise.resolve({ seasons: [], linked: false }) : remember('fb:' + id, () => call('feedback', { id })));
+export function peekFeedback(id) { const k = mkey('fb:' + id); return memo.get(k)?.v || swrRead(k)?.v || null; }
 export const teamsTravel = id => call('teamsTravel', { id });
 
 // National ID correction: a private link per person, then "these were sent".

@@ -13,7 +13,7 @@ export function statusOf(p, now = new Date()) {
   const t = now.getTime();
   if (d.done && t >= +new Date(d.done)) return { key: 'done', label: 'Done' };
   if (d.closes && t >= +new Date(d.closes)) return { key: 'closed', label: 'Closed' };
-  if (d.opens && t < +new Date(d.opens)) return { key: 'soon', label: 'Opens ' + fmt(d.opens), opens: d.opens };
+  if (d.opens && t < +new Date(d.opens)) return { key: 'soon', label: p.quietDate ? 'Not open yet' : 'Opens ' + fmt(d.opens), opens: d.opens };
   if (d.opens) return { key: 'live', label: 'Live', closes: d.closes };
   return { key: 'unknown', label: 'Set dates' };
 }

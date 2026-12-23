@@ -155,6 +155,10 @@ app.whenReady().then(async () => {
     const setup = await createSetup();
     inSetup = false;
     const main = createMain();
+    // macOS can treat a window that opens under another one as covered and stop drawing it. Keep it drawing until the setup window is
+    // gone, then bring it to the front and ask for a fresh picture.
+    main.webContents.setBackgroundThrottling(false);
+    setup.once('closed', () => { if (main.isDestroyed()) return; main.show(); main.focus(); main.webContents.invalidate(); setTimeout(() => { if (!main.isDestroyed()) { main.webContents.invalidate(); main.webContents.setBackgroundThrottling(true); } }, 9000); });
     main.once('ready-to-show', () => { if (!setup.isDestroyed()) setup.close(); });
   } else {
     createMain();

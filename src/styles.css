@@ -336,7 +336,7 @@ textarea{font:15px/1.5 Manrope,sans-serif;color:var(--ink);background:var(--bg2)
 .ig-tools p{margin:0}
 .ig-paper{background:#fff;border-radius:18px;padding:clamp(14px,3vw,34px);max-width:900px;margin:0 auto;box-shadow:0 30px 80px rgba(0,0,0,.45)}
 /* pipeline + kits plan */
-.pipe-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:16px 0 6px}
+.pipe-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:16px 0 6px}
 .pipe-form input,.dw-body input.num,.dw-body input.note{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;color:var(--ink);font:14px Manrope,sans-serif;padding:8px 10px;min-height:38px}
 .pipe-form button{grid-column:1/-1;justify-self:start}
 .dw-body input.num{width:5.5em}
@@ -380,9 +380,9 @@ textarea{font:15px/1.5 Manrope,sans-serif;color:var(--ink);background:var(--bg2)
 /* AI Agent analysis */
 .ai-card .ai-speed{margin:6px 0 14px}
 .ai-head{font-weight:600;font-size:16px;margin:0 0 12px}
-.ai-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.ai-grid{display:flex;flex-wrap:wrap;gap:14px}.ai-part{flex:1 1 240px}
 .ai-part{border:1px solid var(--line);border-radius:14px;padding:12px 14px}
-.ai-part.wide{grid-column:1/-1}
+.ai-part.wide{flex-basis:100%}
 .ai-part h4{margin:0 0 8px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;opacity:.85}
 .ai-part.good h4{color:#7DDBA3}.ai-part.bad h4{color:#FFB84D}
 .ai-part ul{margin:0;padding-left:18px;display:grid;gap:6px;line-height:1.5}
@@ -773,7 +773,7 @@ main.page{padding-bottom:120px}
 .tm-bad{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}.tm-bad li{border:1px solid var(--line);border-left:3px solid #FFB547;border-radius:10px;padding:9px 14px;font-size:14px;line-height:1.55;overflow-wrap:anywhere}.tm-bad span,.tm-bad a{color:var(--mute)}.tm-bad a{color:inherit;text-decoration:underline}.tm-pick .warn{color:#FFB547}
 
 /* numbers of the last edition: said on the card, on the globe chip and in the project's head */
-.edition{align-self:flex-start;font-size:12px;font-weight:700;color:var(--warn);border:1px solid currentColor;border-radius:99px;padding:3px 12px}
+.edition{align-self:flex-start;font-size:12px;font-weight:700;color:#C9BEF2;border:1px solid currentColor;border-radius:99px;padding:3px 12px}
 .pin .ed{position:absolute;top:70px;left:50%;transform:translateX(-50%);white-space:nowrap;display:flex;align-items:center;gap:5px;font:600 10.5px/1 var(--body,inherit);font-style:normal;color:var(--tg);background:rgba(17,15,42,.9);border:1px solid color-mix(in srgb,var(--tg) 32%,transparent);border-radius:99px;padding:5px 9px;transition:opacity .2s;--tg:#B9B6CF}
 .pin .ed::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
 .pin .ed:empty,.pin:hover .ed,.pin:focus-visible .ed{opacity:0}
@@ -788,3 +788,25 @@ main.page{padding-bottom:120px}
 .sec b{font-weight:700;color:var(--text,inherit)}
 .edition.on{color:var(--ok)}.edition.soon{color:var(--accent2,#a9b4ff)}
 .pcard .when{font:300 30px/1.25 Manrope,sans-serif}
+
+.hbars .t i.org{background:#F28C4B}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:22px}
+.facts div{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:rgba(255,255,255,.02)}
+.facts b{display:block;font:300 26px/1.15 Sora,sans-serif}.facts span{font-size:13px;color:var(--mute)}
+.fb-grid{margin-top:16px;grid-template-columns:repeat(var(--n),minmax(0,1fr))}.fb-grid.fb-all{grid-template-columns:1fr}
+.fb-s{display:flex;align-items:baseline;gap:10px}.fb-s .of{margin:0}
+.fb-m{display:block;height:10px;border-radius:99px;background:rgba(255,255,255,.06);margin:14px 0 0;overflow:hidden}.fb-m i{display:block;height:100%;border-radius:99px;background:#2FC28B}
+.fb-grid .fb-bars .t i{background:#2FC28B}.fb-grid .fb-bars{gap:16px}
+@media(max-width:900px){.fb-grid{grid-template-columns:1fr}.facts{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}}
+/* Home: the cards of a country fill the row; a country with one project lays its card out sideways. */
+@media(min-width:900px){
+  .country .live-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}
+  .country .live-grid>.pcard:only-child{display:grid;grid-template-columns:minmax(260px,1fr) 2fr;column-gap:24px;row-gap:6px;grid-template-rows:auto auto auto}
+  .country .live-grid>.pcard:only-child>*{grid-column:2}
+  .country .live-grid>.pcard:only-child>.logo,.country .live-grid>.pcard:only-child>.nm,.country .live-grid>.pcard:only-child>.edition{grid-column:1}
+  .country .live-grid>.pcard:only-child>.logo,.country .live-grid>.pcard:only-child>.big{grid-row:1}
+  .country .live-grid>.pcard:only-child>.nm,.country .live-grid>.pcard:only-child>.of{grid-row:2}
+  .country .live-grid>.pcard:only-child>.edition{grid-row:3;justify-self:start}.country .live-grid>.pcard:only-child>.of.ex{grid-row:3}
+  .country .live-grid>.pcard:only-child>.wk,.country .live-grid>.pcard:only-child>.of~.of~*{grid-row:auto}
+}
+@media(min-width:1100px){.pipe-form{grid-template-columns:repeat(6,minmax(0,1fr))}}
