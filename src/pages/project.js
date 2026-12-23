@@ -28,7 +28,7 @@ import { session } from '../lib/auth.js';
 import { showMessage, openReply } from './reply.js';
 import { themeArt } from './themeArt.js';
 import { logoImg } from '../lib/logos.js';
-import { orgRanking, orgTakeaway, resolveTeamOrg, placeOrgRanking, placeOrgName, placeOrgTakeaway } from '../lib/orgs.js';
+import { orgRanking, orgTakeaway, resolveTeamOrg, placeOrgRanking, placeOrgTeams } from '../lib/orgs.js';
 
 const DAY = 864e5;
 const fmtDay = s => new Date(s + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -309,7 +309,7 @@ export function renderProject(root, id) {
     track: v => show(`${v} category`, `${UC} in this category.`, scopeTeams().filter(t => t.track === v)),
     level: v => show(`${LEVEL_NAMES[v] || v} teams`, `${UC} in this track.`, scopeTeams().filter(t => t.level === v)),
     trk: k => { const x = T.find(y => y.key === k); if (x) show(x.label, `${UC} in ${x.label}.`, scopeTeams().filter(x.of)); },
-    porg: v => { const [k, o] = String(v).split('|'), list = scopeTeams().filter(t => t.track === k && placeOrgName(t)?.key === o), r = placeOrgRanking(scopeTeams(), k).named.find(x => x.key === o); show(r?.name || o, `${UC} from ${r?.name || o}${r?.gov ? ` (${r.gov})` : ''}.`, list); },
+    porg: v => { const [k, o] = String(v).split('|'), list = placeOrgTeams(scopeTeams(), k, o), r = placeOrgRanking(scopeTeams(), k).named.find(x => x.key === o); show(r?.name || o, `${UC} from ${r?.name || o}${r?.gov ? ` (${r.gov})` : ''}.`, list); },
     porgall: k => { const x = T.find(y => y.key === k), rank = placeOrgRanking(scopeTeams(), k), kind = x?.one === 'university' ? 'universities' : 'schools';
       openDrawer({ title: `All ${kind}`, desc: `Every ${x?.one || 'school'} with its number of teams. Tap a name to see its teams.`, rows: rank.named.map((r, i) => ({ idx: i + 1, name: r.name, key: r.key, gov: r.gov || '—', n: r.n })), actions: [],
         columns: [{ key: 'idx', label: '#', cls: 'nowrap' }, { key: 'name', label: cap(x?.one || 'school'), html: r => `<button class="link org-row-btn" type="button" data-porg-pick="${esc(k + '|' + r.key)}">${esc(r.name)}</button>`, text: r => r.name }, { key: 'gov', label: 'Emirate' }, { key: 'n', label: 'Teams', cls: 'nowrap', html: r => `<b>${num(r.n)}</b>`, text: r => r.n }],
@@ -592,9 +592,9 @@ export function renderProject(root, id) {
     }
     if (p.id === 'iot-ae') T.filter(x => x.one !== 'startup').forEach(x => {
       const kind = x.one === 'university' ? 'universities' : 'schools', rank = placeOrgRanking(srcData.lists?.teams || [], x.key); if (!rank.top10.length) return; const top = Math.max(1, rank.top10[0].n);
-      cards.push(qcard({ q: filtered ? `Which ${kind} have the most approved teams?` : `Which ${kind} register the most?`, desc: `Top 10 ${kind}${x.one === 'university' ? ' (and schools with GP teams)' : ''} by ${filtered ? 'approved ' : ''}teams · the emirate its teams registered from. Tap a bar to see its teams.`,
-        body: `<ul class="hbars org-bars">${rank.top10.map(o => `<li class="drill" tabindex="0" role="button" data-drill="porg" data-v="${esc(x.key + '|' + o.key)}" aria-label="Show ${esc(o.name)} teams"><span class="k"><span>${esc(o.name)}</span>${o.gov ? `<small> · ${esc(o.gov)}</small>` : ''}</span><span class="t"><i class="${x.cls === 'gp' ? 'gp' : x.cls}" style="width:${(o.n / top * 100).toFixed(1)}%"></i></span><b>${num(o.n)}</b></li>`).join('')}</ul>${rank.restCount ? `<button type="button" class="org-more drill" data-drill="porgall" data-v="${esc(x.key)}">+ ${num(rank.restCount)} more ${kind} · ${num(rank.restTeams)} teams <span>See all →</span></button>` : ''}`,
-        take: placeOrgTakeaway(rank, kind), info: `The top 10 ${kind}. One ${x.one} written in different ways is counted once.${x.one === 'university' ? ' Some grad project teams registered with a school.' : ''}` })); });
+      cards.push(qcard({ q: filtered ? `Which ${kind} have the most approved teams?` : `Which ${kind} register the most?`, desc: `Top 10 ${kind} by ${filtered ? 'approved ' : ''}teams · the emirate its teams registered from. Tap a bar to see its teams.`,
+        body: `<ul class="hbars org-bars">${rank.top10.map(o => `<li class="drill" tabindex="0" role="button" data-drill="porg" data-v="${esc(x.key + '|' + o.key)}" aria-label="Show ${esc(o.name)} teams"><span class="k"><span>${esc(o.name)}</span>${o.gov ? `<small> · ${esc(o.gov)}</small>` : ''}</span><span class="t"><i class="${x.cls === 'gp' ? 'gp' : x.cls}" style="width:${(o.n / top * 100).toFixed(1)}%"></i></span><b>${num(o.n)}</b></li>`).join('')}</ul>${rank.restCount ? `<button type="button" class="org-more drill" data-drill="porgall" data-v="${esc(x.key)}">+ ${num(rank.restCount)} more ${kind} · ${num(rank.restTeams)} teams${rank.review.n ? ` · ${num(rank.review.n)} ${rank.review.n === 1 ? 'needs' : 'need'} review` : ''} <span>See all →</span></button>` : ''}`,
+        take: orgTakeaway(rank, kind), info: `The top 10 ${kind}. One ${x.one} written in different ways is counted once.${rank.moved ? ` ${num(rank.moved)} teams registered in Grad Projects but wrote a school, so they are counted here.` : ''}` })); });
     if (p.governorates === 'management') cards.push(qcard({ q: 'Where do teams come from?', cls: 'wide', desc: `${filtered ? 'Approved teams' : 'Teams'} by governorate — total, GP and STEM. Tap one to see its teams.`, body: srcData.lists?.teams?.length ? govTable(srcData.lists.teams.filter(t => t.paid !== false), 30, !me.viewer) : rows(srcData.byGovernorate, { drill: 'gov' }),
       info: 'Arabic and English spellings are matched to one governorate name.', note: NOTES.govs(m) }));
     if (p.levels && p.governorates === 'management') {
