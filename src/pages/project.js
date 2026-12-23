@@ -155,7 +155,8 @@ export function renderProject(root, id) {
   let tab = 'overview', alive = true, data = {}, me = peekMe() || { viewer: true }, aiCache = null, renderedSig = '';
   // AI analysis for new numbers: the saved one stays on screen while the new one is made in the background.
   let aiPending = null, aiLine = false, aiTriedFor = null;
-  const robo = p.kind === 'robotics', U = robo ? 'paid teams' : 'teams', UC = robo ? 'Paid teams' : 'Teams';
+  const robo = p.kind === 'robotics', U = robo ? 'paid teams' : p.flex ? p.flex.who : 'teams', UC = cap(U);
+  const W = p.flex ? p.flex.who : 'teams', W1 = W.slice(0, -1), WC = cap(W); // “startups” in the FinTech competition, “teams” everywhere else
   const hasAutoFil = ['iot-eg', 'deeptech', 'iot-ae', 'fintech'].includes(p.id);
   const closedNote = ['closed', 'done'].includes(st.key) ? '<p class="closed-note" id="closed-note" role="note" hidden><b>Registration is closed.</b> You can still see the numbers.</p>' : '';
   const showFilTab = p.hasFiltration || hasAutoFil;
@@ -288,7 +289,7 @@ export function renderProject(root, id) {
           } }) }] : []), sendList(title, cols), ...sheetAction(title, cols),
           { label: 'Copy mobiles', run: l => copyText(l.map(r => `${r.team}\t${whoText(r)}\t${r.name}\t${r.phone}\t${isSup(r) ? '' : r.supervisor}\t${isSup(r) ? '' : r.supervisorPhone}`).join('\n')).then(ok => toast(ok ? 'Copied' : 'Copy was blocked')) }] });
     },
-    teams: () => show(tab === 'filtration' ? 'Approved teams' : (robo ? 'Paid teams' : 'Registered teams'), tab === 'filtration' ? 'Teams approved after filtration.' : (robo ? 'Every team with an order number (paid).' : 'Every registered team (duplicates keep latest submission).'), scopeTeams()),
+    teams: () => show(tab === 'filtration' ? `Approved ${W}` : (robo ? 'Paid teams' : `Registered ${W}`), tab === 'filtration' ? `${WC} approved after filtration.` : (robo ? 'Every team with an order number (paid).' : 'Every registered team (duplicates keep latest submission).'), scopeTeams()),
     today: () => { const td = todayIso(); show('Registered today', `${UC} registered on ${fmtDay(td)}.`, scopeTeams().filter(t => t.date === td)); },
     // A day's teams, and what they have in common (Ahmed, Dec 13: tap a day on the Infographic's daily chart).
     day: v => { if (String(v).includes('|')) { const [a, z] = v.split('|'); return show(`Registered ${fmtDay(a)} to ${fmtDay(z)}`, `${UC} registered between these two days.`, scopeTeams().filter(t => t.date >= a && t.date <= z)); }
@@ -297,7 +298,7 @@ export function renderProject(root, id) {
       return show(`Registered on ${fmtDay(v)}`, `${UC} that day${hd.fromSettings && hd.isHigh(v) ? ` · a high day (${num(hd.need)}+ ${U} a day)` : ''}.${why}`, scopeTeams().filter(t => t.date === v)); },
     track: v => show(`${v} category`, `${UC} in this category.`, scopeTeams().filter(t => t.track === v)),
     level: v => show(`${LEVEL_NAMES[v] || v} teams`, `${UC} in this track.`, scopeTeams().filter(t => t.level === v)),
-    approved: () => show('Passed filtration', 'Teams approved after filtration.', approvedOf(data)),
+    approved: () => show('Passed filtration', `${WC} approved after filtration.`, approvedOf(data)),
     gov: v => {
       const list = scopeTeams().filter(t => t.governorate === v);
       if (v !== 'Needs review' || me.viewer) return show(v, `${UC} from this governorate.`, list);
@@ -524,17 +525,17 @@ export function renderProject(root, id) {
       body: `<div class="duo"><div><span class="big">${num(data.submitted)}</span><span class="of">${data.submitted === 1 ? 'team' : 'teams'} · ${pct(data.submitted, data.teams)}% of ${num(data.teams)} registered</span></div></div>${bar(data.submitted, data.teams)}`,
       info: 'From the “Project Submitted” column on NASA’s site.' }));
     const hasDays = Object.keys(srcData.byDay || {}).length;
-    if (!p.flex || hasDays || !endedSeason(p)) cards.push(qcard({ q: filtered ? 'When did the approved teams register?' : endedSeason(p) ? `When did the ${p.flex.who} register?` : 'Are we speeding up?',
-      desc: filtered ? 'Approved teams, by the day they registered. Tap a bar to see the teams.' : robo ? 'Paid teams, by the day they registered. Tap a bar to see the teams.' : `${p.flex ? cap(p.flex.who) : 'Teams'} that registered each ${bucketDays(p, daysSinceOpen(p, srcData)).unit} since opening. Tap a bar to see the ${p.flex ? p.flex.who : 'teams'}.`,
+    if (!p.flex || hasDays || !endedSeason(p)) cards.push(qcard({ q: filtered ? `When did the approved ${W} register?` : endedSeason(p) ? `When did the ${p.flex.who} register?` : 'Are we speeding up?',
+      desc: filtered ? `Approved ${W}, by the day they registered. Tap a bar to see the ${W}.` : robo ? 'Paid teams, by the day they registered. Tap a bar to see the teams.' : `${p.flex ? cap(p.flex.who) : 'Teams'} that registered each ${bucketDays(p, daysSinceOpen(p, srcData)).unit} since opening. Tap a bar to see the ${p.flex ? p.flex.who : 'teams'}.`,
       body: daily(p, srcData, filtered ? `approved ${p.flex ? p.flex.who : 'teams'}` : p.flex ? p.flex.who : U),
       info: endedSeason(p) ? 'Days start from the first registration and end at the last one in the sheet.' : 'Compares the last full days with the same number of days just before them (up to 7 + 7). Today is left out of the comparison because it is still being counted. Days start from the opening date in Settings, or the first registration in the sheet.',
       note: endedSeason(p) ? null : NOTES.speed(m) }));
 
     if ((m.range || p.flex) && !filtered && data.funnel?.[1]) {
       const reg = data.funnel[0].n, ok = data.funnel[1].n;
-      cards.push(qcard({ q: 'How many passed filtration?', desc: 'Teams in the After filtration sheet, out of all registered teams (tests and duplicates removed).',
-        body: `<div class="duo"><div>${big(num(ok), 'approved')}<span class="of">${ok === 1 ? 'team' : 'teams'} passed · ${pct(ok, reg)}% of ${num(reg)} registered ${reg === 1 ? 'team' : 'teams'}</span></div><div><span class="big dim">${num(reg - ok)}</span><span class="of">${reg - ok === 1 ? 'team' : 'teams'} did not pass${endedSeason(p) ? '' : ' (yet)'}</span></div></div>${bar(ok, reg)}`,
-        take: reg - ok ? (endedSeason(p) ? `${pct(ok, reg)}% of the registered teams passed.` : `${num(reg - ok)} teams are out or still under review — see After filtration.`) : 'Every registered team passed.',
+      cards.push(qcard({ q: 'How many passed filtration?', desc: `${WC} in the After filtration sheet, out of all registered ${W} (tests and duplicates removed).`,
+        body: `<div class="duo"><div>${big(num(ok), 'approved')}<span class="of">${ok === 1 ? W1 : W} passed · ${pct(ok, reg)}% of ${num(reg)} registered ${reg === 1 ? W1 : W}</span></div><div><span class="big dim">${num(reg - ok)}</span><span class="of">${reg - ok === 1 ? W1 : W} did not pass${endedSeason(p) ? '' : ' (yet)'}</span></div></div>${bar(ok, reg)}`,
+        take: reg - ok ? (endedSeason(p) ? `${pct(ok, reg)}% of the registered ${W} passed.` : `${num(reg - ok)} ${W} are out or still under review — see After filtration.`) : `Every registered ${W1} passed.`,
         info: 'Passed = matched to a row in the After filtration tabs of the filtration sheet.' }));
     } else if (!filtered && m.target && m.promised) cards.push(qcard({ q: 'How much of the target is covered?', desc: `${m.elapsedPct == null ? 'Where the project stands against its target' : m.phase}${m.weeksLeft != null ? ` · ${num(m.weeksLeft)} week${m.weeksLeft === 1 ? '' : 's'} remaining` : ''}.`,
       body: m.target ? `<div class="duo"><div><span class="big">${m.coveragePct}%</span><span class="of">target covered${!filtered && m.promised ? ' (actual + pipeline)' : ''}</span></div><div><span class="big dim">${num(m.gap)}</span><span class="of">${m.gap ? 'remaining to target' : 'target reached'}</span></div></div>`
@@ -672,7 +673,7 @@ export function renderProject(root, id) {
     return qcard({ q: nasa ? 'Everybody in one Google Sheet' : 'Filtration Sheet on Google Drive', cls: 'wide',
       desc: nasa ? 'Sharjah, Al Ain, Muscat and Dubai together: season, city, team, name, email, age and project. People in a team first, then “Without a team”. New people are added by themselves every 6 hours.'
         : p.flex ? 'One Google Sheet: the Summary page first (English + Arabic), After filtration, then a tab for each group of removed teams with the reason. New registrations are added by themselves every 15 minutes.' : 'One Google Sheet: the Summary page first (English + Arabic), After filtration - GP and - STEM, then a tab for each group of removed teams with the reason. New registrations are added by themselves every 15 minutes.',
-      body: `${cl ? `<p class="fil-closed"><b>Filter closed</b> · ${num(cl.teams)} teams have their code · ${esc(day(cl.at))} · ${esc(cl.by)}</p>` : ''}<div class="fil-actions">
+      body: `${cl ? `<p class="fil-closed"><b>Filter closed</b> · ${num(cl.teams)} ${W} have their code · ${esc(day(cl.at))} · ${esc(cl.by)}</p>` : ''}<div class="fil-actions">
           ${sFil ? `<a class="primary" href="${esc(sFil)}" target="_blank" rel="noopener">${nasa ? 'Open sheet' : 'Open sheet after filtration'}</a>` : ''}
           ${cl ? '<button class="ghost" type="button" id="fil-reopen">Open the filter again</button>' : `<button class="${sFil ? 'ghost' : 'primary'}" type="button" id="gen-fil">${sFil ? 'Update same sheet' : nasa ? 'Generate sheet on Drive' : 'Generate Filtration Sheet on Drive'}</button>
           ${sFil ? '<button class="ghost" type="button" id="fil-end">End filter</button><button class="ghost" type="button" id="gen-fil-new">Generate new sheet</button>' : ''}`}
@@ -704,7 +705,7 @@ export function renderProject(root, id) {
     const lvRate = k => (b[k] ? pct(a[k], b[k]) : null);
 
     const blocks = [
-      blk('Teams', b.teams, a.teams, 'teams', 'approved'),
+      blk(WC, b.teams, a.teams, 'teams', 'approved'),
       blk('Members', b.people, a.people),
       blk('Girls', b.girls, a.girls, '', '', share(b, 'girls') != null ? `<p class="of">${share(a, 'girls') ?? '—'}% of members after filtration · ${share(b, 'girls')}% of registered members</p>` : ''),
       blk('Boys', b.boys, a.boys, '', '', share(b, 'boys') != null ? `<p class="of">${share(a, 'boys') ?? '—'}% of members after filtration · ${share(b, 'boys')}% of registered members</p>` : ''),
@@ -718,15 +719,15 @@ export function renderProject(root, id) {
           ${af.mode === 'egypt' ? `<li><span>School name to confirm</span><b class="warnt">${num(af.counts.schoolReview)}</b></li>
             <li><span>Non-STEM schools</span><b>${num(af.counts.nonStem)}</b></li>
             <li><span>GP not graduating 2027</span><b>${num(af.counts.notGrad2027)}</b></li>` : ''}` : ''}
-        ${data.matching ? `<li class="drill" role="button" tabindex="0" data-drill="review"><span>Approved teams to check by hand${data.matching.review && !me.viewer ? RV_DOT : ''}</span><b class="${data.matching.review ? 'warnt' : ''}">${num(data.matching.review)}</b></li>` : ''}
+        ${data.matching ? `<li class="drill" role="button" tabindex="0" data-drill="review"><span>Approved ${W} to check by hand${data.matching.review && !me.viewer ? RV_DOT : ''}</span><b class="${data.matching.review ? 'warnt' : ''}">${num(data.matching.review)}</b></li>` : ''}
       </ul></section>`
     ];
     const best = govRate[0], worst = govRate[govRate.length - 1];
     const summary = qcard({ q: 'What changed after filtration?', cls: 'wide', desc: p.flex ? `Summary of filtration impact across ${p.flex.who} and ${PWS}.` : 'Summary of filtration impact across teams, levels, and governorates.',
       body: `<ul class="list"><li><span>Passed filtration</span><b>${num(a.teams)} of ${num(b.teams)} · ${m.passRate}%</b></li>
         ${lvRate('GP') != null ? `<li><span>GP pass rate</span><b>${lvRate('GP')}%</b></li><li><span>STEM pass rate</span><b>${lvRate('STEM') ?? '—'}%</b></li>` : ''}
-        ${best ? `<li><span>${cap(PW)} with the highest pass rate (3+ teams)</span><b>${esc(best[0])} · ${best[1]}%</b></li>` : ''}
-        ${worst && worst !== best ? `<li><span>${cap(PW)} with the lowest pass rate (3+ teams)</span><b>${esc(worst[0])} · ${worst[1]}%</b></li>` : ''}</ul>`,
+        ${best ? `<li><span>${cap(PW)} with the highest pass rate (3+ ${W})</span><b>${esc(best[0])} · ${best[1]}%</b></li>` : ''}
+        ${worst && worst !== best ? `<li><span>${cap(PW)} with the lowest pass rate (3+ ${W})</span><b>${esc(worst[0])} · ${worst[1]}%</b></li>` : ''}</ul>`,
       info: af && !data.matching ? 'Computed live by MARSAD automated filtration rules directly on the registration sheet.' : 'Registered = unique registrations. Left after filtration = matched in the after-filtration sheet.',
       note: endedSeason(p) ? null : NOTES.filtration(m) });
     const passedIn = g => paid().filter(t => t[PK] === g && t.stage && t.stage !== 'Registered').length;
@@ -735,12 +736,12 @@ export function renderProject(root, id) {
       .map(([g, n]) => [g, n, passedIn(g)]).sort((x, y) => (y[2] / y[1]) - (x[2] / x[1]) || y[1] - x[1] || x[0].localeCompare(y[0]));
     const gtop = Math.max(1, ...govBA.map(g => g[1]));
     // One row per governorate: the bar is that governorate's own pass rate (full bar = every team passed).
-    const govCard = govBA.length ? qcard({ q: `How many teams passed in each ${PW}?`, cls: 'wide',
-      desc: `The ${govBA.length < 10 ? num(govBA.length) : 10} ${PWS} with the most registered teams, highest pass rate first (same rate: more teams first). For each: how many of its registered teams passed filtration. Tap one to see its teams.`,
+    const govCard = govBA.length ? qcard({ q: `How many ${W} passed in each ${PW}?`, cls: 'wide',
+      desc: `The ${govBA.length < 10 ? num(govBA.length) : 10} ${PWS} with the most registered ${W}, highest pass rate first (same rate: more ${W} first). For each: how many of its registered ${W} passed filtration. Tap one to see its ${W}.`,
       body: `<ul class="gov-pass">${govBA.map(([g, n, k]) => { const r = n ? Math.round(k / n * 100) : 0;
-        return `<li class="drill" tabindex="0" role="button" data-drill="${p.flex ? 'country' : 'gov'}" data-v="${esc(g)}"><span class="k">${esc(g)}</span><span class="t" role="img" aria-label="${r}% passed"><i style="width:${r}%"></i></span><span class="r"><b>${num(k)} of ${num(n)}</b> ${n === 1 ? 'team' : 'teams'} passed</span><span class="p${r === 100 ? ' full' : r === 0 ? ' none' : ''}">${r}%</span></li>`; }).join('')}</ul>
+        return `<li class="drill" tabindex="0" role="button" data-drill="${p.flex ? 'country' : 'gov'}" data-v="${esc(g)}"><span class="k">${esc(g)}</span><span class="t" role="img" aria-label="${r}% passed"><i style="width:${r}%"></i></span><span class="r"><b>${num(k)} of ${num(n)}</b> ${n === 1 ? W1 : W} passed</span><span class="p${r === 100 ? ' full' : r === 0 ? ' none' : ''}">${r}%</span></li>`; }).join('')}</ul>
         <p class="axis gov-key"><span><i class="sw pass"></i>Passed</span><span><i class="sw left"></i>Did not pass${endedSeason(p) ? '' : ' (yet)'}</span></p>`,
-      info: 'Per ' + PW + ': teams in the After filtration sheet ÷ teams that registered from it (after removing tests and duplicates).' }) : '';
+      info: 'Per ' + PW + `: ${W} in the After filtration sheet ÷ ${W} that registered from it (after removing tests and duplicates).` }) : '';
 
     const readAt = data.updated ? new Date(data.updated).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
     const rulesCard = qcard({ q: 'How we filter', cls: 'wide', desc: 'The rules MARSAD uses for this project, before the coordinator’s review.', body: filterRules(p, af),
@@ -877,7 +878,7 @@ export function renderProject(root, id) {
       'All four cities (Sharjah, Al Ain, Muscat, Dubai) are added together.'].map(x => `<li><span>${x}</span></li>`).join('')}</ul>` }));
     parts.push(qcard({ q: 'Data checks', desc: 'Things to clean in the sheet.', body: `<ul class="list">
       ${data.matching ? `<li><span>Approved teams matched for sure (${esc((data.matching.keys || []).join(' + '))})</span><b>${num(data.matching.sure)}</b></li>
-      <li class="drill" role="button" tabindex="0" data-drill="review"><span>Approved teams to check by hand${data.matching.review && !me.viewer ? RV_DOT : ''}</span><b class="${data.matching.review ? 'warnt' : ''}">${num(data.matching.review)}</b></li>
+      <li class="drill" role="button" tabindex="0" data-drill="review"><span>Approved ${W} to check by hand${data.matching.review && !me.viewer ? RV_DOT : ''}</span><b class="${data.matching.review ? 'warnt' : ''}">${num(data.matching.review)}</b></li>
       <li class="drill" role="button" tabindex="0" data-drill="notfound"><span>In the filtration sheet but not in registration</span><b>${num(data.matching.notFound)}</b></li>` : ''}
       ${p.flex ? '' : `<li><span>Governorate needs review${data.byGovernorate?.['Needs review'] ? RV_DOT : ''}</span><b>${num(data.byGovernorate?.['Needs review'] || 0)}</b></li>`}
       ${data.noTeam ? `<li><span>People registered without a team name (empty or “N/A”)</span><b>${num(data.noTeam)}</b></li>` : ''}
@@ -1023,7 +1024,7 @@ export function renderProject(root, id) {
     // End filter: ask first, then codes for every team left; the sheet closes until somebody opens it again.
     const filAct = async (fn, wait) => {
       const stEl = view.querySelector('#fil-st'); view.querySelectorAll('.fil-actions button, .fil-box button').forEach(b => { b.disabled = true; }); stEl.textContent = wait;
-      try { filSt = await fn(id); forget(id); draw(); view.querySelector('#fil-st').textContent = filSt.closed ? `✓ Closed · ${num(filSt.closed.teams)} teams have their code` : '✓ Open again'; }
+      try { filSt = await fn(id); forget(id); draw(); view.querySelector('#fil-st').textContent = filSt.closed ? `✓ Closed · ${num(filSt.closed.teams)} ${W} have their code` : '✓ Open again'; }
       catch (e) { stEl.textContent = '✕ ' + e.message; view.querySelectorAll('.fil-actions button, .fil-box button').forEach(b => { b.disabled = false; }); }
     };
     const tdBox = view.querySelector('#td-body');

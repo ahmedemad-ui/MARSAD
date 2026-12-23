@@ -88,7 +88,7 @@ export function renderHome(root) {
       <div class="grid small-grid">${rest.map(p => `<div class="pcard small off"><span class="logo">${logoImg(p)}</span><span><span class="nm">${esc(p.short)}</span><span class="of">${esc(restLine(p))}</span></span></div>`).join('')}</div>` : ''}
 
       ${done.length ? `<h2 class="sec">Completed</h2>
-      <div class="grid small-grid">${done.map(r => smallCard(r, `Registration is closed${r.linked ? ', you can still see the numbers' : ''}${r.p.lastYear?.total || (r.p.flex && r.v) ? ' · final ' + num(r.s.teams || r.p.lastYear.total) + ' teams' : ''}`)).join('')}</div>` : ''}
+      <div class="grid small-grid">${done.map(r => smallCard(r, `Registration is closed${r.linked ? ', you can still see the numbers' : ''}${r.p.lastYear?.total || (r.p.flex && r.v) ? ' · final ' + num(r.s.teams || r.p.lastYear.total) + ' ' + (r.p.flex?.who || 'teams') : ''}`)).join('')}</div>` : ''}
     `;
     root.querySelector('#send-all').onclick = () => {
       const ids = rows.filter(r => r.v || r.st.key === 'live').map(r => r.p.id);
