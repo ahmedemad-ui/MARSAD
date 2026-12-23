@@ -90,13 +90,20 @@ readTab_ = function (url, tab) {
   if (tab.tracks) {
     var out = [];
     tab.tracks.forEach(function (t) {
-      sheets.filter(function (s) { return t[0].test(s.getName()); }).forEach(function (s) { out = out.concat(trackRows_(readTabMainRules_(url, s.getName()), t[1])); });
+      sheets.filter(function (s) { return t[0].test(s.getName()); }).forEach(function (s) { out = out.concat(trackRows_(trackTab_(s), t[1])); });
     });
     return out;
   }
   var sh = sheets.filter(function (s) { return tab.find.test(s.getName()); })[0] || sheets[0], rows = readTabMainRules_(url, sh.getName());
   return tab.people ? peopleRows_(rows, url) : rows;
 };
+// Reads a track tab. In the schools form the fifth member's email is headed "Member 4": a repeated heading takes the number of the column before it.
+function trackTab_(sh) {
+  var v = sh.getDataRange().getValues(); if (!v.length) return [];
+  var h = v.shift().map(function (x) { return String(x).split('|')[0].trim(); }), seen = {}, num = function (x) { return (String(x || '').match(/^member\s*(\d+)/i) || [])[1]; };
+  h = h.map(function (x, i) { var n = num(x), b = i ? num(h[i - 1]) : ''; if (seen[x] && n && b && b !== n) x = x.replace(/^(member\s*)\d+/i, '$1' + b); seen[x] = true; return x; });
+  return v.map(function (r) { var o = {}; h.forEach(function (k, i) { o[k] = cellStr_(r[i]); }); return o; }).filter(function (o) { return h.some(function (k) { return o[k].trim() !== ''; }); });
+}
 // Any of the track tabs → the same columns for all of them.
 function trackRows_(rows, track) {
   if (!rows.length) return [];
