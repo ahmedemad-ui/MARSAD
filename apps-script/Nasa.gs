@@ -3,7 +3,7 @@
 // they are read when needed, sent only to NASA's site, and never saved, logged or shown here. Its link is in Settings → NASA.
 // Kept per person: city, team, 18 or older, project submitted, status, in person / virtual, country, date.
 // Never kept: names, emails, anything about parents. Never touches verify_() or CLIENT_ID.
-var NASA_API = 'https://api.spaceappschallenge.org/graphql', NASA_HOURS = 3;
+var NASA_API = 'https://api.spaceappschallenge.org/graphql', NASA_HOURS = 6;
 var NASA_HEADS = ['Year', 'City', 'Team Name', 'Age', 'Project Submitted', 'Status', 'Type', 'Country', 'Date'];
 var NASA_NONE = /^(n\s*\/?\s*a|none|null|-+)?$/i;
 var NASA_LOCATIONS = 'query Locations($first: Int!, $q: String) { locations(first: $first, q: $q) { edges { node { id title country eventName } } } }';
@@ -113,7 +113,7 @@ config_ = function (id) {
 // Runs by itself every few hours, on Google's side: no computer has to be open.
 function nasaAuto() { if (getSettings_('nasa').nasaAccounts) nasaPull_(); return 'ok'; }
 function nasaTimer_() {
-  if (ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'nasaAuto'; })) return;
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'nasaAuto') ScriptApp.deleteTrigger(t); }); // one timer only, at the hours written above
   ScriptApp.newTrigger('nasaAuto').timeBased().everyHours(NASA_HOURS).create();
 }
 

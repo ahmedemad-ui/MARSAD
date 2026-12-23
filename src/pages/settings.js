@@ -67,7 +67,7 @@ export function renderSettings(root) {
 
           ${p.id === 'nasa' ? `<fieldset class="set-sec nasa-sec"><legend>Automatic update from NASA’s site</legend>
             <div class="set-grid"><label class="wide">Accounts sheet link (City, Username, Password)<input type="url" name="nasaAccounts" value="${esc(s.nasaAccounts || '')}" placeholder="https://docs.google.com/spreadsheets/…"></label></div>
-            <p class="fine">MARSAD signs in to each city and brings the registrations every 3 hours, even when MARSAD is closed. The passwords stay in your sheet only. Share that sheet with nobody who does not need it.</p>
+            <p class="fine">MARSAD signs in to each city and brings the registrations every 6 hours, even when MARSAD is closed. The passwords stay in your sheet only. Share that sheet with nobody who does not need it.</p>
             <p class="lg-btns"><button class="ghost nasa-now" type="button">Save and update now</button><span class="saved" role="status"></span></p><ul class="lg-list nasa-list"></ul>
           </fieldset>` : ''}
           <fieldset class="set-sec"><legend>Targets, Dates${p.kind === 'robotics' ? ' &amp; Kits' : ''}</legend>

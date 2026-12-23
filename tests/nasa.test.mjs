@@ -15,7 +15,7 @@ g.UrlFetchApp.fetch = (url, o) => {
   const all = DB[id] || [], from = +(v.after || 0), part = all.slice(from, from + v.first); if (short && who === 'Dubai' && from) return back({ data: { localEventRegistrations: { totalCount: all.length, pageInfo: { endCursor: '', hasNextPage: false }, edges: [] } } });
   return back({ data: { localEventRegistrations: { totalCount: all.length, pageInfo: { endCursor: String(from + part.length), hasNextPage: from + part.length < all.length }, edges: part.map(node => ({ node })) } } });
 };
-let timers = []; g.ScriptApp.getProjectTriggers = () => timers.map(f => ({ getHandlerFunction: () => f })); g.ScriptApp.newTrigger = f => ({ timeBased: () => ({ everyHours: n => ({ create: () => timers.push(f) }) }) });
+let timers = []; g.ScriptApp.getProjectTriggers = () => timers.map(f => ({ getHandlerFunction: () => f })); g.ScriptApp.deleteTrigger = t => { timers = timers.filter(f => f !== t.getHandlerFunction()); }; g.ScriptApp.newTrigger = f => ({ timeBased: () => ({ everyHours: n => ({ create: () => timers.push(f) }) }) });
 ok(/Paste the link/.test(post({ action: 'nasaPull' }).error), 'no accounts sheet yet: a clear message');
 setting('nasa', { nasaAccounts: acc.getUrl() });
 let r = post({ action: 'nasaPull' }); post({ action: 'nasaPull' });

@@ -845,6 +845,12 @@ export function renderProject(root, id) {
 
     if (p.governorates === 'details') parts.push(qcard({ q: 'Teams by governorate', desc: 'Egyptian teams. Arabic or English spellings are matched to one name.', body: rows(data.byGovernorate, { drill: 'gov', empty: robo ? 'No paid teams yet.' : 'No registrations yet.' }) }));
     if (!p.flex && data.byCountry && Object.keys(data.byCountry).length) parts.push(qcard({ q: 'Teams by country', desc: 'Where paid teams registered from.', body: rows(data.byCountry, { drill: 'country' }) }));
+    if (p.id === 'nasa') parts.push(qcard({ q: 'How do we count NASA?', desc: 'The rules, the same every year.', body: `<ul class="list plain">${[
+      'Parent’s name and email are “N/A”: the person is 18 or older. This is normal, nothing is missing.',
+      'Parent’s email is written: the person is under 18.',
+      'Team name is “N/A”: the person does not continue with us, but still counts in the total number of people.',
+      'A team counts once in its city, however many people are in it.',
+      'All four cities (Sharjah, Al Ain, Muscat, Dubai) are added together.'].map(x => `<li><span>${x}</span></li>`).join('')}</ul>` }));
     parts.push(qcard({ q: 'Data checks', desc: 'Things to clean in the sheet.', body: `<ul class="list">
       ${data.matching ? `<li><span>Approved teams matched for sure (${esc((data.matching.keys || []).join(' + '))})</span><b>${num(data.matching.sure)}</b></li>
       <li class="drill" role="button" tabindex="0" data-drill="review"><span>Approved teams to check by hand${data.matching.review && !me.viewer ? RV_DOT : ''}</span><b class="${data.matching.review ? 'warnt' : ''}">${num(data.matching.review)}</b></li>
