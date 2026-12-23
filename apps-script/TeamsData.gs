@@ -56,8 +56,10 @@ function teamsData_(id) {
   rows.forEach(function (r) {
     var team = String(r[cc.team] || '').trim(), k = normName_(team); if (!k || seen[k]) return; seen[k] = true;
     var to = []; mailCols.forEach(function (x) { var e = String(r[x] || '').trim(); if (!emailProblem_(e) && to.map(normEmail_).indexOf(normEmail_(e)) < 0) to.push(e); });
-    if (!to.length && done[k]) ['1st', '2nd', '3rd'].forEach(function (w) { var e = (mails[k] || {})[w]; if (e && !emailProblem_(e) && to.map(normEmail_).indexOf(normEmail_(e)) < 0) to.push(e); });
-    if (to.length) out.teams.push({ key: k, team: team, country: cc.country ? String(r[cc.country] || '').trim() : '', to: to[0], cc: to.slice(1), sent: sentOf(TD_MAILS, k) });
+    var bad = tdBad_(r, heads);
+    // Somebody's address is wrong: the ones the team wrote later in the teams data form are used too.
+    if ((bad.length || !to.length) && done[k]) ['1st', '2nd', '3rd'].forEach(function (w) { var e = (mails[k] || {})[w]; if (e && !emailProblem_(e) && to.map(normEmail_).indexOf(normEmail_(e)) < 0) to.push(e); });
+    out.teams.push({ key: k, team: team, country: cc.country ? String(r[cc.country] || '').trim() : '', to: to, bad: bad, sent: sentOf(TD_MAILS, k) });
     if (done[k]) return;
     if (!to.length) { out.noMail.push(team); return; }
     var l = log['form|' + k]; out.waiting.push({ key: k, team: team, to: to[0], cc: to.slice(1), sent: l ? l.on : '', times: l ? l.times : 0 });
@@ -90,6 +92,17 @@ function feedback_(id) {
     if (qs.length) out.seasons.push({ year: y ? 2000 + +(y[1] || y[2]) : 0, answers: v.length, questions: qs });
   });
   out.seasons.sort(function (a, b) { return b.year - a.year; });
+  return out;
+}
+// Members of one team we cannot be sure to reach by email: name, what is written, why, and the mobile to call.
+function tdBad_(r, heads) {
+  var out = [];
+  for (var i = 1; i <= 12; i++) {
+    var pick = function (re) { var h = heads.filter(function (x) { return new RegExp('^member\\s*' + i + '\\b.*' + re, 'i').test(x); })[0]; return h ? String(r[h] == null ? '' : r[h]).trim().replace(/^'/, '') : ''; };
+    var name = pick('name'), mail = pick('e-?mail'), tel = pick('(phone|mobile)'); if (!name && !mail && !tel) continue;
+    var why = emailProblem_(mail); if (!why && (/@(gmial|gmai|gamil|gmil|gnail|gmaill|hotnail|hotmial|hotmai|yaho|yahooo|outlok|iclould)\./i.test(mail) || /\.(con|cmo|vom|comm|ocm|coom)$/i.test(mail))) why = 'Email looks misspelt';
+    if (why) out.push({ name: name || 'Member ' + i, email: mail, why: why, phone: tel });
+  }
   return out;
 }
 var TD_TRAVEL = 'Teams & Flights';

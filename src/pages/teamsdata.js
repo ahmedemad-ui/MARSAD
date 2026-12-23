@@ -48,7 +48,7 @@ export function openTeamsMail({ id, kind, data, done = '', onDone }) {
   const all = kind === 'fix' ? data.fix.filter(x => x.to) : data.waiting, year = seasonYear(done), by = session()?.name || session()?.email || '', el = document.createElement('div');
   el.className = 'compose'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'td-t');
   el.innerHTML = `<div class="dw-veil" data-x></div><form class="cm-panel" novalidate><header><h2 id="td-t">${kind === 'fix' ? 'Ask for corrections' : 'Remind them to fill the form'}</h2><button class="ghost" type="button" data-x>Close</button></header>
-    <p class="fx-line">${kind === 'fix' ? 'Each person gets their own email with what to correct. Their teammate is in copy.' : 'Each team gets one email. All its members are in copy.'} Untick anyone who should not get it.</p>
+    <p class="fx-line">${kind === 'fix' ? 'Each person gets their own email with what to correct. Their teammate is in copy.' : 'Each team gets one email, sent to all its members.'} Untick anyone who should not get it.</p>
     <ul class="td-pick">${all.map((x, i) => `<li><label class="check"><input type="checkbox" value="${i}" checked> ${esc(kind === 'fix' ? `${x.name} · ${x.team}` : x.team)}${x.sent ? ` <span>already sent ${esc(x.sent)}</span>` : ''}</label></li>`).join('')}</ul>
     <div class="cm-row fx-date"><label for="td-d">Deadline</label><input id="td-d" type="date" min="${new Date().toISOString().slice(0, 10)}"></div><p class="fine">Optional. Leave it empty and the email says “as soon as you can”.</p>
     <iframe class="cm-frame fx-prev" id="td-p" title="How the email looks" sandbox=""></iframe>
@@ -66,7 +66,7 @@ export function openTeamsMail({ id, kind, data, done = '', onDone }) {
       await askGoogle();
       for (const x of list) {
         btn.textContent = `Sending ${sent.length + 1} of ${list.length}…`;
-        try { await sendHtmlEmail({ to: [x.to], cc: x.cc, subject: teamsSubject(kind, year), html: mail(x) }); sent.push({ key: x.key, team: x.team }); }
+        try { await sendHtmlEmail({ to: kind === 'fix' ? [x.to] : [x.to, ...x.cc], cc: kind === 'fix' ? x.cc : [], subject: teamsSubject(kind, year), html: mail(x) }); sent.push({ key: x.key, team: x.team }); }
         catch (x2) { stop = x2.message; break; }
       }
       if (sent.length) { btn.textContent = 'Saving…'; const save = () => teamsDataSent(id, kind, sent); try { await save().catch(save); } catch (x3) { stop ||= `The emails were sent, but MARSAD could not save it: ${x3.message}`; } }

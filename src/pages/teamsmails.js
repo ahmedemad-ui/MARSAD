@@ -143,12 +143,18 @@ export function textHtml(text) {
   flush(); return out.join('');
 }
 
+// Somebody whose email is wrong or missing: the mobile opens WhatsApp, and the teammates' addresses are there as a second way.
+const wa = t => { let n = String(t).replace(/[^\d+]/g, '').replace(/^00/, '+'); n = n.startsWith('+') ? n.slice(1) : /^01\d{9}$/.test(n) ? '2' + n : ''; return /^\d{9,15}$/.test(n) ? `https://wa.me/${n}` : ''; };
+export const badHtml = x => `<ul class="tm-bad">${x.bad.map(b => { const u = wa(b.phone); return `<li><b>${esc(b.name)}</b> <span>${esc(x.team)}</span><br>${esc(b.why)}${b.email ? `: ${esc(b.email)}` : ''}<br>${b.phone ? `Mobile: ${u ? `<a href="${u}" target="_blank" rel="noopener">${esc(b.phone)}</a>` : esc(b.phone)}` : 'No mobile written'}${x.to.filter(e => e !== b.email).length ? ` · Teammate: ${x.to.filter(e => e !== b.email).map(esc).join(', ')}` : ' · No other email in this team'}</li>`; }).join('')}</ul>`;
+
 export function mailsCardBody(d) {
   if (!d) return '<p class="fine">Reading the teams…</p>';
   if (d.error) return `<p class="err">✕ ${esc(d.error)}</p>`;
-  const line = f => { const l = d.teams || [], s = l.filter(x => x.sent?.[f.kind]).length, w = 'teams'; return !s ? 'Not sent' : s === l.length ? `Sent to all ${num(s)} ${w}` : `Sent to ${num(s)} of ${num(l.length)} ${w}`; };
+  const line = f => { const l = (d.teams || []).filter(x => x.to.length), s = l.filter(x => x.sent?.[f.kind]).length, w = 'teams'; return !s ? 'Not sent' : s === l.length ? `Sent to all ${num(s)} ${w}` : `Sent to ${num(s)} of ${num(l.length)} ${w}`; };
+  const off = (d.teams || []).filter(x => x.bad.length);
   return `<ol class="td-list tm-list">${FINALS.map((f, i) => `<li><div><b>${i + 1}. ${esc(f.name)}</b><span class="of">${esc(f.when)}</span></div><div class="td-tag"><span class="of">${line(f)}</span><button class="ghost" type="button" data-tm="${f.kind}">Open</button></div></li>`).join('')}</ol>
-    ${d.notYet ? `<p class="fine">You can prepare the texts now. Sending opens when the teams of ${d.notYet} pass filtration.</p>` : ''}`;
+    ${d.notYet ? `<p class="fine">You can prepare the texts now. Sending opens when the teams of ${d.notYet} pass filtration.</p>` : ''}
+    ${off.length ? `<h4 class="td-h">People to reach by phone</h4><p class="fine">Their email is wrong or missing, so an email may not reach them. The rest of the team still gets it.</p>${off.map(badHtml).join('')}` : ''}`;
 }
 
 const MAX_PDF = 3 * 1024 * 1024; // all the PDFs of one email: Gmail takes this size in one request
@@ -170,7 +176,7 @@ export function openFinalsMail({ id, kind, data, done = '', onDone }) {
   const first = { subject: F.subject, text: F.text }, saved = { ...first, ...(data.mails?.[kind] || {}) }; let files = [], one = null;
   el.className = 'compose'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'tm-t');
   el.innerHTML = `<div class="dw-veil" data-x></div><form class="cm-panel tm-panel" novalidate><header><h2 id="tm-t">${esc(F.name)}</h2><button class="ghost" type="button" data-x>Close</button></header>
-    <div class="cm-row tm-to"><label for="tm-w">Send to</label><select id="tm-w">${ticket ? '<option value="">Choose a team</option>' : `<option value="all">All the teams that passed (${num(all.length)})</option>`}${all.map((x, i) => `<option value="${i}">${esc(x.team)}${x.sent?.[kind] ? ' · already sent' : ''}</option>`).join('')}</select></div>
+    <div class="cm-row tm-to"><label for="tm-w">Send to</label><select id="tm-w">${ticket ? '<option value="">Choose a team</option>' : `<option value="all">All the teams that passed (${num(all.filter(x => x.to.length).length)})</option>`}${all.map((x, i) => `<option value="${i}">${esc(x.team)}${x.sent?.[kind] ? ' · already sent' : ''}</option>`).join('')}</select></div>
     <div id="tm-who"></div>
     <div class="cm-row tm-sub"><label for="tm-s">Subject</label><input id="tm-s" maxlength="200" value="${esc(saved.subject)}"></div>
     <label class="tm-lab" for="tm-m">Text</label><textarea id="tm-m" rows="13" dir="auto">${esc(saved.text)}</textarea>
@@ -184,11 +190,11 @@ export function openFinalsMail({ id, kind, data, done = '', onDone }) {
   const who = () => {
     const v = $('#tm-w').value, tag = x => { const t = x.sent?.[kind]; return (kind === 'win' ? ` <span>${x.country ? `${esc(x.country)}, we cover ${travelers(x)}` : 'No country in the sheet: we cover 1'}</span>` : '') + (t ? ` <span>already sent ${esc(t.on)}</span>` : ''); }; files = []; one = v === 'all' || v === '' ? null : all[+v];
     $('#tm-who').innerHTML = !all.length ? `<p class="fine">${data.notYet ? `The teams of ${data.notYet} appear here after they pass filtration.` : 'No team passed filtration yet.'}</p>`
-      : one ? `<div class="tm-one"><ul>${[one.to, ...one.cc].map(e => `<li>${esc(e)}</li>`).join('')}</ul>${tag(one)}${ticket ? '<label class="ghost tm-file"><input type="file" accept="application/pdf,.pdf" multiple id="tm-f"><em>Attach the tickets (PDF)</em></label>' : ''}</div>`
-      : v === 'all' ? `<ul class="td-pick tm-pick">${all.map((x, i) => `<li><label class="check"><input type="checkbox" value="${i}" ${x.sent?.[kind] ? '' : 'checked'}> ${esc(x.team)}${tag(x)}</label></li>`).join('')}</ul><p class="fine">Each team gets its own email, with all its members in copy.</p>`
+      : one ? `<div class="tm-one"><ul>${one.to.map(e => `<li>${esc(e)}</li>`).join('') || '<li>No valid email in this team</li>'}</ul>${tag(one)}${ticket && one.to.length ? '<label class="ghost tm-file"><input type="file" accept="application/pdf,.pdf" multiple id="tm-f"><em>Attach the tickets (PDF)</em></label>' : ''}</div>${one.bad.length ? badHtml(one) : ''}`
+      : v === 'all' ? `<ul class="td-pick tm-pick">${all.map((x, i) => `<li><label class="check"><input type="checkbox" value="${i}" ${x.sent?.[kind] || !x.to.length ? '' : 'checked'} ${x.to.length ? '' : 'disabled'}> ${esc(x.team)}${tag(x)}${x.bad.length ? ` <span class="warn">${num(x.bad.length)} wrong ${x.bad.length === 1 ? 'email' : 'emails'}</span>` : ''}</label></li>`).join('')}</ul><p class="fine">Each team gets its own email, sent to all its members.</p>`
       : '<p class="fine">Choose the team, then attach its tickets: one PDF or more.</p>';
   };
-  const picked = () => one ? (ticket && !files.length ? [] : [{ ...one, files }]) : [...el.querySelectorAll('.tm-pick input:checked')].map(i => all[+i.value]);
+  const picked = () => one ? (!one.to.length || (ticket && !files.length) ? [] : [{ ...one, files }]) : [...el.querySelectorAll('.tm-pick input:checked')].map(i => all[+i.value]);
   const vals = x => ({ 'team name': x.team, year: String(year), 'what we cover': covered(x), 'form link': data.form, 'survey link': data.survey });
   const make = x => { const v = vals(x), t = fill($('#tm-m').value, v); return { subject: `${fill($('#tm-s').value.trim(), v)} · Arab FinTech Challenge ${year}`.replace(/(Arab FinTech Challenge) · \1/, '$1'), html: mailShell(textHtml(t), year, by), left: [...(kind === 'win' && !$('#tm-m').value.toLowerCase().includes(COVER) ? [COVER] : []), ...missing(fill($('#tm-s').value, v) + '\n' + t)] }; };
   const sample = () => one || all[0] || { team: 'Sample Team' };
@@ -229,7 +235,7 @@ export function openFinalsMail({ id, kind, data, done = '', onDone }) {
       await askGoogle(); await store();
       for (const x of list) {
         btn.textContent = `Sending ${sent.length + 1} of ${list.length}…`; const m = make(x);
-        try { await sendHtmlEmail({ to: [x.to], cc: x.cc || [], subject: m.subject, html: m.html, files: x.files || [] }); sent.push({ key: x.key, team: x.team }); } catch (y) { stop = y.message; break; }
+        try { await sendHtmlEmail({ to: x.to, subject: m.subject, html: m.html, files: x.files || [] }); sent.push({ key: x.key, team: x.team }); } catch (y) { stop = y.message; break; }
       }
       if (sent.length) { btn.textContent = 'Saving…'; const save = () => teamsDataSent(id, kind, sent); try { await save().catch(save); } catch (y) { stop ||= `The emails were sent, but MARSAD could not save it: ${y.message}`; } }
     } catch (x) { stop = x.message; }

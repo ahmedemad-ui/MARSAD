@@ -791,7 +791,7 @@ export function renderProject(root, id) {
     if (p.id === 'nasa') parts.push(sheetCard());
     if (p.teamsForm) parts.push(qcard({ q: 'Teams data & passports', cls: 'wide td-card', desc: 'The form for the teams that passed: idea, logo, passports and visa photos.', body: `<div id="td-body">${teamsCardBody(tdData)}</div>`,
       info: 'A team is “still to answer” when its name is in After filtration and not in the form answers. The passport checks come from the “Passport check” tab of the answers sheet. Passport numbers and scans stay in that sheet.' }), qcard({ q: 'Emails to the teams', cls: 'wide', desc: 'The emails of the finals, in order. Open one, edit the text, then send it from your Gmail.', body: `<div id="tm-body">${mailsCardBody(tdData)}</div>`,
-      info: 'Every team that passed filtration gets its own email, with all its members in copy. The ticket goes to one team at a time, with the PDFs you attach. They are sent by your Gmail and are not kept in MARSAD.' }));
+      info: 'Every team that passed filtration gets its own email, sent to all its members. The ticket goes to one team at a time, with the PDFs you attach. They are sent by your Gmail and are not kept in MARSAD.' }));
     // 1. Teams pipeline & Teams interested first
     if (p.pipeline) {
       const pl = data.pipeline || [], waiting = pl.filter(x => !x.registered);
