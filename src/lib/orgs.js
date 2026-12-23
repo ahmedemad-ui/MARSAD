@@ -203,3 +203,33 @@ export function orgTakeaway(rank, kind = 'universities') {
   }
   return `${top.name} leads with ${fmt(top.n)} teams; the top 10 ${kind} brought ${top10Pct}% of the ${fmt(rank.total)} ${kind === 'schools' ? 'school' : 'university'} teams.`;
 }
+
+// ---------- the UAE: the same Top 10 as Egypt's universities and schools ----------
+// One school written in many ways is one school: small words, spaces and spelling do not matter. The place is the emirate its teams registered from.
+const UAE_NAMES = [['Applied Technology Schools (ATS)', /\bats\b|applied tech|^technology schools?\b/], ['Al Muniae Boys School', /muniae/], ['Sheikh Saud Bin Saqr Charity School', /saud bin saqr/], ['Global Indian School', /global indian/], ['Dubai National School', /dubai national/], ['Abu Dhabi University', /^adu$|^abu dhabi uni/], ['American University of Sharjah', /^american uni\w* of sharjah/], ['GEMS United Indian School', /gems united indian/]];
+const uaeKey = k => k.replace(/\bboy s\b/g, 'boys').replace(/\bacadmey\b/g, 'academy').replace(/\b(the|schools?|private|for|of)\b/g, ' ').replace(/\s+/g, '');
+const nice = s0 => { const s = String(s0).replace(/acadmey/gi, 'Academy'); return (/[a-z]/.test(s) ? String(s) : String(s).replace(/[A-Z]{4,}/g, w => w.toLowerCase())).trim().replace(/\s+/g, ' ').replace(/\b([a-z])([a-z']*)/g, (_, a, b) => (/^(of|for|and|in|bin)$/.test(a + b) ? a + b : a.toUpperCase() + b)); };
+export function placeOrgName(t) {
+  const k = cleanKey(t?.org); if (!k || k.length < 3 || /^(none|na|n a|null|test|testing|\d+)$/.test(k)) return null;
+  const rule = UAE_NAMES.find(([, re]) => re.test(k)); return rule ? { key: rule[0], name: rule[0] } : { key: uaeKey(k) || k, name: nice(t.org) };
+}
+/** What the team wrote decides: technology schools (ATS) have grad projects too and are right to register there (Ahmed, Dec 23).
+    They stay in the Grad Projects track and its target; only the Top 10 lists put a school with the schools. */
+const SCHOOL = /school|\bats\b/, UNI = /univ|colleg|institut|polytech|^adu$|جامع|كلي/;
+export function placeOrgKind(t) {
+  if (t.track === 'High Schools') return placeOrgName(t) ? 'school' : 'review';
+  if (t.track !== 'Grad Projects') return '';
+  const s = String(t.org || '').toLowerCase().trim();
+  return SCHOOL.test(s) ? 'school' : UNI.test(s) ? 'university' : 'review';
+}
+const wantKind = track => (track === 'Grad Projects' ? 'university' : 'school');
+export const placeOrgTeams = (teams = [], track, key) => teams.filter(t => placeOrgKind(t) === wantKind(track) && placeOrgName(t)?.key === key);
+/** Under each Top 10: where the grad projects of technology schools are counted, so the two lists add up. */
+export const placeOrgTakeaway = (rank, kind) => orgTakeaway(rank, kind) + (!rank.moved || !rank.total ? '' : kind === 'schools' ? ` ${rank.moved} of these teams are Grad Projects from technology schools.` : ` Technology schools brought ${rank.moved} more Grad Projects teams; they are in the schools list.`);
+export function placeOrgRanking(teams = [], track) {
+  const kind = wantKind(track), unclear = teams.filter(t => t.track === track && placeOrgKind(t) === 'review'), scoped = teams.filter(t => placeOrgKind(t) === kind), by = new Map(), review = { name: 'Needs review', gov: '', n: unclear.length };
+  for (const t of scoped) { const o = placeOrgName(t); if (!o) continue; const c = by.get(o.key) || { key: o.key, n: 0, names: {}, at: {} }; c.n++; c.names[o.name] = (c.names[o.name] || 0) + 1; if (t.country) c.at[t.country] = (c.at[t.country] || 0) + 1; by.set(o.key, c); }
+  const named = [...by.values()].map(c => { const at = Object.entries(c.at).sort((a, b) => b[1] - a[1]); return { key: c.key, n: c.n, name: Object.entries(c.names).sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0][0], gov: at.length ? (at[0][1] / c.n >= .6 ? at[0][0] : `${at.length} emirates`) : '' }; }).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  const top10 = named.slice(0, 10), rest = named.slice(10);
+  return { total: scoped.length + (kind === 'school' ? unclear.length : 0), moved: teams.filter(t => t.track === 'Grad Projects' && placeOrgKind(t) === 'school').length, named, top10, rest, restCount: rest.length, restTeams: rest.reduce((s, r) => s + r.n, 0), review };
+}

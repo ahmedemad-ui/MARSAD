@@ -5,6 +5,8 @@
 // anything inferred (a holiday) is labelled "Possible reason". Ahmed, Dec 13: the registration hour does not matter, so it is not used. When the teams of a day
 // don't point to one school, supervisor, governorate, track or source, the card says so plainly.
 
+import { placeOrgName } from './orgs.js';
+
 const n = x => (x ?? 0).toLocaleString('en');
 const pc = (a, b) => (b ? Math.round(a / b * 100) : 0);
 const norm = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -41,7 +43,8 @@ export function highDays(p, data, days, m = {}, setNum = null) {
   const total = days.reduce((s, d) => s + d[1], 0);
   const avg = days.length ? total / days.length : 0;
   const need = fromSettings ? Math.round(+setNum) : Math.max(floor, Math.ceil(2 * avg));
-  const teams = (data.lists?.teams || []).filter(t => t.paid !== false && t.date);
+  let teams = (data.lists?.teams || []).filter(t => t.paid !== false && t.date);
+  if (p.id === 'iot-ae') teams = teams.map(t => ({ ...t, org: placeOrgName(t)?.name || '' }));
   const inWindow = new Set(days.map(d => d[0]));
   const all = teams.filter(t => inWindow.has(t.date));
   const share = (list, keyOf, label) => { const k = norm(label); const c = list.filter(t => norm(keyOf(t)) === k).length; return pc(c, list.length); };
@@ -57,13 +60,13 @@ export function highDays(p, data, days, m = {}, setNum = null) {
     // 1–3. Place first, then the people inside it (Ahmed, Dec 13: "4 from Fayoum, 3 of them registered by Ola").
     // A governorate is named when it brought several teams and it is above its share on the other days, or a
     // supervisor or school inside it explains part of it. Supervisors and schools outside a named governorate follow.
-    const govOk = t => t.governorate && t.governorate !== 'Needs review';
+    const at = t => (p.flex ? t.country : t.governorate), govOk = t => at(t) && !/^(needs review|not given)$/i.test(at(t)); // Egypt: governorate · UAE: emirate · NASA: city · FinTech: country
     const supKey = t => t.email || t.supervisor, supLabel = t => t.supervisor || t.email;
     const othersG = rest.filter(govOk), shown = new Set();
-    groups(day.filter(govOk), t => t.governorate).filter(g => several(g.n)).slice(0, 3).forEach(g => {
-      const inG = day.filter(t => govOk(t) && norm(t.governorate) === norm(g.label));
+    groups(day.filter(govOk), t => at(t)).filter(g => several(g.n)).slice(0, 3).forEach(g => {
+      const inG = day.filter(t => govOk(t) && norm(at(t)) === norm(g.label));
       const sups = groups(inG, supKey, supLabel).filter(x => x.n >= 2), orgs = groups(inG, t => t.org).filter(x => x.n >= 2);
-      const usual = othersG.length >= 5 ? share(othersG, t => t.governorate, g.label) : null, above = usual == null || pc(g.n, N) > usual;
+      const usual = othersG.length >= 5 ? share(othersG, t => at(t), g.label) : null, above = usual == null || pc(g.n, N) > usual;
       if (!above && !sups.length && !orgs.length) return;
       const inner = [...sups.slice(0, 2).map(x => `${n(x.n)} of them registered by ${x.label}`), ...orgs.slice(0, 2).map(x => `${n(x.n)} of them from ${x.label}`)];
       sups.forEach(x => shown.add('s:' + norm(x.label))); orgs.forEach(x => shown.add('o:' + norm(x.label)));
@@ -76,9 +79,10 @@ export function highDays(p, data, days, m = {}, setNum = null) {
     const orgs = groups(day, t => t.org).filter(g => several(g.n) && !shown.has('o:' + norm(g.label)));
     if (orgs.length) out.push({ kind: 'school', short: orgs.slice(0, 2).map(g => `${n(g.n)} from ${g.label}`).join(' · '), text: orgs.slice(0, 3).map(g => `${n(g.n)} teams from ${g.label}`).join(' · ') + (orgs.length > 3 ? ` · ${n(orgs.length - 3)} more schools with several teams` : '') });
     // 4. One track far above its usual share (GP / STEM projects).
-    const lv = groups(day.filter(t => t.level), t => t.level);
+    const trk = t => t.level || (p.flex ? t.track : '');
+    const lv = groups(day.filter(t => trk(t)), t => trk(t));
     if (lv[0] && several(lv[0].n) && pc(lv[0].n, N) >= 70) {
-      const others = rest.filter(t => t.level), usual = share(others, t => t.level, lv[0].label);
+      const others = rest.filter(t => trk(t)), usual = share(others, t => trk(t), lv[0].label);
       if (others.length >= 5 && pc(lv[0].n, N) - usual >= 20) out.push({ kind: 'track', short: `${pc(lv[0].n, N)}% ${lv[0].label} (usually ${usual}%)`, text: `${n(lv[0].n)} of the ${n(N)} teams were ${lv[0].label === 'GP' ? 'GP (university)' : lv[0].label === 'STEM' ? 'STEM (school)' : lv[0].label} (${pc(lv[0].n, N)}%; usually ${usual}% on the other days)` });
     }
     // 5. What the teams answered to "How did you know about us?".
@@ -105,5 +109,5 @@ export function highDays(p, data, days, m = {}, setNum = null) {
   const list = sorted.filter(([, v]) => v >= need).map(day);
   const busiest = !list.length && sorted[0] && sorted[0][1] >= floor ? day(sorted[0]) : null;
   const count = Object.fromEntries(days);
-  return { why: date => reasonsOf(date, count[date] || 0), isHigh: date => (count[date] || 0) >= need, list, busiest, avg: Math.round(avg * 10) / 10, need, fromSettings, hasDetails: teams.some(t => t.org || t.supervisor || t.governorate) };
+  return { why: date => reasonsOf(date, count[date] || 0), isHigh: date => (count[date] || 0) >= need, list, busiest, avg: Math.round(avg * 10) / 10, need, fromSettings, hasDetails: teams.some(t => t.org || t.supervisor || t.governorate || (p.flex && t.country)) };
 }

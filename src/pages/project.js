@@ -13,7 +13,7 @@ import {
   saveProjectSettings, getAnalysis, peekAnalysis, peekSummary, emitSync, exportSheet
 } from '../lib/api.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num, loader } from './ui.js';
-import { bucketDays, endedSeason, withAllTracks, placesOf, realPlaces, cap, metrics, NOTES, beforeAfter, daysSinceOpen, todayIso, approvedOf, LEVEL_NAMES, speedOf, afterData, govRows, kitPlanRows, pct, genderPcts } from '../lib/insight.js';
+import { teamSizes, tracksOf, placeRows, monthsOf, firstMonth, bucketDays, endedSeason, withAllTracks, placesOf, realPlaces, cap, metrics, NOTES, beforeAfter, daysSinceOpen, todayIso, approvedOf, LEVEL_NAMES, speedOf, afterData, govRows, kitPlanRows, pct, genderPcts } from '../lib/insight.js';
 import { infographic, infographicDoc, IG_CSS } from './infographic.js';
 import { lyLines, lyLinesText } from './lyChart.js';
 import { highDays } from '../lib/highDays.js';
@@ -28,55 +28,47 @@ import { session } from '../lib/auth.js';
 import { showMessage, openReply } from './reply.js';
 import { themeArt } from './themeArt.js';
 import { logoImg } from '../lib/logos.js';
-import { orgRanking, orgTakeaway, resolveTeamOrg } from '../lib/orgs.js';
+import { orgRanking, orgTakeaway, resolveTeamOrg, placeOrgRanking, placeOrgTeams, placeOrgTakeaway } from '../lib/orgs.js';
 
 const DAY = 864e5;
 const fmtDay = s => new Date(s + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
-function rows(map, { last = {}, limit = 12, drill = '', sort = true, empty = 'No registrations yet.', cls = () => '' } = {}) {
+function rows(map, { last = {}, limit = 12, drill = '', sort = true, empty = 'No registrations yet.' } = {}) {
   const list = (sort ? Object.entries(map || {}).sort((a, b) => b[1] - a[1]) : Object.entries(map || {})).slice(0, limit);
   if (!list.length) return `<p class="ph">${empty}</p>`;
   const top = Math.max(...list.map(r => r[1]), ...Object.values(last), 1);
-  return `<ul class="hbars">${list.map(([k, v]) => `<li${drill ? ` class="drill" tabindex="0" role="button" data-drill="${drill}" data-v="${esc(k)}" aria-label="Show ${esc(k)}"` : ''}><span class="k">${esc(k)}</span><span class="t"><i${cls(k) ? ` class="${cls(k)}"` : ''} style="width:${v / top * 100}%"></i>${last[k] != null ? `<em style="left:${last[k] / top * 100}%" title="Last year ${num(last[k])}"></em>` : ''}</span><b>${num(v)}</b></li>`).join('')}</ul>`;
+  return `<ul class="hbars">${list.map(([k, v]) => `<li${drill ? ` class="drill" tabindex="0" role="button" data-drill="${drill}" data-v="${esc(k)}" aria-label="Show ${esc(k)}"` : ''}><span class="k">${esc(k)}</span><span class="t"><i style="width:${v / top * 100}%"></i>${last[k] != null ? `<em style="left:${last[k] / top * 100}%" title="Last year ${num(last[k])}"></em>` : ''}</span><b>${num(v)}</b></li>`).join('')}</ul>`;
 }
 
-// Same colours as the infographic: schools green, startups orange, the rest violet.
-const trackCls = k => (/school|under 18/i.test(k) ? 'stm' : /startup|mixed/i.test(k) ? 'org' : '');
-// Small numbers under a big one, so a short card says more beside a tall chart. Only numbers MARSAD already has.
-const facts = list => (l => (l.length ? `<div class="facts">${l.map(([v, t]) => `<div><b>${esc(v)}</b><span>${esc(t)}</span></div>`).join('')}</div>` : ''))(list.filter(x => x));
-
-// A long season: one bar a week or a month. The line above still compares the last full days.
-function dailyLong(p, days, { unit: per, list }, unit) {
-  const ended = endedSeason(p), sp = speedOf(days, unit), best = days.reduce((b, d) => (d[1] > b[1] ? d : b), ['', 0]), m = Math.max(1, ...list.map(d => d[1])), sum = list.reduce((t, d) => t + d[1], 0);
-  const mon = k => new Date(k + 'T00:00').toLocaleDateString('en-GB', { month: 'short' }), every = Math.ceil(list.length / 9);
-  const head = ended ? `<div class="spd flat"><b>Registration is closed</b><span>${num(sum)} ${unit} registered from ${fmtDay(days[0][0])} to ${fmtDay(days[days.length - 1][0])}.</span><span class="spd-sub">Best day: ${fmtDay(best[0])} (${num(best[1])})</span></div>`
-    : `<div class="spd ${sp.key}"><b>${esc(sp.label)}</b><span>${esc(sp.line)}</span><span class="spd-sub">Best day: ${fmtDay(best[0])} (${num(best[1])}) · Today so far: ${num(days[days.length - 1][1])}</span></div>`;
-  return `${head}<div class="cols lab${ended ? ' ended' : ''}" style="grid-template-columns:repeat(${list.length},minmax(0,1fr))" role="group" aria-label="${unit} per ${per}">${list.map(([a, v, z], i) => { const last = !ended && i === list.length - 1, t = per === 'month' ? mon(a) : `${fmtDay(a)} to ${fmtDay(z)}`;
-    return `<button type="button" class="drill${last ? ' today' : ''}" data-drill="day" data-v="${a}|${z}" title="${t}: ${v}" aria-label="${t}: ${v} ${unit}"><em>${v ? num(v) : ''}</em><i style="height:${Math.max(v ? 3 : 0, v / m * 78)}%"></i><small>${per === 'month' ? mon(a) : i % every === 0 ? fmtDay(a) : ''}</small></button>`; }).join('')}</div>
-    <p class="axis spd-key"><span><i class="sw"></i>${unit[0].toUpperCase() + unit.slice(1)} that ${per} (number on each bar)</span>${ended ? '' : `<span><i class="sw today"></i>This ${per} (still counting)</span>`}</p>`;
+// Like the target bar of Egypt, for a project with one target number.
+function tbar(v, target, who) {
+  const max = Math.max(v, target, 1), at = x => Math.min(100, x / max * 100);
+  return `<div class="bar rng" role="img" aria-label="${num(v)} of ${num(target)}"><i style="width:${at(v)}%"></i><em class="hi" style="left:${at(target)}%" title="Target ${num(target)} ${who}"></em></div><p class="rkey"><span><i class="hi"></i>Target ${num(target)} ${who}</span></p>`;
 }
+const monName = (k, long) => new Date(k + '-01T00:00').toLocaleDateString('en-GB', long ? { month: 'long', year: 'numeric' } : { month: 'short' });
+const monthChips = (months, cur) => `<div class="mons" role="group" aria-label="Choose a month">${months.map(x => `<button type="button" data-mon="${x.key}" class="${x.key === cur ? 'on' : ''}"${x.n ? '' : ' disabled'} aria-pressed="${x.key === cur}">${monName(x.key)} <b>${num(x.n)}</b></button>`).join('')}</div>`;
 
-function daily(p, srcData, unit = 'teams') {
-  const days = daysSinceOpen(p, srcData);
-  const hd = highDays(p, srcData, days, {}, getSettings(p.id).highDay), hiN = hd.fromSettings ? hd.need : null; // high days: a dashed line at the project's number
-  const bk = bucketDays(p, days); if (bk.unit !== 'day') return dailyLong(p, days, bk, unit);
+function daily(p, srcData, unit = 'teams', month = '') {
+  const all = daysSinceOpen(p, srcData), long = bucketDays(p, all).unit !== 'day', months = long ? monthsOf(all) : [], cur = long ? (months.some(x => x.key === month && x.n) ? month : firstMonth(p, months)) : '';
+  const days = long ? months.find(x => x.key === cur).days : all, lastDay = all[all.length - 1][0];
+  const hd = highDays(p, srcData, all, {}, getSettings(p.id).highDay), hiN = hd.fromSettings ? hd.need : null; // high days: a dashed line at the project's number
   const m = Math.max(1, hiN || 0, ...days.map(d => d[1])); // room for the line even when no day reached it
-  const peak = days.slice(0, -1).reduce((b, d) => (d[1] > b[1] ? d : b), ['', 0]);
+  const peak = all.slice(0, -1).reduce((b, d) => (d[1] > b[1] ? d : b), ['', 0]);
   const every = days.length <= 10 ? 1 : Math.ceil(days.length / 8);
-  const sp = speedOf(days, unit), today = days[days.length - 1][1];
-  const ended = endedSeason(p), sum = days.reduce((t, d) => t + d[1], 0), bestAll = days.reduce((b, d) => (d[1] > b[1] ? d : b), ['', 0]);
-  const head = ended ? `<div class="spd flat"><b>Registration is closed</b><span>${sum ? `${num(sum)} ${unit} registered from ${fmtDay(days[0][0])} to ${fmtDay(days[days.length - 1][0])}.` : ''}</span>
+  const sp = speedOf(all, unit), today = all[all.length - 1][1];
+  const ended = endedSeason(p), sum = all.reduce((t, d) => t + d[1], 0), bestAll = all.reduce((b, d) => (d[1] > b[1] ? d : b), ['', 0]);
+  const head = ended ? `<div class="spd flat"><b>Registration is closed</b><span>${sum ? `${num(sum)} ${unit} registered from ${fmtDay(all[0][0])} to ${fmtDay(lastDay)}.` : ''}</span>
       <span class="spd-sub">${bestAll[1] ? `Best day: ${fmtDay(bestAll[0])} (${num(bestAll[1])})` : ''}</span></div>` : `<div class="spd ${sp.key}"><b>${esc(sp.label)}</b><span>${esc(sp.line)}</span>
       <span class="spd-sub">${peak[1] ? `Best day: ${fmtDay(peak[0])} (${num(peak[1])}) · ` : ''}Today so far: ${num(today)}</span></div>`;
   const bars = days.map(([k, v], i) => {
-    const last = !ended && i === days.length - 1, d = new Date(k + 'T00:00');
+    const last = !ended && k === lastDay, d = new Date(k + 'T00:00');
     const newMonth = i === 0 || d.getDate() <= every; // first label of a month carries the month name
     const lbl = last ? 'Today' : (i % every === 0 ? (every === 1 || newMonth ? fmtDay(k) : String(d.getDate())) : '');
     return `<button type="button" class="drill${last ? ' today' : ''}" data-drill="day" data-v="${k}" title="${fmtDay(k)}: ${v}" aria-label="${fmtDay(k)}: ${v} ${unit}${last ? ' so far' : ''}">
       <em>${v ? num(v) : ''}</em><i style="height:${Math.max(v ? 3 : 0, v / m * 78)}%"></i><small>${lbl}</small></button>`;
   }).join('');
-  return `${head}<div class="cols lab${ended ? ' ended' : ''}" style="grid-template-columns:repeat(${days.length},minmax(0,1fr))" role="group" aria-label="${unit} per day since opening">${bars}${hiN ? `<div class="hl" style="bottom:calc(19px + ${(hiN / m * 78).toFixed(2)}%)" aria-hidden="true"><b>${num(hiN)}</b></div>` : ''}</div>
-    <p class="axis spd-key"><span><i class="sw"></i>${unit[0].toUpperCase() + unit.slice(1)} that day (number on each bar)</span>${ended ? '' : '<span><i class="sw today"></i>Today (still counting)</span>'}${hiN ? `<span><i class="sw hl"></i>Above the dashed line = a high day: ${num(hiN)} or more ${unit} that day</span>` : ''}${hiN ? '<span>Tap a day to see its teams and why</span>' : ''}</p>`;
+  return `${head}${long ? monthChips(months, cur) : ''}<div class="cols lab${long ? ' dense' : ''}${ended ? ' ended' : ''}" style="grid-template-columns:repeat(${days.length},minmax(0,1fr))" role="group" aria-label="${unit} per day since opening">${bars}${hiN ? `<div class="hl" style="bottom:calc(19px + ${(hiN / m * 78).toFixed(2)}%)" aria-hidden="true"><b>${num(hiN)}</b></div>` : ''}</div>
+    <p class="axis spd-key"><span><i class="sw"></i>${unit[0].toUpperCase() + unit.slice(1)} that day (number on each bar)</span>${ended || (long && days[days.length - 1][0] !== lastDay) ? '' : '<span><i class="sw today"></i>Today (still counting)</span>'}${hiN ? `<span><i class="sw hl"></i>Above the dashed line = a high day: ${num(hiN)} or more ${unit} that day</span>` : ''}${hiN ? '<span>Tap a day to see its teams and why</span>' : p.range || p.target?.range ? '' : `<span>Tap a day to see its ${p.flex?.who || 'teams'} and why</span>`}</p>`;
 }
 
 // "What changed after filtration?" blocks: pick 3 or 4 columns so rows come out full,
@@ -112,6 +104,17 @@ function govTable(list, limit = 30, dot = false) {
       <span class="k">${esc(g === 'Needs review' ? 'Not clear yet (needs review)' : g)}${dot && g === 'Needs review' && o.n ? RV_DOT : ''}<i class="gov-bar"><i class="gp" style="width:${(lv ? o.GP : o.n) / top * 100}%"></i>${lv ? `<i class="stm" style="width:${o.STEM / top * 100}%"></i>` : ''}</i></span>
       <b>${num(o.n)}</b>${lv ? `<span class="gp-n">${num(o.GP)}</span><span class="st-n">${num(o.STEM)}</span>` : ''}</div>`).join('')}
     ${lv ? '<p class="axis gov-key"><span><i class="sw gp"></i>GP (university)</span><span><i class="sw stm"></i>STEM (school)</span></p>' : ''}</div>`;
+}
+
+// The same table for the other projects: emirates, cities or countries, with the project's own tracks (or its people).
+function placeTable(p, list, people = null) {
+  const T = tracksOf(p).filter(x => list.some(x.of)), R = placeRows(p, list, T); if (!R.length) return '<p class="ph">No registrations yet.</p>';
+  const top = Math.max(1, ...R.map(([, o]) => o.n)), n = T.length || (people ? 1 : 0), cols = `style="--n:${n + 1};grid-template-columns:minmax(0,1fr) 4em${` ${T.some(x => x.short.length > 5) ? '5.8em' : '4.6em'}`.repeat(n)}"`;
+  return `<div class="gov-t"><div class="gov-h pt" ${cols}><span>${esc(cap(p.flex.place[0]))}</span><span>${people ? 'Teams' : 'Total'}</span>${T.length ? T.map(x => `<span>${esc(x.short)}</span>`).join('') : people ? '<span>People</span>' : ''}</div>
+    ${R.map(([g, o]) => `<div class="gov-r pt drill" ${cols} tabindex="0" role="button" data-drill="country" data-v="${esc(g)}" aria-label="Show ${esc(p.flex.who)} from ${esc(g)}">
+      <span class="k">${esc(g)}<i class="gov-bar">${T.length ? T.map((x, i) => `<i class="${x.cls}" style="width:${o.k[i] / top * 100}%"></i>`).join('') : `<i class="gp" style="width:${o.n / top * 100}%"></i>`}</i></span>
+      <b>${num(o.n)}</b>${T.length ? o.k.map(v => `<span class="gp-n">${num(v)}</span>`).join('') : people ? `<span class="gp-n">${num(people[g] || 0)}</span>` : ''}</div>`).join('')}
+    ${T.length ? `<p class="axis gov-key">${T.map(x => `<span><i class="sw ${x.cls}"></i>${esc(x.label)}</span>`).join('')}</p>` : ''}</div>`;
 }
 
 // How MARSAD filters this project, in plain words (same rules as the sheet's first page).
@@ -156,6 +159,8 @@ export function renderProject(root, id) {
   if (!p) { location.hash = '/home'; return; }
   const st = statusOf(p);
   let fbData = p.teamsForm ? peekFeedback(id) : null, fbBusy = false, tdData = null; // Teams data form: read when More details opens
+  let mon = ''; // the month on the days chart of a long season
+  const T = tracksOf(p); // GP and STEM in Egypt; the project's own tracks elsewhere
   let filSt; // the filtration sheet: open or closed (undefined = not asked yet)
   let tab = 'overview', alive = true, data = {}, me = peekMe() || { viewer: true }, aiCache = null, renderedSig = '';
   // AI analysis for new numbers: the saved one stays on screen while the new one is made in the background.
@@ -238,7 +243,7 @@ export function renderProject(root, id) {
   const afterOverviewData = () => afterData(data);
 
   // ---------- drill-downs ----------
-  const lvCol = p.kind === 'ideas' ? { ...col.track, label: 'Track (GP / STEM)' } : col.track;
+  const lvCol = p.kind === 'ideas' && !p.flex ? { ...col.track, label: 'Track (GP / STEM)' } : col.track;
   const orgCol = p.kind === 'ideas' ? { ...col.org, label: 'School / university' } : col.org;
   const baseCols = () => me.viewer ? [col.team, lvCol, col.gov, col.date] : [col.team, col.supervisor, col.phone, col.email, orgCol, lvCol];
   const sendList = (title, columns, desc = '') => ({ label: 'Send this list by email', run: list => {
@@ -299,10 +304,16 @@ export function renderProject(root, id) {
     // A day's teams, and what they have in common (Ahmed, Dec 13: tap a day on the Infographic's daily chart).
     day: v => { if (String(v).includes('|')) { const [a, z] = v.split('|'); return show(`Registered ${fmtDay(a)} to ${fmtDay(z)}`, `${UC} registered between these two days.`, scopeTeams().filter(t => t.date >= a && t.date <= z)); }
       const hd = highDays(p, data, daysSinceOpen(p, data), metrics(p, data), getSettings(p.id).highDay), r = hd.why(v);
-      const why = r.length ? ` Why: ${r.map(x => (x.possible ? 'Possible reason: ' : '') + x.text).join('. ')}.` : (hd.hasDetails ? ` They came from many places: no single school, supervisor, governorate or track stands out.` : '');
+      const why = r.length ? ` Why: ${r.map(x => (x.possible ? 'Possible reason: ' : '') + x.text).join('. ')}.` : (hd.hasDetails ? ` They came from many places: no single ${p.flex ? `${p.id === 'iot-ae' ? 'school, supervisor, ' : ''}${p.flex.place[0]}${T.length ? ' or track' : ''}` : 'school, supervisor, governorate or track'} stands out.` : '');
       return show(`Registered on ${fmtDay(v)}`, `${UC} that day${hd.fromSettings && hd.isHigh(v) ? ` · a high day (${num(hd.need)}+ ${U} a day)` : ''}.${why}`, scopeTeams().filter(t => t.date === v)); },
     track: v => show(`${v} category`, `${UC} in this category.`, scopeTeams().filter(t => t.track === v)),
     level: v => show(`${LEVEL_NAMES[v] || v} teams`, `${UC} in this track.`, scopeTeams().filter(t => t.level === v)),
+    trk: k => { const x = T.find(y => y.key === k); if (x) show(x.label, `${UC} in ${x.label}.`, scopeTeams().filter(x.of)); },
+    porg: v => { const [k, o] = String(v).split('|'), list = placeOrgTeams(scopeTeams(), k, o), r = placeOrgRanking(scopeTeams(), k).named.find(x => x.key === o); show(r?.name || o, `${UC} from ${r?.name || o}${r?.gov ? ` (${r.gov})` : ''}.`, list); },
+    porgall: k => { const x = T.find(y => y.key === k), rank = placeOrgRanking(scopeTeams(), k), kind = x?.one === 'university' ? 'universities' : 'schools';
+      openDrawer({ title: `All ${kind}`, desc: `Every ${x?.one || 'school'} with its number of teams. Tap a name to see its teams.`, rows: rank.named.map((r, i) => ({ idx: i + 1, name: r.name, key: r.key, gov: r.gov || '—', n: r.n })), actions: [],
+        columns: [{ key: 'idx', label: '#', cls: 'nowrap' }, { key: 'name', label: cap(x?.one || 'school'), html: r => `<button class="link org-row-btn" type="button" data-porg-pick="${esc(k + '|' + r.key)}">${esc(r.name)}</button>`, text: r => r.name }, { key: 'gov', label: 'Emirate' }, { key: 'n', label: 'Teams', cls: 'nowrap', html: r => `<b>${num(r.n)}</b>`, text: r => r.n }],
+        onClick: e => { const b = e.target.closest('[data-porg-pick]'); if (b) DRILLS.porg(b.dataset.porgPick); } }); },
     approved: () => show('Passed filtration', `${WC} approved after filtration.`, approvedOf(data)),
     gov: v => {
       const list = scopeTeams().filter(t => t.governorate === v);
@@ -463,6 +474,7 @@ export function renderProject(root, id) {
     });
   }
 
+  root.addEventListener('click', e => { const b = e.target.closest('[data-mon]'); if (!b) return; mon = b.dataset.mon; const y = scrollY; draw(); scrollTo(0, y); root.querySelector(`[data-mon="${mon}"]`)?.focus({ preventScroll: true }); });
   root.addEventListener('click', e => { const d = e.target.closest('[data-drill]'); if (d && DRILLS[d.dataset.drill]) DRILLS[d.dataset.drill](d.dataset.v); });
   root.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('li[data-drill]')) { e.preventDefault(); e.target.click(); } });
 
@@ -471,11 +483,8 @@ export function renderProject(root, id) {
     // Last year is compared only over the first N days of registration (its own card below). Last year's final count
     // is never shown on target bars (Ahmed, Dec 12): comparing a season's first days with last season's end misleads.
     const full = metrics(p, data), last = null;
-    const topTrack = Object.entries(srcData.byTrack || {}).sort((a, b) => b[1] - a[1])[0];
+    const F0 = p.flex || {}, topTrack = Object.entries(srcData.byTrack || {}).sort((a, b) => b[1] - a[1])[0];
     const cards = [];
-    const flexFacts = !p.flex || filtered ? '' : facts([data.people && !data.peopleByPlace ? [num(data.people), 'people'] : null, realPlaces(data.byCountry).length ? [num(realPlaces(data.byCountry).length), p.flex.place[1]] : null,
-      data.funnel?.[1] ? [num(data.funnel[1].n), 'passed filtration'] : null, data.peopleByPlace ? [num(data.people), 'people'] : null, data.submitted != null ? [num(data.submitted), 'submitted a project'] : null]);
-
     if (m.range) {
       const R = m.range, P = R.parts;
       cards.push(qcard({ q: filtered ? 'How many approved teams, against the target?' : 'How close is the total to the target?', desc: `${filtered ? 'Teams that passed filtration' : 'All registered teams'} against this year’s target of ${num(R.low)} to ${num(R.high)} teams (GP ${P.GP[0]}–${P.GP[1]} teams + STEM ${P.STEM[0]}–${P.STEM[1]} teams).`,
@@ -491,16 +500,21 @@ export function renderProject(root, id) {
       });
       const su = m.byLevel?.Startups || 0;
       if (su) cards.push(qcard({ q: filtered ? 'How many startups are approved?' : 'How many startups registered?', desc: `${filtered ? 'Startups that passed filtration' : 'Registered startups'}. They count in the total and have no target of their own.`, body: `${big(num(su), 'level', '', 'Startups')}<span class="of">${su === 1 ? 'startup' : 'startups'}</span>`, info: 'Startups are not filtered by the kind of project. The other rules apply.' }));
-    } else if (p.flex && !m.target) {
-      const F = p.flex;
-      cards.push(qcard({ q: filtered ? `How many ${F.who} passed?` : `How many ${F.who} registered?`, desc: filtered ? `${cap(F.who)} that passed filtration.` : `Every ${F.one} counted once.`,
-        body: `${big(num(v), 'teams')}<span class="of">${filtered ? `${pct(v, data.teams)}% of the ${num(data.teams)} registered ${F.who}` : F.who}</span>${filtered ? bar(v, data.teams) : flexFacts}`,
-        info: 'Test registrations and repeated registrations are removed.' }));
     } else {
-      cards.push(qcard({ q: filtered ? 'How many approved teams, against the target?' : 'Are we on target?', desc: `${filtered ? 'Approved teams' : UC} against this year’s target.${last ? ' White mark = last year.' : ''}`,
-        body: `${big(num(v), 'teams')}<span class="of">${m.target ? `of ${num(m.target)} target · ${pct(v, m.target)}%${v < m.target ? ` · ${num(m.target - v)} to go` : ' · target reached'}` : U}</span>${m.target ? bar(v, m.target, last) : ''}${!filtered && m.promised ? `<p class="of">+ ${num(m.promised)} promised teams. If they all register: <b>${num(v + m.promised)}</b> teams (${m.coveragePct}% of the target)</p>` : ''}${filtered ? '' : p.flex ? flexFacts : robo ? facts([[num(v + (data.pending || 0)), 'registered in all'], [num(data.pending || 0), 'waiting to pay'], m.weeksLeft != null ? [num(m.weeksLeft), m.weeksLeft === 1 ? 'week left' : 'weeks left'] : null]) : ''}`,
-        info: `${robo ? 'A team counts when its Order ID is a number (0 with voucher counts; "Ordered" is pending).' : 'Every unique registered team counts (latest submission kept).'}`,
-        note: NOTES.target(m) }));
+      // The same cards as Egypt AI & IoT: the total first, then one card for each track.
+      const who = robo ? 'paid teams' : W, one = n => (n === 1 ? (robo ? 'paid team' : W1) : who), need = (n, t) => `${pct(n, t)}% of the target (${num(t)} ${who})${n < t ? ` · ${num(t - n)} ${one(t - n)} still needed` : n > t ? ` · ${num(n - t)} above the target` : ' · target reached'}`;
+      const isIn = filtered ? `${WC} that passed filtration` : robo ? 'Paid teams' : `Registered ${W}`, all = filtered ? isIn : robo ? 'All paid teams' : `All registered ${W}`;
+      if (m.target) cards.push(qcard({ q: filtered ? `How many approved ${W}, against the target?` : 'How close is the total to the target?', desc: `${all} against this year’s target of ${num(m.target)} ${who}.`,
+        body: `${big(num(v), 'teams')}<span class="of">${need(v, m.target)}</span>${tbar(v, m.target, who)}${!filtered && m.promised ? `<p class="of">+ ${num(m.promised)} promised teams. If they all register: <b>${num(v + m.promised)}</b> teams (${m.coveragePct}% of the target)</p>` : ''}`,
+        info: robo ? 'A team counts when its Order ID is a number (0 with voucher counts; "Ordered" is pending).' : `Every ${W1} is counted once (the last registration is kept). Test registrations are removed.`, note: NOTES.target(m) }));
+      else cards.push(qcard({ q: filtered ? `How many ${W} passed?` : `How many ${W} registered?`, desc: filtered ? `${WC} that passed filtration, out of all registered ${W}.` : `Every ${W1} is counted once.`,
+        body: `${big(num(v), 'teams')}<span class="of">${filtered ? `${pct(v, data.teams)}% of the ${num(data.teams)} registered ${W}` : W}</span>${filtered ? bar(v, data.teams) : ''}`, info: 'Test registrations and repeated registrations are removed.' }));
+      const list = (srcData.lists?.teams || []).filter(t => t.paid !== false), cnt = x => (srcData.byTrack?.[x.key] ?? list.filter(x.of).length);
+      if (v) T.filter(x => cnt(x) || x.target).forEach(x => { const k = cnt(x), t = x.target;
+        cards.push(qcard({ q: t ? (filtered ? `How many ${x.label.replace(/s$/, '').replace('High School', 'high school').replace('Grad Project', 'grad project').replace('Startup', 'startup')} teams are approved, against the target?` : `How close ${/s$/i.test(x.label) ? 'are' : 'is'} ${x.label} to ${/s$/i.test(x.label) ? 'their' : 'its'} target?`) : `How many ${W} are ${p.flex ? 'at ' : ''}${x.label}?`.replace('are at Idea or prototype', 'are at idea or prototype stage').replace('are at MVP or later', 'are at MVP stage or later'),
+          desc: t ? `${isIn} in ${x.label}, against a target of ${num(t)} ${who}.` : `${isIn}: ${x.label}.`,
+          body: `${big(num(k), 'trk', t && k >= t ? 'good' : '', x.key)}<span class="of">${t ? need(k, t) : `${pct(k, v)}% of the ${num(v)} ${filtered ? 'approved' : robo ? 'paid' : 'registered'} ${W}`}</span>${t ? tbar(k, t, who) : bar(k, v)}`,
+          info: t ? `The target of ${x.label} is ${num(t)} ${who}. % = ${who} so far ÷ the target.` : 'From the registration sheet.' })); });
     }
 
     if (sd) {
@@ -518,13 +532,19 @@ export function renderProject(root, id) {
     if (p.flex && !filtered && data.peopleByPlace) {
       const pp = placesOf(data.peopleByPlace);
       cards.push(qcard({ q: 'How many people registered?', desc: `Everyone who registered, by ${p.flex.place[0]}.`,
-        body: `<div class="duo"><div><span class="big">${num(data.people)}</span><span class="of">people</span></div></div>${rows(Object.fromEntries(pp), { sort: false, cls: () => 'stm' })}`,
+        body: `<span class="big">${num(data.people)}</span><span class="of">people · ${pp.map(x => `${x[0]} ${num(x[1])}`).join(' · ')}</span>`,
         info: 'Counted from the rows of the sheet, one per person.' }));
+      const inTeam = data.noTeam != null ? data.people - data.noTeam : null, sizes = teamSizes(data.lists?.teams), big3 = (data.lists?.teams || []).filter(t => t.people >= 3).length;
+      if (inTeam) cards.push(qcard({ q: 'How many people joined a team?', desc: 'People with a team name, out of everyone who registered.',
+        body: `<div class="duo"><div><span class="big">${num(inTeam)}</span><span class="of">people in a team · ${pct(inTeam, data.people)}% of ${num(data.people)}</span></div><div><span class="big dim">${num(data.noTeam)}</span><span class="of">registered on their own</span></div></div>${bar(inTeam, data.people)}`,
+        take: `A team has ${(inTeam / data.teams).toFixed(1)} people on average. Matching people who came alone would bring more teams next year.`, info: 'On their own = the team name is empty or “N/A” in the sheet.' }));
+      if (Object.keys(sizes).length > 1) cards.push(qcard({ q: 'How big are the teams?', desc: 'Teams by their number of people.', body: rows(sizes, { sort: false }),
+        take: `${num(big3)} of ${num(data.teams)} teams (${pct(big3, data.teams)}%) have 3 people or more.`, info: 'People counted from the rows of the sheet with the same team name and city.' }));
     }
     if (p.flex && !filtered && data.ages) {
       const a = data.ages;
       cards.push(qcard({ q: 'How old are the teams?', desc: 'Teams by the age of their members.',
-        body: rows({ 'All under 18': a.under, 'All 18 or older': a.over, 'Mixed ages': a.mixed }, { sort: false, cls: trackCls }),
+        body: rows({ 'All under 18': a.under, 'All 18 or older': a.over, 'Mixed ages': a.mixed }, { sort: false }),
         take: data.adults != null ? `${num(data.adults)} of the ${num(data.people)} people are 18 or older, ${num(data.people - data.adults)} are under 18.` : '',
         info: 'Anyone under 18 registers with a parent’s email. A person with no parent’s email is counted as 18 or older.' }));
     }
@@ -533,8 +553,8 @@ export function renderProject(root, id) {
       info: 'From the “Project Submitted” column on NASA’s site.' }));
     const hasDays = Object.keys(srcData.byDay || {}).length;
     if (!p.flex || hasDays || !endedSeason(p)) cards.push(qcard({ q: filtered ? `When did the approved ${W} register?` : endedSeason(p) ? `When did the ${p.flex.who} register?` : 'Are we speeding up?',
-      desc: filtered ? `Approved ${W}, by the day they registered. Tap a bar to see the ${W}.` : robo ? 'Paid teams, by the day they registered. Tap a bar to see the teams.' : `${p.flex ? cap(p.flex.who) : 'Teams'} that registered each ${bucketDays(p, daysSinceOpen(p, srcData)).unit} since opening. Tap a bar to see the ${p.flex ? p.flex.who : 'teams'}.`,
-      body: daily(p, srcData, filtered ? `approved ${p.flex ? p.flex.who : 'teams'}` : p.flex ? p.flex.who : U),
+      desc: filtered ? `Approved ${W}, by the day they registered. Tap a bar to see the ${W}.` : robo ? 'Paid teams, by the day they registered. Tap a bar to see the teams.' : `${p.flex ? cap(p.flex.who) : 'Teams'} that registered each day since opening. Tap a bar to see the ${p.flex ? p.flex.who : 'teams'}.`,
+      body: daily(p, srcData, filtered ? `approved ${p.flex ? p.flex.who : 'teams'}` : p.flex ? p.flex.who : U, mon),
       info: endedSeason(p) ? 'Days start from the first registration and end at the last one in the sheet.' : 'Compares the last full days with the same number of days just before them (up to 7 + 7). Today is left out of the comparison because it is still being counted. Days start from the opening date in Settings, or the first registration in the sheet.',
       note: endedSeason(p) ? null : NOTES.speed(m) }));
 
@@ -550,25 +570,31 @@ export function renderProject(root, id) {
       info: 'Coverage = (teams registered + teams promised) ÷ target. Remaining = target − teams registered.',
       note: NOTES.pipelineCoverage(m) }));
 
-    if (p.flex) {
-      const F = p.flex, real = realPlaces(srcData.byCountry), lead = real.filter(x => x[1] === real[0][1]);
-      if (Object.keys(srcData.byCountry || {}).length) cards.push(qcard({ q: `Which ${F.place[1]} do they come from?`, desc: `${filtered ? 'Approved ' + F.who : cap(F.who)} by ${F.place[0]}. Tap one to see its ${F.who}.`, body: rows(Object.fromEntries(placesOf(srcData.byCountry)), { drill: 'country', limit: 25, sort: false }),
-        take: !real.length ? '' : lead.length > 1 ? `${lead.map(x => x[0]).join(' and ')} lead with ${num(real[0][1])} each, across ${num(real.length)} ${F.place[1]}.` : `${real[0][0]} leads with ${num(real[0][1])}${real.length > 1 ? `, across ${num(real.length)} ${F.place[1]}` : ''}.`, info: p.id === 'nasa' ? 'The city of the event on NASA’s site.' : `From the ${F.place[0]} column of the form.` }));
-      const gs = withAllTracks(p, srcData.byTrack), empty = Object.keys(gs).filter(k => !gs[k]);
-      if (F.group && Object.keys(gs).length) cards.push(qcard({ q: F.group === 'stage' ? 'What stage are they at?' : 'Which track has the most teams?', desc: F.group === 'stage' ? `${filtered ? 'Approved ' + F.who : cap(F.who)} from the earliest stage to the latest. Tap a stage to see its ${F.who}.` : `${filtered ? 'Approved teams' : 'Teams'} in each track. Tap a track to see its teams.`, body: rows(gs, { cls: F.group === 'track' ? trackCls : undefined, drill: 'track', sort: false }),
-        take: !filtered && F.group === 'track' && empty.length ? `No registrations yet in ${empty.join(' and ')}.` : topTrack && topTrack[1] ? (tops => (tops.length > 1 ? `${tops.map(x => x[0]).join(' and ')} lead with ${num(topTrack[1])} ${F.who} each.` : `${topTrack[0]} ${/[^s]s$/i.test(topTrack[0]) ? 'lead' : 'leads'} with ${num(topTrack[1])} ${F.who} (${pct(topTrack[1], v)}%).`))(Object.entries(srcData.byTrack).filter(x => x[1] === topTrack[1])) : '', info: F.group === 'stage' ? 'From the “Stage of Development” question in the form.' : 'Each track has its own tab in the registration sheet.' }));
-    } else if (!m.byLevel && topTrack) cards.push(qcard({ q: 'Which category has the most teams?', desc: `${filtered ? 'Approved' : UC} per category. Tap a category to see its teams.`, body: rows(srcData.byTrack, { drill: 'track' }),
+    if (p.flex && F0.group === 'stage' && Object.keys(srcData.byTrack || {}).length) cards.push(qcard({ q: 'What stage are they at?', desc: `${filtered ? 'Approved startups' : 'Startups'} from the earliest stage to the latest. Tap a stage to see its startups.`, body: rows(withAllTracks(p, srcData.byTrack), { drill: 'track', sort: false }),
+      take: topTrack?.[1] ? `${topTrack[0]} leads with ${num(topTrack[1])} startups (${pct(topTrack[1], v)}%).` : '', info: 'From the “Stage of Development” question in the form.' }));
+    else if (p.flex) { /* tracks have their own cards above, like GP and STEM */ }
+    else if (!m.byLevel && topTrack && v) cards.push(qcard({ q: 'Which category has the most teams?', desc: `${filtered ? 'Approved' : UC} per category. Tap a category to see its teams.`, body: rows(srcData.byTrack, { drill: 'track' }),
       take: `${topTrack[0]} ${/[^s]s$/i.test(topTrack[0]) ? 'lead' : 'leads'} with ${num(topTrack[1])} teams.`, info: 'From the category column of the form.' }));
-    if (!filtered && data.funnel && !p.flex) cards.push(qcard({ q: 'How many teams reach each stage?', desc: 'Registered teams, then approved after filtration, then later stages.',
+    if (!filtered && data.funnel && F0.group !== 'stage') cards.push(qcard({ q: 'How many teams reach each stage?', desc: p.flex ? 'Registered teams, then approved after filtration.' : 'Registered teams, then approved after filtration, then later stages.',
       body: rows(Object.fromEntries(data.funnel.map(x => [x.stage, x.n])), { drill: 'stage', sort: false }),
       info: 'Approved = matched in after-filtration sheet or cleared automated filtration rules.', note: NOTES.filtration(m) }));
-    if (!filtered && robo && data.pending != null) cards.push(qcard({ q: 'Who registered but did not pay?', desc: 'Teams without a numeric Order ID yet (blank or "Ordered").',
-      body: `${big(num(data.pending), 'pending', data.pending ? 'warn' : '')}<span class="of">teams registered but not paid yet</span>`,
-      take: data.pending ? 'Call these teams\' supervisors this week and remind them to pay.' : 'No one is stuck at payment.',
+    if (!filtered && robo && data.pending != null) cards.push(qcard({ q: 'How many teams are about to pay?', desc: 'Teams that registered and did not finish the payment yet.',
+      body: `${big(num(data.pending), 'pending')}<span class="of">${data.pending === 1 ? 'team' : 'teams'} registered, payment not finished yet</span>${bar(v, v + data.pending)}`,
+      take: data.pending ? `If ${data.pending === 1 ? 'this team pays' : 'they all pay'}, paid teams go from ${num(v)} to ${num(v + data.pending)}. Call their supervisors this week.` : 'Every registered team has paid.',
       info: 'Only numeric Order IDs count as paid. Text values like "Ordered" stay in pending.' }));
     if (!p.flex || m.girlsPct != null) cards.push(qcard({ q: 'How many girls and boys joined?', desc: `Members of ${filtered ? `approved ${p.flex ? p.flex.who : 'teams'}` : p.flex ? p.flex.who : U} by gender.`,
       body: genderBody(m),
       info: 'Share = girls (or boys) ÷ members whose gender is filled in the form. Members with no gender are counted apart.', note: endedSeason(p) ? null : NOTES.girls(m) }));
+    if (p.flex && Object.keys(srcData.byCountry || {}).length) {
+      const F = p.flex, real = realPlaces(srcData.byCountry), lead = real.filter(x => x[1] === real[0][1]);
+      cards.push(qcard({ q: `Where do ${F.who} come from?`, cls: 'wide', desc: `${filtered ? 'Approved ' + F.who : cap(F.who)} by ${F.place[0]}${T.length ? ` — total, ${T.map(x => x.short).join(T.length === 2 ? ' and ' : ', ')}` : srcData.peopleByPlace && !filtered ? ' — teams and people' : ''}. Tap one to see its ${F.who}.`, body: placeTable(p, (srcData.lists?.teams || []).filter(t => t.paid !== false), filtered ? null : srcData.peopleByPlace),
+        take: !real.length ? '' : lead.length > 1 ? `${lead.map(x => x[0]).join(' and ')} lead with ${num(real[0][1])} each, across ${num(real.length)} ${F.place[1]}.` : `${real[0][0]} leads with ${num(real[0][1])} ${F.who} (${pct(real[0][1], v)}%)${real.length > 1 ? `, across ${num(real.length)} ${F.place[1]}` : ''}.`, info: p.id === 'nasa' ? 'The city of the event on NASA’s site.' : `From the ${F.place[0]} column of the form.` }));
+    }
+    if (p.id === 'iot-ae') T.filter(x => x.one !== 'startup').forEach(x => {
+      const kind = x.one === 'university' ? 'universities' : 'schools', rank = placeOrgRanking(srcData.lists?.teams || [], x.key); if (!rank.top10.length) return; const top = Math.max(1, rank.top10[0].n);
+      cards.push(qcard({ q: filtered ? `Which ${kind} have the most approved teams?` : `Which ${kind} register the most?`, desc: `Top 10 ${kind} by ${filtered ? 'approved ' : ''}teams · the emirate its teams registered from. Tap a bar to see its teams.`,
+        body: `<ul class="hbars org-bars">${rank.top10.map(o => `<li class="drill" tabindex="0" role="button" data-drill="porg" data-v="${esc(x.key + '|' + o.key)}" aria-label="Show ${esc(o.name)} teams"><span class="k"><span>${esc(o.name)}</span>${o.gov ? `<small> · ${esc(o.gov)}</small>` : ''}</span><span class="t"><i class="${x.cls === 'gp' ? 'gp' : x.cls}" style="width:${(o.n / top * 100).toFixed(1)}%"></i></span><b>${num(o.n)}</b></li>`).join('')}</ul>${rank.restCount ? `<button type="button" class="org-more drill" data-drill="porgall" data-v="${esc(x.key)}">+ ${num(rank.restCount)} more ${kind} · ${num(rank.restTeams)} teams${rank.review.n ? ` · ${num(rank.review.n)} ${rank.review.n === 1 ? 'needs' : 'need'} review` : ''} <span>See all →</span></button>` : ''}`,
+        take: placeOrgTakeaway(rank, kind), info: `The top 10 ${kind}. One ${x.one} written in different ways is counted once.${rank.moved ? ' Technology schools (ATS) have grad projects too: these teams count in the Grad Projects track and its target, and show with the schools here.' : ''}` })); });
     if (p.governorates === 'management') cards.push(qcard({ q: 'Where do teams come from?', cls: 'wide', desc: `${filtered ? 'Approved teams' : 'Teams'} by governorate — total, GP and STEM. Tap one to see its teams.`, body: srcData.lists?.teams?.length ? govTable(srcData.lists.teams.filter(t => t.paid !== false), 30, !me.viewer) : rows(srcData.byGovernorate, { drill: 'gov' }),
       info: 'Arabic and English spellings are matched to one governorate name.', note: NOTES.govs(m) }));
     if (p.levels && p.governorates === 'management') {
@@ -762,7 +788,7 @@ export function renderProject(root, id) {
   }
 
   function infoTab() {
-    return `<div class="ig-wrap"><style>${IG_CSS}</style><div class="ig-tools"><p>Live visual analytics — automatically formatted as a crisp light PDF when emailed.</p><button class="primary" type="button" id="send-ig">Send the infographic by email</button></div><div class="ig-screen">${infographic(p, data, session()?.email)}</div></div>`;
+    return `<div class="ig-wrap"><style>${IG_CSS}</style><div class="ig-tools"><p>Live visual analytics — automatically formatted as a crisp light PDF when emailed.</p><button class="primary" type="button" id="send-ig">Send the infographic by email</button></div><div class="ig-screen">${infographic(p, data, session()?.email, mon)}</div></div>`;
   }
 
   function leadFormHtml(formId, btnLabel) {
@@ -1066,7 +1092,7 @@ export function renderProject(root, id) {
     const name = session()?.name || '';
     openCompose({ title: 'Send the infographic', subject: `${p.name} — registration infographic · ${today()}`,
       text: reportMessage({ title: 'registration infographic', project: p.name, count: data.teams, unit: U, name }),
-      file: () => makePdf(`${p.name} - Infographic`, infographicDoc(p, data, session()?.email)) });
+      file: () => makePdf(`${p.name} - Infographic`, infographicDoc(p, data, session()?.email, mon)) });
   }
 
   root.querySelector('#send').onclick = () => {
@@ -1082,7 +1108,7 @@ export function renderProject(root, id) {
     });
   };
 
-  const openDrill = d => { if (!d?.key || !DRILLS[d.key]) return; if (me.viewer && !['teams', 'today', 'day', 'track', 'level', 'approved', 'gov', 'stage', 'org', 'orgall', ...(p.flex ? ['country'] : [])].includes(d.key)) return; DRILLS[d.key](d.value); };
+  const openDrill = d => { if (!d?.key || !DRILLS[d.key]) return; if (me.viewer && !['teams', 'today', 'day', 'track', 'level', 'approved', 'gov', 'stage', 'org', 'orgall', 'trk', 'porg', 'porgall', ...(p.flex ? ['country'] : [])].includes(d.key)) return; DRILLS[d.key](d.value); };
   let loaded = false, noSheet = false;
   const onDrill = e => { if (loaded) openDrill(e.detail); else sessionStorage.setItem('marsad.drill', JSON.stringify(e.detail)); };
   addEventListener('marsad:drill', onDrill);
@@ -1101,6 +1127,7 @@ export function renderProject(root, id) {
   };
 
   if (shown) apply(me, JSON.parse(JSON.stringify(shown)), true);
+  else if (st.key === 'soon') { noSheet = true; apply(me, {}, true); } // the opening day at once; the first team replaces it by itself
   emitSync('syncing');
   let loadErr = '';
   Promise.all([getMe().catch(() => ({ viewer: true })), getProject(id, false).catch(e => { loadErr = e.message; return null; })]).then(([m, d]) => {

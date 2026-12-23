@@ -106,6 +106,39 @@ export function genderOf(d = {}) {
 /** On pages that list all projects, “AI & IoT” alone could be Egypt's or the UAE's. */
 export const homeName = p => (p.id === 'iot-eg' ? p.name : p.short);
 
+/** The tracks of a project, shown the way Egypt AI & IoT shows GP and STEM (Ahmed, Dec 23: Egypt is the model for every project).
+ *  Always the same three calm colours, in this order: violet, green, blue. `of(team)` says if a team is in the track. */
+/** NASA: how many people each team has ({ '1 person': 111, … }); the biggest sizes together. */
+export function teamSizes(teams = []) {
+  const o = {}, top = Math.max(0, ...teams.map(t => t.people || 0)), cap = Math.min(top, 6);
+  for (let i = 1; i <= cap; i++) o[`${i}${i === 6 && top > 6 ? '+' : ''} ${i === 1 ? 'person' : 'people'}`] = 0;
+  teams.forEach(t => { if (t.people > 0) { const i = Math.min(t.people, cap); o[`${i}${i === 6 && top > 6 ? '+' : ''} ${i === 1 ? 'person' : 'people'}`]++; } });
+  return o;
+}
+export const TRACK_COLORS = { gp: '#7C63FF', stm: '#2FC28B', blu: '#3D9BE9' };
+export function tracksOf(p) {
+  const by = (key, label, short, cls, one) => ({ key, label, short, cls, one, color: TRACK_COLORS[cls], target: p.target?.byTrack?.[key] || null, of: t => t.track === key });
+  if (p.id === 'iot-ae') return [by('Grad Projects', 'Grad Projects', 'GP', 'gp', 'university'), by('High Schools', 'High Schools', 'Schools', 'stm', 'school'), by('Startups', 'Startups', 'Startups', 'blu', 'startup')];
+  if (p.flex?.group === 'stage') return [
+    { key: 'MVP or later', label: 'MVP or later', short: 'MVP+', cls: 'gp', color: TRACK_COLORS.gp, target: null, of: t => /mvp|seed|growth/i.test(t.track || '') },
+    { key: 'Idea or prototype', label: 'Idea or prototype', short: 'Early', cls: 'stm', color: TRACK_COLORS.stm, target: null, of: t => /idea|proto/i.test(t.track || '') }];
+  if (p.kind === 'robotics' && p.tracks?.length) return p.tracks.slice(0, 3).map((k, i) => by(k, k, k, ['gp', 'stm', 'blu'][i], 'team'));
+  return [];
+}
+/** One row per place with its teams, and how many of them are in each track. */
+export function placeRows(p, list, tracks = tracksOf(p)) {
+  const by = {}; list.forEach(t => { const g = t.country || 'Not given', o = (by[g] ||= { n: 0, k: tracks.map(() => 0) }); o.n++; tracks.forEach((x, i) => { if (x.of(t)) o.k[i]++; }); });
+  const last = g => /^(not given|outside)/i.test(g);
+  return Object.entries(by).sort((a, b) => last(a[0]) - last(b[0]) || b[1].n - a[1].n || a[0].localeCompare(b[0]));
+}
+/** A long season is read one month at a time, day by day, like Egypt's days. */
+export function monthsOf(days) {
+  const m = []; days.forEach(d => { const k = d[0].slice(0, 7); if (m[m.length - 1]?.key !== k) m.push({ key: k, n: 0, days: [] }); const x = m[m.length - 1]; x.n += d[1]; x.days.push(d); });
+  return m;
+}
+/** The month shown first: this month while registration is open and has teams, else the one with the most teams. */
+export const firstMonth = (p, months) => { const l = months[months.length - 1]; return (!endedSeason(p) && l?.n ? l : months.reduce((b, x) => (x.n > b.n ? x : b), months[0] || { n: -1 })).key; };
+
 export function metrics(p, data = {}) {
   const st = statusOf(p), target = targetOf(p), range = rangeOf(p), v = data.teams || 0;
   const s = getSettings(p.id), opens = s.dates?.opens || p.dates?.opens, closes = st.closes || p.dates?.closes;
@@ -245,7 +278,7 @@ export function speedOf(days, unit = 'teams') {
   const pctTxt = before ? ` (${recent > before ? '+' : '−'}${Math.round(Math.abs(recent - before) / before * 100)}%)` : '';
   // A change under 10% (or of one or two teams) is normal day-to-day noise, not a trend.
   if (recent === before || (before && (Math.abs(recent - before) / before < 0.1 || Math.abs(recent - before) <= 2))) return { key: 'flat', label: 'About the same pace' + (recent === before ? '' : pctTxt), line: vs };
-  return recent > before ? { key: 'up', label: 'Yes, speeding up' + pctTxt, line: vs } : { key: 'down', label: `${span[0]} added ${n(recent)} ${recent === 1 ? 'team' : 'teams'}${before ? ` (−${Math.round((before - recent) / before * 100)}% vs ${span[1]})` : ''}`, line: vs };
+  return recent > before ? { key: 'up', label: 'Yes, speeding up' + pctTxt, line: vs } : { key: 'down', label: `${n(recent)} new ${recent === 1 ? unit.replace(/s$/, '') : unit} in the last ${w === 1 ? 'full day' : `${w} full days`}`, line: vs };
 }
 
 /** The same Overview numbers, counted on approved teams only (After filtration tab). */
