@@ -220,14 +220,23 @@ createFiltrationSheet_ = function (user, id, req) {
   if (req.moved) { cacheDel_('proj:' + id); cacheDel_('summary'); }
   return out;
 };
+// Names and emails of the people in each NASA team, read from the “Everybody” sheet Ahmed made. For the team only, never management; not kept anywhere.
+function nasaWho_() {
+  var url = getSettings_('nasa').filSheet, out = { ok: true, sheet: !!url, teams: {} }; if (!url) return out;
+  readTab_(url, 'After filtration').forEach(function (r) {
+    var t = String(r['Team Name'] || '').replace(/\s+/g, ' ').trim(); if (NASA_NONE.test(t)) return;
+    var k = r['City'] + '|' + t.toLowerCase(); (out.teams[k] = out.teams[k] || []).push({ name: String(r['Name'] || '').trim(), email: String(r['Email'] || '').trim() });
+  });
+  return out;
+}
 var doPostBeforeFilter_ = doPost;
 doPost = function (e) {
   var req = {}; try { req = JSON.parse(e.postData.contents || '{}'); } catch (x) {}
-  if (['endFilter', 'openFilter', 'filState'].indexOf(req.action) < 0) return doPostBeforeFilter_(e);
+  if (['endFilter', 'openFilter', 'filState', 'nasaPeople'].indexOf(req.action) < 0) return doPostBeforeFilter_(e);
   var out;
   try {
     var user = verify_(req.idToken); roles_(user, req.viewAs); canSee_(user, req.id); if (user.viewer) throw new Error('Team only.');
-    out = req.action === 'filState' ? filState_(req.id) : withLock_(function () { return req.action === 'endFilter' ? endFilter_(user, req.id) : openFilter_(req.id); });
+    out = req.action === 'nasaPeople' ? nasaWho_() : req.action === 'filState' ? filState_(req.id) : withLock_(function () { return req.action === 'endFilter' ? endFilter_(user, req.id) : openFilter_(req.id); });
   } catch (err) { out = { ok: false, error: String(err.message || err) }; }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 };
