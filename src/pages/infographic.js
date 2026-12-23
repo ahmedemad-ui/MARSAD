@@ -26,6 +26,7 @@ const BASE_IG = `
 .ig .hd h2{margin:3px 0 0;font-size:22px;font-weight:700;letter-spacing:.2px}
 .ig .hd .dt{text-align:right;font-size:11px;opacity:.85}
 .ig .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.ig .kpis.k2{grid-template-columns:repeat(2,1fr)}
 .ig .kpis.k3{grid-template-columns:repeat(3,1fr)}
 .ig .kpi{border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;justify-content:space-between;gap:8px}
 .ig .kpi-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -95,9 +96,7 @@ const BASE_IG = `
 .ig .ig-cols{display:grid;gap:14px;align-items:end;min-height:158px;margin-top:4px}.ig .ig-cols>div{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;text-align:center}.ig .ig-cols b{font-size:14px}.ig .ig-cols i{display:block;width:min(46px,80%);border-radius:5px 5px 0 0}
 .ig .ig-mons{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}.ig .ig-mons button{border-radius:99px;padding:4px 10px;font:500 11.5px Manrope,Arial,sans-serif;border:1px solid #cbd5e1;background:none;color:inherit}.ig .ig-mons b{margin-left:3px}.ig .ig-mons button.on{background:#7C63FF;border-color:#7C63FF;color:#fff}
 .ig .grid2 .fil-vis{gap:14px}.ig .grid2 .fil-bars{flex:1;min-width:0}.ig .grid2 .fil-bars .row{grid-template-columns:72px minmax(40px,1fr) auto;gap:8px}.ig .grid2 .fil-bars .n{min-width:0}.ig .kpi-cols{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}.ig .mcols{display:flex;align-items:flex-end;gap:4px;height:34px}.ig .mcols i{width:9px;border-radius:2px 2px 0 0}
-.ig .row.why{grid-template-columns:96px minmax(0,1fr) 34px minmax(0,1.1fr)}.ig .row.why .n{min-width:0}.ig .row.why .wy{font-size:12px;opacity:.8;line-height:1.35}
-@media(max-width:760px){.ig .row.why{grid-template-columns:96px minmax(0,1fr) 34px}.ig .row.why .trk{order:3}.ig .row.why .wy{order:4;grid-column:1/-1;margin:-2px 0 8px}}
-@media(max-width:760px){.ig .kpis,.ig .kpis.k3,.ig .grid2{grid-template-columns:1fr}.ig .row{grid-template-columns:112px 1fr auto}.ig .tgr .row{grid-template-columns:96px 1fr auto}.ig .fil-vis{flex-direction:column;align-items:stretch}}
+@media(max-width:760px){.ig .kpis,.ig .kpis.k2,.ig .kpis.k3,.ig .grid2{grid-template-columns:1fr}.ig .row{grid-template-columns:112px 1fr auto}.ig .tgr .row{grid-template-columns:96px 1fr auto}.ig .fil-vis{flex-direction:column;align-items:stretch}}
 `;
 
 export const IG_SCREEN_CSS = BASE_IG + `
@@ -186,7 +185,7 @@ function donutChart(parts) {
 }
 
 // Two parts of one number: the violet part is what is done.
-const split2 = (a, b, la, lb) => `<div class="mbar"><i style="width:${pct(a, Math.max(1, a + b))}%;background:${C.v}"></i><i style="width:${100 - pct(a, Math.max(1, a + b))}%;background:#7c84a8"></i></div><div class="mleg"><span>${la}</span><span>${lb}</span></div>`;
+const split2 = (a, b, la, lb) => `<div class="mbar"><i style="width:${pct(a, Math.max(1, a + b))}%;background:${C.v}"></i><i style="width:${100 - pct(a, Math.max(1, a + b))}%;background:${C.v2}"></i></div><div class="mleg"><span>${la}</span><span>${lb}</span></div>`;
 const legend = list => `<p class="lg">${list.map(([l, c]) => `<span><i style="background:${c}"></i>${esc(l)}</span>`).join('')}</p>`;
 // A few columns with the number on top.
 function columns(list) {
@@ -289,7 +288,7 @@ export function infographic(p, data, who = '', month = '') {
 
   out.push(`<div class="hd"><div class="hd-l"><div><span class="mk">M A R S A D · VISUAL ANALYTICS</span><h2>${esc(p.name)}</h2></div>${infoBtn(countDesc)}</div><div class="dt">${esc(m.phase)}<br>${esc(when)}</div></div>`);
 
-  const TL = (data.lists?.teams || []).filter(t => t.paid !== false), TK = m.range ? [] : tracksOf(p).map(x => ({ ...x, n: data.byTrack?.[x.key] ?? TL.filter(x.of).length })).filter(x => x.n || x.target);
+  const TL = (data.lists?.teams || []).filter(t => t.paid !== false), TK = m.range ? [] : tracksOf(p).map(x => ({ ...x, n: data.byTrack?.[x.key] ?? TL.filter(x.of).length })).filter(x => x.n || x.target).sort((a, b) => b.n - a.n);
   const gpN = m.byLevel?.GP || 0, stN = m.byLevel?.STEM || 0, restN = Math.max(0, m.v - gpN - stN), suN = m.byLevel?.Startups || 0;
   const kpi1Visual = (gpN || stN)
     ? `<div class="mbar">${gpN ? `<i style="width:${pct(gpN, Math.max(1, m.v))}%;background:${C.gp}"></i>` : ''}${stN ? `<i style="width:${pct(stN, Math.max(1, m.v))}%;background:${C.stem}"></i>` : ''}${restN ? `<i style="width:${pct(restN, Math.max(1, m.v))}%;background:${C.all2}"></i>` : ''}</div>
@@ -298,7 +297,7 @@ export function infographic(p, data, who = '', month = '') {
     ? `<div class="mbar">${TK.map(x => `<i style="width:${pct(x.n, Math.max(1, m.v))}%;background:${x.color}"></i>`).join('')}</div>
        <div class="mleg">${TK.map(x => `<span>${esc(x.short)} ${num(x.n)}</span>`).join('')}</div>`
     : p.kind === 'robotics' && data.pending ? split2(m.v, data.pending, `Paid ${num(m.v)}`, `Waiting to pay ${num(data.pending)}`)
-    : data.submitted != null && m.v ? split2(data.submitted, m.v - data.submitted, `Sent a project ${num(data.submitted)}`, `${pct(data.submitted, m.v)}%`)
+    : data.submitted != null && m.v ? split2(data.submitted, m.v - data.submitted, `Submitted a project ${num(data.submitted)}`, `Did not submit ${num(m.v - data.submitted)}`)
     : `<small class="ks">${p.kind === 'robotics' ? 'registered and paid' : `${esc(m.unit)} registered`}</small>`;
 
   const tgtPct = m.target ? pct(m.v, m.target) : 0;
@@ -319,7 +318,7 @@ export function infographic(p, data, who = '', month = '') {
     : `<div class="kpi-top"><span class="kpi-lbl">${m.fullDays ? 'Last 7 full days' : 'Last 7 days'}</span><b class="kv">${num(m.weekNew)}</b></div>
        <div class="cmp-bars">
          <div class="cmp-r"><span>Last 7 days</span><div class="cmp-t"><i style="width:${((m.weekNew || 0) / cmpMax * 100).toFixed(1)}%;background:${C.v}"></i></div><b>${num(m.weekNew || 0)}</b></div>
-         ${m.daysOpen == null || m.daysOpen >= 14 ? `<div class="cmp-r"><span>7 days before</span><div class="cmp-t"><i style="width:${((m.prev || 0) / cmpMax * 100).toFixed(1)}%;background:#7c84a8"></i></div><b>${num(m.prev || 0)}</b></div>` : `<small class="ks">Opened ${num(m.daysOpen)} day${m.daysOpen === 1 ? '' : 's'} ago</small>`}
+         ${m.daysOpen == null || m.daysOpen >= 14 ? `<div class="cmp-r"><span>7 days before</span><div class="cmp-t"><i style="width:${((m.prev || 0) / cmpMax * 100).toFixed(1)}%;background:${m.range ? '#7c84a8' : C.v2}"></i></div><b>${num(m.prev || 0)}</b></div>` : `<small class="ks">Opened ${num(m.daysOpen)} day${m.daysOpen === 1 ? '' : 's'} ago</small>`}
        </div>`;
 
   const kpi4Body = m.girlsPct != null
@@ -328,13 +327,14 @@ export function infographic(p, data, who = '', month = '') {
        <div class="mleg"><span>Girls ${num(m.girls)}</span><span>Boys ${num(m.boys ?? 0)}</span></div>`
     : `<span class="kpi-lbl">Members</span><b class="kv">${m.people ? num(m.people) : '—'}</b>${data.adults != null && m.people ? `<div class="mbar"><i style="width:${pct(data.adults, m.people)}%;background:${C.v}"></i><i style="width:${100 - pct(data.adults, m.people)}%;background:${C.stem}"></i></div><div class="mleg"><span>18 or older ${num(data.adults)}</span><span>Under 18 ${num(m.people - data.adults)}</span></div>` : `<small class="ks">${m.people ? 'Total participants' : 'Shows with the first members'}</small>`}`;
 
-  out.push(`<div class="kpis${sd || (F && !m.target && (data.peopleByPlace || m.approved == null)) ? ' k3' : ''}">
+  out.push(`<div class="kpis${F && ended ? (data.peopleByPlace || m.approved == null ? ' k2' : ' k3') : sd || (F && !m.target && (data.peopleByPlace || m.approved == null)) ? ' k3' : ''}">
     <div class="kpi"><span class="kpi-lbl">${esc(m.unit)}</span><b class="kv">${num(m.v)}</b>${kpi1Visual}</div>
     ${F && !m.target && (data.peopleByPlace || m.approved == null) ? `` : F && !m.target && m.approved != null ? `<div class="kpi"><span class="kpi-lbl">Passed filtration</span><div class="kpi-ring">${ringSvg(pct(m.approved, m.v), C.stem, 54)}<div><b class="kv">${num(m.approved)} <small style="font-size:13px;font-weight:500">/ ${num(m.v)}</small></b><small class="ks">${pct(m.approved, m.v)}% of registered</small></div></div></div>` : `<div class="kpi"><span class="kpi-lbl">${m.range ? 'Min target' : 'Target'}</span>${kpi2Body}</div>`}
-    <div class="kpi">${kpi3Body}</div>
+    ${F && ended ? '' : `<div class="kpi">${kpi3Body}</div>`}
     ${sd ? '' : `<div class="kpi">${kpi4Body}</div>`}
   </div>`);
 
+  const rounds = [], roundsAt = out.length; // the round charts come first, the bars after them (Ahmed, Dec 23)
   const split = [{ v: gpN, c: C.gp }, { v: stN, c: C.stem }, { v: restN, c: C.all }];
   const range = (a, b) => a === b ? num(a) : `${num(a)}–${num(b)}`;
   const vs = (v, a, b) => `${num(v)} / ${range(a, b)} (${pct(v, a)}%)`;
@@ -411,11 +411,17 @@ export function infographic(p, data, who = '', month = '') {
 
   if (!m.range && m.v) {
     const topD = [...days].filter(d => d[1] > (m.v > 20 ? 1 : 0)).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? 1 : -1)).slice(0, 6), mx = topD[0]?.[1] || 1, full = k => new Date(k + 'T00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-    const from = k => { const c = [...new Set(TL.filter(t => t.date === k && t.country).map(t => t.country))]; return !c.length ? '' : c.length < 4 ? `From ${c.join(', ')}` : `From ${num(c.length)} ${F.place[1]}`; };
-    if (topD.length > 2 && mx > 1) out.push(chart('Which days brought the most, and why?', `The ${topD.length} days with the most ${tw}. The reason is read from the ${tw} of that day.`,
-      topD.map(([k, v]) => { const w = HD.why(k)[0]; return `<div class="row why ig-day" data-drill="day" data-v="${k}" role="button" tabindex="0"><span class="k">${esc(full(k))}</span><div class="trk"><i style="width:${v / mx * 100}%;background:${C.v}"></i></div><span class="n">${num(v)}</span><small class="wy">${esc(w ? w.short : from(k))}</small></div>`; }).join(''),
+    if (topD.length > 2 && mx > 1) out.push(chart(`Which days brought the most ${tw}?`, `The ${topD.length} days with the most ${tw}. Tap a day to see its ${tw}.`,
+      topD.map(([k, v]) => { return `<div class="row ig-day" data-drill="day" data-v="${k}" role="button" tabindex="0"><span class="k">${esc(full(k))}</span><div class="trk"><i style="width:${v / mx * 100}%;background:${C.v}"></i></div><span class="n">${num(v)}</span></div>`; }).join(''),
       `${full(topD[0][0])} was the best day: ${num(mx)} ${tw}, ${pct(mx, m.v)}% of all.`));
   }
+
+  // Last year's final numbers, for a project that has them by track.
+  if (F && p.lastYear?.byTrack && m.v) { const L = p.lastYear, R = [[`All ${m.unit}`, m.v, L.total, C.v2], ...TK.filter(x => L.byTrack[x.key] != null).map(x => [x.label, x.n, L.byTrack[x.key], x.color])], S1 = w => Math.max(...w);
+    out.push(chart('This year so far vs last year', 'Registered teams this year until today, next to the final number of last year. The lighter bar is last year.',
+      R.map(([l, a, b, c]) => { const top = S1([a, b, 1]), row = (k, v, o) => `<div class="row"><span class="k">${k}</span><div class="trk"><i style="width:${v / top * 100}%;background:${c};opacity:${o}"></i></div><span class="n">${num(v)}</span></div>`;
+        return `<div class="tgr"><div class="tgh"><b>${esc(l)}</b><span>${a >= b ? '+' : '−'}${num(Math.abs(a - b))}</span></div>${row('This year', a, 1)}${row('Last year', b, .45)}</div>`; }).join(''),
+      m.v >= L.total ? `${num(m.v)} ${m.unit} so far, ${num(m.v - L.total)} more than all of last year.` : `${num(m.v)} ${m.unit} so far, ${pct(m.v, L.total)}% of last year’s final number.`)); }
 
   const halves = [];
   if (!(m.byLevel && (m.byLevel.GP || m.byLevel.STEM)) && Object.keys(data.byTrack || {}).length) {
@@ -424,7 +430,7 @@ export function infographic(p, data, who = '', month = '') {
       ? `${tr[0][0]} and ${tr[1][0]} lead equally with ${num(tr[0][1])} ${m.unit} each.`
       : `${tr[0][0]} ${leads(tr[0][0])} with ${num(tr[0][1])} ${m.unit} (${pct(tr[0][1], m.v)}%).`;
     if (F?.group === 'stage') { const st_ = Object.entries(withAllTracks(p, data.byTrack)), mv = tracksOf(p)[0], late = TL.filter(mv.of).length;
-      halves.push(chart('What stage are they at?', 'From the earliest stage to the latest. Green = idea or prototype, violet = MVP or later.', columns(st_.map(([k, v]) => ({ l: k, v, c: mv.of({ track: k }) ? TRACK_COLORS.gp : TRACK_COLORS.stm }))) + legend([['MVP or later', TRACK_COLORS.gp], ['Idea or prototype', TRACK_COLORS.stm]]), late ? `${num(late)} of ${num(m.v)} ${m.unit} (${pct(late, m.v)}%) are at MVP stage or later.` : take));
+      halves.push(chart('What stage are the startups at?', 'Startups in each stage, the most first. Violet = MVP or later, green = idea or prototype.', columns(st_.sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ l: k, v, c: mv.of({ track: k }) ? TRACK_COLORS.gp : TRACK_COLORS.stm }))) + legend([['MVP or later', TRACK_COLORS.gp], ['Idea or prototype', TRACK_COLORS.stm]]), late ? `${num(late)} of ${num(m.v)} ${m.unit} (${pct(late, m.v)}%) are at MVP stage or later.` : take));
     } else halves.push(chart(F ? 'Which track has the most teams?' : 'Which category has the most teams?', `Share of ${m.unit} in each track.`, donutChart(TK.length ? TK.map(x => ({ l: x.label, v: x.n, c: x.color })) : classParts(tr)), take));
   }
   if (m.girlsPct != null) {
@@ -436,10 +442,11 @@ export function infographic(p, data, who = '', month = '') {
   } else if (p.kind === 'robotics' && data.pending != null) {
     const paidPct = pct(m.v, m.v + data.pending);
     halves.push(chart('How many teams have paid?', 'Paid teams (teams with an order number) and teams still waiting to pay.',
-      donutChart([{ l: 'Paid teams', v: m.v, c: C.stem }, { l: 'Waiting to pay', v: data.pending, c: '#7c84a8' }]),
+      donutChart([{ l: 'Paid teams', v: m.v, c: C.stem }, { l: 'Waiting to pay', v: data.pending, c: C.v2 }]),
       data.pending ? (m.v ? `${num(m.v)} of ${num(m.v + data.pending)} registered teams have paid (${paidPct}%).` : `None of the ${num(data.pending)} registered teams has paid yet.`) : `100% of ${num(m.v)} registered teams have paid.`));
   }
-  if (halves.length === 2) out.push(`<div class="grid2">${halves[0]}${halves[1]}</div>`); else out.push(...halves);
+  if (!m.range) { rounds.push(...halves.filter(x => !x.includes('ig-cols'))); out.push(...halves.filter(x => x.includes('ig-cols'))); }
+  else if (halves.length === 2) out.push(`<div class="grid2">${halves[0]}${halves[1]}</div>`); else out.push(...halves);
 
   if (p.levels && p.governorates === 'management') {
     const teamsList = data.lists?.teams || [];
@@ -455,11 +462,11 @@ export function infographic(p, data, who = '', month = '') {
       R.map(([k, o]) => hbar(k, o.n, top, { parts: T2.length ? T2.map((x, i) => ({ v: o.k[i], c: x.color })) : null, right: `${num(o.n)} <small>${T2.length ? T2.map((x, i) => (o.k[i] ? `${esc(x.short)} ${num(o.k[i])}` : '')).filter(Boolean).join(' · ') : ppl ? `${num(ppl[k] || 0)} people` : ''}</small>` })).join('') + (T2.length ? legend(T2.map(x => [x.label, x.color])) : ''),
       !tie.length ? '' : tie.length > 1 ? `${tie.map(x => x[0]).join(' and ')} lead with ${num(tie[0][1])} ${F.who} each, across ${num(ctyR.length)} ${F.place[1]}.` : `${tie[0][0]} leads with ${pct(tie[0][1], m.v)}% of ${F.who} across ${num(ctyR.length)} ${F.place[1]}.`));
     const duo = [];
-    if (data.submitted != null) duo.push(chart('How many teams submitted a project?', 'From the “Project Submitted” column on NASA’s site.', `<div class="fil-vis">${ringSvg(pct(data.submitted, m.v), C.stem, 96)}<div class="fil-bars">${hbar('Registered', m.v, m.v, { color: C.all2 })}${hbar('Submitted', data.submitted, m.v, { color: C.stem })}</div></div>`, `${num(data.submitted)} of ${num(m.v)} teams (${pct(data.submitted, m.v)}%) sent a finished project to NASA.`));
-    if (data.ages) duo.push(chart('How old are the teams?', 'Teams by the age of their members. No parent’s email = 18 or older.', donutChart(mix([['All 18 or older', data.ages.over], ['All under 18', data.ages.under], ['Mixed ages', data.ages.mixed]])), data.adults != null ? `${num(data.adults)} of ${num(data.people)} people are 18 or older.` : ''));
-    if (duo.length === 2) row4.unshift(`<div class="grid2">${duo.join('')}</div>`); else row4.unshift(...duo);
+    if (data.submitted != null) duo.push(chart('How many teams finished and submitted a project?', 'NASA’s site says for every team if it submitted its project.', `<div class="fil-vis">${ringSvg(pct(data.submitted, m.v), C.stem, 96)}<div class="fil-bars">${hbar('Registered', m.v, m.v, { color: C.v })}${hbar('Submitted', data.submitted, m.v, { color: C.stem })}</div></div>`, `${num(data.submitted)} of ${num(m.v)} teams (${pct(data.submitted, m.v)}%) submitted a project; ${num(m.v - data.submitted)} did not.`));
+    if (data.ages) duo.push(chart('Are the team members under 18 or older?', 'Teams by the age of their members. No parent’s email = 18 or older.', donutChart(mix([['All 18 or older', data.ages.over], ['All under 18', data.ages.under], ['Both ages together', data.ages.mixed]]).sort((a, b) => b.v - a.v)), data.adults != null ? `${num(data.adults)} of ${num(data.people)} people are 18 or older.` : ''));
+    rounds.push(...duo);
     if (data.noTeam != null && data.people > data.noTeam) { const inTeam = data.people - data.noTeam, z = Object.entries(teamSizes(TL)), b3 = TL.filter(t => t.people >= 3).length;
-      row4.splice(1, 0, `<div class="grid2">${chart('How many people joined a team?', 'On their own = no team name in the sheet.', donutChart([{ l: 'In a team', v: inTeam, c: C.v }, { l: 'On their own', v: data.noTeam, c: '#7c84a8' }]), `${num(inTeam)} of ${num(data.people)} people joined a team, ${(inTeam / m.v).toFixed(1)} in each on average.`)}${chart('How big are the teams?', 'Teams by their number of people.', columns(z.map(([k, v]) => ({ l: k, v, c: C.v }))), `${num(b3)} of ${num(m.v)} teams (${pct(b3, m.v)}%) have 3 people or more.`)}</div>`); }
+      rounds.push(chart('How many people are in a team, and how many on their own?', 'On their own = no team name in the sheet.', donutChart([{ l: 'In a team', v: inTeam, c: C.v }, { l: 'On their own', v: data.noTeam, c: TRACK_COLORS.blu }]), `${num(inTeam)} of ${num(data.people)} people are in a team. A team has ${(inTeam / m.v).toFixed(1)} people on average.`), chart('How many people are in each team?', 'How many teams have 1 person, 2 people, 3 people and so on.', columns(z.sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ l: k, v, c: C.v }))), `${num(b3)} of ${num(m.v)} teams (${pct(b3, m.v)}%) have 3 people or more.`)); }
     if (p.id === 'iot-ae') { const c = tracksOf(p).filter(x => x.one !== 'startup').map(x => orgInfographicCard(placeOrgRanking(TL, x.key), x.key, x.one === 'university' ? 'universities' : 'schools', x.color, true)); row4.unshift(`<div class="grid2">${c.join('')}</div>`); }
   } else if (m.govs.length) {
     const g = m.govs.slice(0, 8), max = g[0][1];
@@ -487,14 +494,15 @@ export function infographic(p, data, who = '', month = '') {
   if (m.approved != null) {
     const ba = beforeAfter(data), max = Math.max(1, ba.before.teams), passP = pct(m.approved, ba.before.teams);
     const filVisual = `<div class="fil-vis">${ringSvg(passP, C.stem, 78)}<div class="fil-bars">
-      ${hbar('Registered', ba.before.teams, max, { color: C.all2, right: num(ba.before.teams) })}
+      ${hbar('Registered', ba.before.teams, max, { color: m.range ? C.all2 : C.v, right: num(ba.before.teams) })}
       ${hbar('Approved', m.approved, max, { color: C.stem, right: `${num(m.approved)} (${passP}%)` })}
     </div></div>`;
     const leftN = Math.max(0, ba.before.teams - m.approved);
     const take = leftN ? `${num(m.approved)} of ${num(ba.before.teams)} registered ${m.unit} (${passP}%) passed filtration; ${num(leftN)} ${ended ? 'did not pass' : 'did not pass or are still under review'}.` : `All ${num(m.approved)} registered ${m.unit} passed filtration.`;
-    row4.push(chart(`How many ${m.unit} passed filtration?`, `Registered ${m.unit} compared with ${m.unit} approved after filtration.`, filVisual, take, ended ? null : NOTES.filtration(m)));
+    (m.range ? row4 : rounds).push(chart(`How many ${m.unit} passed filtration?`, `Registered ${m.unit} compared with ${m.unit} approved after filtration.`, filVisual, take, ended ? null : NOTES.filtration(m)));
   }
   out.push(...row4);
+  if (rounds.length) { const g = []; while (rounds.length > 1) g.push(`<div class="grid2">${rounds.shift()}${rounds.shift()}</div>`); if (rounds.length) g.push(rounds.shift()); out.splice(roundsAt, 0, ...g); }
 
   out.push(`<div class="ft"><span>Prepared by ${esc(who || 'MARSAD')}</span><span>MARSAD · GIE Management Analytics · ${esc(when)}</span></div>`);
   return `<div class="ig">${out.join('')}</div>`;

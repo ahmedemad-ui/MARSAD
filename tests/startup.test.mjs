@@ -17,11 +17,15 @@ ok(names('Partner teams').length === 0 && tab('Partner teams').rows[0].includes(
 addPartners(); const up = make({ update: true });
 ok(up.ok && names('After filtration').length === 24 && names('After filtration').includes('Xray'), 'partner teams join After filtration by themselves');
 p = P(); ok(p.teams === 25 && p.byCountry.Egypt === 4 && p.byTrack.MVP === 11 && !Object.keys(p.byTrack).some(k => /not set|not given/i.test(k)), 'partner teams count as registered: 25, every one with a stage');
-keepPassed(); p = P();
+const beforeCut = tab('After filtration').rows.map(r => [...r]); keepPassed(); p = P();
 ok(p.funnel[1].n === 9 && p.matching.sure === 9 && !p.matching.review && !p.matching.notFound, '9 passed, all linked');
 make({ update: true, auto: true }); p = P();
 ok(p.funnel[1].n === 9 && names('After filtration').length === 9, 'the automatic update brings nothing back');
 ok(!JSON.stringify(p).includes('_partner'), 'the partner mark never reaches the app');
+// A startup deleted by a person and pasted back later counts again, and gets the emails of the teams that passed (Ahmed, Dec 23).
+{ const A = tab('After filtration'), kept = A.rows.map(r => [...r]), nm = kept[0].indexOf('Startup Name') >= 0 ? kept[0].indexOf('Startup Name') : kept[0].findIndex(h => /startup name|team name/i.test(h)), lost = beforeCut.slice(1).find(r => !kept.some(k => k[nm] === r[nm]));
+  A.rows.push([...lost]); wipe(); p = P(); ok(p.funnel[1].n === 10 && p.matching.sure === 10, 'pasted back: 10 passed'); make({ update: true, auto: true }); p = P(); ok(p.funnel[1].n === 10, 'and it stays after the automatic update');
+  ok(run("readTab_(config_('fintech').filSheet, 'After filtration')").length === 10, 'the emails read the same tab'); A.rows.length = 0; kept.forEach(r => A.rows.push(r)); wipe(); p = P(); }
 reg.s[0].rows.push(ROWS[0].map((v, i) => i === 4 ? 'New Bank App' : i === 17 ? 'new@example.com' : i === 1 ? '999' : i === 12 ? '' : v)); make({ update: true });
 ok(names('Stage not clear')?.join() === 'New Bank App', 'an empty stage goes to a person'); reg.s[0].rows.pop();
 const post = b => { wipe(); return JSON.parse(g.doPost({ postData: { contents: JSON.stringify({ idToken: 'x', id: 'fintech', ...b }) } })); };
