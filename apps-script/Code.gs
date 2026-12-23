@@ -1978,6 +1978,7 @@ function writeSummaryTab_(ss, title, stats, isDual, userEmail, c) {
     add('Non-STEM school (STEM)', 0, stats.STEM.nonStem);
     add('Not 2027 GP', stats.GP.not2027, 0);
     add('Supervisor is a member', stats.GP.selfSup, stats.STEM.selfSup);
+    add('Same people in a newer team', stats.GP.same, stats.STEM.same);
     add('After filtration', stats.GP.ready, stats.STEM.ready);
     add('…of them, idea to check', stats.GP.ideaCheck, stats.STEM.ideaCheck);
     if (stats.Startups) { // Deep Tech, only when startups registered: their own lines
@@ -1994,6 +1995,7 @@ function writeSummaryTab_(ss, title, stats, isDual, userEmail, c) {
     if (st.nonStem) rows.push([TN.nonStem || 'Non-STEM school', st.nonStem]);
     if (st.not2027) rows.push(['Not 2027 GP', st.not2027]);
     if (st.selfSup) rows.push(['Supervisor is a member', st.selfSup]);
+    if (st.same) rows.push(['Same people in a newer team', st.same]);
     rows.push(['After filtration', st.ready]); rows.push(['…of them, idea to check', st.ideaCheck]);
   }
   sh.getRange(head, 1, rows.length, nCols).setValues(rows).setFontSize(10).setVerticalAlignment('middle')
@@ -2242,6 +2244,9 @@ function createFiltrationSheet_(user, id, req) {
     tab('Duplicates - GP', gpRes, 'dups', DUP, 'GP');
     tab('Duplicates - STEM', stemRes, 'dups', DUP, 'STEM');
     tab('Duplicates - Startups', stRes, 'dups', DUP, 'Startups');
+    tab('Same people - GP', gpRes, 'same', DUP, 'GP'); // Rules.gs: one person, one team
+    tab('Same people - STEM', stemRes, 'same', DUP, 'STEM');
+    tab('Same people - Startups', stRes, 'same', DUP, 'Startups');
     tab('School Review - STEM', stemRes, 'schoolReview', REV, 'STEM');
     tab('Non-STEM - STEM', stemRes, 'nonStem', OUT, 'STEM');
     tab('Not 2027 GP', gpRes, 'not2027', OUT, 'GP');

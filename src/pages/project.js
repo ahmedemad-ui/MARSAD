@@ -118,7 +118,7 @@ function filterRules(p, af) {
     'Duplicates removed — the latest submission is kept (same team + email, same supervisor + first member, or same team + phone).',
   ];
   if (p.flex?.group !== 'stage') r.push('A participant cannot be the supervisor: a team with the same name in both goes to “Supervisor is a member” and is not counted. If only the supervisor’s email or mobile is a member’s, the team stays, marked in “MARSAD check”.');
-  if (p.flex) r.push('The same people under another team name: the latest registration is kept, the older one goes to “Same people”.', 'One or two people of an older team who joined a newer team: they are taken out of the older team only, and kept in “Removed people”.');
+  if (p.flex || p.id === 'iot-eg' || p.id === 'deeptech') r.push('The same people under another team name: the latest registration is kept, the older one goes to “Same people”.', 'One or two people of an older team who joined a newer team: they are taken out of the older team only, and kept in “Removed people”.');
   if (p.id === 'iot-ae') r.push('All universities (any year) and all schools are accepted.', 'Someone who registered alone stays, marked “1 person only”.', 'A team from outside the UAE stays, marked for a check.');
   if (p.flex?.group === 'stage') {
     r[1] = 'A startup that registered twice is counted once: the last registration is kept.';
