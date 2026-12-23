@@ -1,6 +1,6 @@
 // The emails of the finals (Arab FinTech Challenge, More details): qualified + form, online session, program and travel, presentation,
 // flight ticket, thank you + feedback form. English only. The coordinator edits the text here; the last text is saved for everybody.
-//   [team name] · [year] · [covered members] · [form link] · [survey link] are filled by MARSAD. Any other [ ] must be filled before the email can go to a team.
+//   [team name] · [year] · [what we cover] · [form link] · [survey link] are filled by MARSAD. Any other [ ] must be filled before the email can go to a team.
 //   "Words: https://…" alone on a line becomes a button · "- " a list · "1. " a numbered list · a short line ending with ":" a heading.
 // Sent from the signed-in coordinator's Gmail. The recipients are the teams that passed filtration: all of them, or one from the list. A ticket PDF goes straight from the computer to Gmail; MARSAD never keeps it.
 import { teamsDataSent, teamsMailSave } from '../lib/api.js';
@@ -26,7 +26,7 @@ Have these ready before you start:
 
 Please reply to this email with a WhatsApp number for your team.
 
-We cover the flight ticket and hotel for [covered members] of your team.` },
+[what we cover]` },
   { kind: 'online', name: 'Online session', when: 'A week before the session', subject: 'You are invited: online orientation session', text: `Hello team [team name],
 
 You are invited to the online orientation session. We will explain how the finals and the judging work, and answer your questions. At least one member of each team must attend.
@@ -152,8 +152,12 @@ export function mailsCardBody(d) {
 }
 
 const MAX_PDF = 3 * 1024 * 1024; // all the PDFs of one email: Gmail takes this size in one request
-// We pay for one traveler of each team, two for a team from Egypt (Ahmed, Dec 23).
-export const covered = x => (/egypt|مصر/i.test(x.country || '') ? 'two members' : 'one member');
+// We pay for one traveler of each team, two for a team from Egypt; the form still asks for two people, because the second one replaces the first
+// when he cannot travel (Ahmed, Dec 23). Each team reads its own rule only: this sentence is written per team and cannot be left out of the email.
+export const travelers = x => (/egypt|مصر/i.test(x.country || '') ? 2 : 1);
+export const covered = x => (travelers(x) === 2 ? 'We cover the flight tickets and hotel for two members of your team.'
+  : 'We cover the flight ticket and hotel for one member of your team only. Please fill in the data of both members anyway: if the first one cannot travel, the second can go instead.');
+const COVER = '[what we cover]';
 const latin = s => String(s).normalize('NFKD').replace(/[^A-Za-z0-9 _-]+/g, '').trim().slice(0, 50) || 'Ticket';
 async function readPdf(f) {
   const b = new Uint8Array(await f.arrayBuffer()); if (String.fromCharCode(...b.slice(0, 5)) !== '%PDF-') throw new Error(`“${f.name}” is not a PDF.`);
@@ -170,7 +174,7 @@ export function openFinalsMail({ id, kind, data, done = '', onDone }) {
     <div id="tm-who"></div>
     <div class="cm-row tm-sub"><label for="tm-s">Subject</label><input id="tm-s" maxlength="200" value="${esc(saved.subject)}"></div>
     <label class="tm-lab" for="tm-m">Text</label><textarea id="tm-m" rows="13" dir="auto">${esc(saved.text)}</textarea>
-    <p class="fine">MARSAD fills [team name]${kind === 'win' ? ', [covered members] (one, or two for Egypt) and [form link]' : kind === 'thanks' ? ' and [survey link]' : ''}. Write the rest of the [ ] yourself. A line like “Download the slides: https://…” becomes a button.</p>
+    <p class="fine">MARSAD fills [team name]${kind === 'win' ? ' and [form link], and writes [what we cover] for each team: one member, or two for a team from Egypt' : kind === 'thanks' ? ' and [survey link]' : ''}. Write the rest of the [ ] yourself. A line like “Download the slides: https://…” becomes a button.</p>
     <p class="fil-actions td-act"><button class="ghost" type="button" id="tm-save">Save the text</button><button class="ghost" type="button" id="tm-first">Back to the first text</button><button class="ghost" type="button" id="tm-test">Send a test to me</button><span class="updated" id="tm-st" role="status"></span></p>
     <h3 class="td-h">How it looks</h3><iframe class="cm-frame fx-prev" id="tm-p" title="How the email looks" sandbox=""></iframe>
     <footer><p class="err" id="tm-e" role="alert"></p><button class="primary" type="submit" id="tm-go"></button></footer></form>`;
@@ -178,15 +182,15 @@ export function openFinalsMail({ id, kind, data, done = '', onDone }) {
   const $ = s => el.querySelector(s); let busy = false, base = saved.subject + '\n' + saved.text;
   // Who gets it: all the teams (untick one to leave it out), or one team with the addresses of all its members.
   const who = () => {
-    const v = $('#tm-w').value, tag = x => { const t = x.sent?.[kind]; return t ? ` <span>already sent ${esc(t.on)}</span>` : ''; }; files = []; one = v === 'all' || v === '' ? null : all[+v];
+    const v = $('#tm-w').value, tag = x => { const t = x.sent?.[kind]; return (kind === 'win' ? ` <span>${x.country ? `${esc(x.country)}, we cover ${travelers(x)}` : 'No country in the sheet: we cover 1'}</span>` : '') + (t ? ` <span>already sent ${esc(t.on)}</span>` : ''); }; files = []; one = v === 'all' || v === '' ? null : all[+v];
     $('#tm-who').innerHTML = !all.length ? `<p class="fine">${data.notYet ? `The teams of ${data.notYet} appear here after they pass filtration.` : 'No team passed filtration yet.'}</p>`
       : one ? `<div class="tm-one"><ul>${[one.to, ...one.cc].map(e => `<li>${esc(e)}</li>`).join('')}</ul>${tag(one)}${ticket ? '<label class="ghost tm-file"><input type="file" accept="application/pdf,.pdf" multiple id="tm-f"><em>Attach the tickets (PDF)</em></label>' : ''}</div>`
       : v === 'all' ? `<ul class="td-pick tm-pick">${all.map((x, i) => `<li><label class="check"><input type="checkbox" value="${i}" ${x.sent?.[kind] ? '' : 'checked'}> ${esc(x.team)}${tag(x)}</label></li>`).join('')}</ul><p class="fine">Each team gets its own email, with all its members in copy.</p>`
       : '<p class="fine">Choose the team, then attach its tickets: one PDF or more.</p>';
   };
   const picked = () => one ? (ticket && !files.length ? [] : [{ ...one, files }]) : [...el.querySelectorAll('.tm-pick input:checked')].map(i => all[+i.value]);
-  const vals = x => ({ 'team name': x.team, year: String(year), 'covered members': covered(x), 'form link': data.form, 'survey link': data.survey });
-  const make = x => { const v = vals(x), t = fill($('#tm-m').value, v); return { subject: `${fill($('#tm-s').value.trim(), v)} · Arab FinTech Challenge ${year}`.replace(/(Arab FinTech Challenge) · \1/, '$1'), html: mailShell(textHtml(t), year, by), left: missing(fill($('#tm-s').value, v) + '\n' + t) }; };
+  const vals = x => ({ 'team name': x.team, year: String(year), 'what we cover': covered(x), 'form link': data.form, 'survey link': data.survey });
+  const make = x => { const v = vals(x), t = fill($('#tm-m').value, v); return { subject: `${fill($('#tm-s').value.trim(), v)} · Arab FinTech Challenge ${year}`.replace(/(Arab FinTech Challenge) · \1/, '$1'), html: mailShell(textHtml(t), year, by), left: [...(kind === 'win' && !$('#tm-m').value.toLowerCase().includes(COVER) ? [COVER] : []), ...missing(fill($('#tm-s').value, v) + '\n' + t)] }; };
   const sample = () => one || all[0] || { team: 'Sample Team' };
   const draw = () => {
     const l = picked(), b = $('#tm-go'), x = l[0] || sample(), m = make(x); $('#tm-p').srcdoc = m.html;
