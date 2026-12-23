@@ -324,6 +324,7 @@ filterRulesOf_ = function (c, isDual) {
 var summarizeMainRules_ = summarize_;
 summarize_ = function (teamRows, memberRows, c, now, contactRows, filteredRows) {
   var out = summarizeMainRules_(teamRows, memberRows, c, now, contactRows, filteredRows);
+  if (c.stTab && !filteredRows) { out.funnel = null; out.autoFiltration = null; out.lists.teams.forEach(function (t) { if (t.stage) t.stage = 'Registered'; }); } // Deep Tech: no sheet yet, nobody was filtered
   if (!c.flex) return out;
   var f = c.flex, note = FLEX_NOTE_[sheetId_(c.sheet)], size = {};
   out.place = f.places; out.season = note ? note.season : null;

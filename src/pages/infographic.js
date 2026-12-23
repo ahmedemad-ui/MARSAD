@@ -1,6 +1,6 @@
 // Infographic tab: visual-first Data Analysis dashboard inside the app,
 // plus crisp white A4 printable styling when exported to PDF via infographicDoc().
-import { bucketDays, endedSeason, withAllTracks, placesOf, realPlaces, cap, metrics, NOTES, daysSinceOpen, beforeAfter, pct, split100, LEVEL_NAMES } from '../lib/insight.js';
+import { bucketDays, endedSeason, withAllTracks, placesOf, realPlaces, cap, metrics, NOTES, daysSinceOpen, beforeAfter, pct, leads, split100, LEVEL_NAMES } from '../lib/insight.js';
 import { esc, num } from './ui.js';
 import { narrowScreen } from './lyChart.js';
 import { highDays } from '../lib/highDays.js';
@@ -267,7 +267,7 @@ export function infographic(p, data, who = '') {
   const days = daysSinceOpen(p, data);
   const sd = m.sd, dly = sd ? m.v - sd.at.all : 0;
 
-  const countDesc = `Teams = unique teams registered, with test rows and repeated teams removed. % of target = teams ÷ ${m.range ? 'the minimum target' : 'the target'}${m.target ? ` (${num(m.target)} teams)` : ''}. ${sd ? `Days 1–${num(sd.day)} = every day since registration opened, today included. Last year is compared over its own first ${num(sd.day)} days of registration.` : 'Last 7 days = today and the 6 days before it.'}`;
+  const countDesc = `${m.unit[0].toUpperCase() + m.unit.slice(1)} = unique ${m.unit} registered, with test rows and repeated teams removed. % of target = ${m.unit} ÷ ${m.range ? 'the minimum target' : 'the target'}${m.target ? ` (${num(m.target)} teams)` : ''}. ${sd ? `Days 1–${num(sd.day)} = every day since registration opened, today included. Last year is compared over its own first ${num(sd.day)} days of registration.` : 'Last 7 days = today and the 6 days before it.'}`;
 
   out.push(`<div class="hd"><div class="hd-l"><div><span class="mk">M A R S A D · VISUAL ANALYTICS</span><h2>${esc(p.name)}</h2></div>${infoBtn(countDesc)}</div><div class="dt">${esc(m.phase)}<br>${esc(when)}</div></div>`);
 
@@ -354,14 +354,14 @@ export function infographic(p, data, who = '') {
       targetBars, take, NOTES.target(m)));
   }
 
-  const tw = p.kind === 'robotics' ? 'paid teams' : 'teams';
+  const tw = m.unit, per = bucketDays(p, days).unit;
   const sumD = a => a.reduce((s, d) => s + d[1], 0);
   const last7 = sumD(days.slice(-7)), prev7 = days.length >= 14 ? sumD(days.slice(-14, -7)) : null;
   const openTxt = days[0] ? new Date(days[0][0] + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'opening';
   const firstWeek = days.length <= 7;
   const dailyQ = ended ? `When did the ${F.who} register?` : firstWeek
     ? `How many ${tw} joined in the first ${num(days.length)} day${days.length === 1 ? '' : 's'}?`
-    : (p.kind === 'robotics' ? 'How many paid teams join each day?' : 'How many teams register each day?');
+    : `How many ${tw} ${p.kind === 'robotics' ? 'join' : 'register'} each ${per}?`;
   const best = days.reduce((b, d) => (d[1] > b[1] ? d : b), ['', 0]), dTxt = k => new Date(k + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   const dailyTake = ended ? (best[1] ? `The busiest day was ${dTxt(best[0])} with ${num(best[1])} ${F.who}.` : '')
     : firstWeek
@@ -370,7 +370,7 @@ export function infographic(p, data, who = '') {
       ? `Last 7 days added ${num(last7)} ${tw}, after ${num(prev7)} in the 7 days before.`
       : `Last 7 days added ${num(last7)} ${tw} since ${openTxt}.`;
   if (!F || days.some(d => d[1])) out.push(chart(dailyQ,
-    ended ? `${cap(F.who)} registered each day from ${openTxt} to ${dTxt(days[days.length - 1][0])}, and the running total.` : `Each day's new ${tw} and running total since ${openTxt}. ${firstWeek ? `Days 1–${num(days.length)}: ${num(last7)} ${tw}.` : `Last 7 days (today included): ${num(last7)}${prev7 != null ? ` vs ${num(prev7)} prior 7 days` : ''}.`}`,
+    ended ? `${cap(F.who)} registered each ${per} from ${openTxt} to ${dTxt(days[days.length - 1][0])}, and the running total.` : `Each ${per}'s new ${tw} and running total since ${openTxt}. ${firstWeek ? `Days 1–${num(days.length)}: ${num(last7)} ${tw}.` : `Last 7 days (today included): ${num(last7)}${prev7 != null ? ` vs ${num(prev7)} prior 7 days` : ''}.`}`,
     (bk => trendSvg(bk.list, tw, bk.unit !== 'day' ? null : (hd => hd.fromSettings ? hd : null)(highDays(p, data, days, m, getSettings(p.id).highDay)), ended, bk.unit))(bucketDays(p, days)),
     dailyTake, ended ? null : NOTES.speed(m)));
 
@@ -378,8 +378,8 @@ export function infographic(p, data, who = '') {
   if (!(m.byLevel && (m.byLevel.GP || m.byLevel.STEM)) && Object.keys(data.byTrack || {}).length) {
     const tr = Object.entries(data.byTrack).sort((a, b) => b[1] - a[1]);
     const take = tr[1] && tr[1][1] === tr[0][1]
-      ? `${tr[0][0]} and ${tr[1][0]} lead equally with ${num(tr[0][1])} teams each.`
-      : `${tr[0][0]} leads with ${num(tr[0][1])} teams (${pct(tr[0][1], m.v)}%).`;
+      ? `${tr[0][0]} and ${tr[1][0]} lead equally with ${num(tr[0][1])} ${m.unit} each.`
+      : `${tr[0][0]} ${leads(tr[0][0])} with ${num(tr[0][1])} ${m.unit} (${pct(tr[0][1], m.v)}%).`;
     halves.push(F ? chart(F.group === 'stage' ? 'What stage are they at?' : 'Which track has the most teams?', F.group === 'stage' ? 'From the earliest stage to the latest.' : 'Teams in each track.', Object.entries(withAllTracks(p, data.byTrack)).map(([k, v]) => hbar(k, v, tr[0][1])).join(''), take) : chart('Which category has the most teams?', 'Share of teams across competition categories.', donutChart(classParts(tr)), take));
   }
   if (m.girlsPct != null) {
@@ -440,8 +440,8 @@ export function infographic(p, data, who = '') {
       ${hbar('Approved', m.approved, max, { color: C.stem, right: `${num(m.approved)} (${passP}%)` })}
     </div></div>`;
     const leftN = Math.max(0, ba.before.teams - m.approved);
-    const take = leftN ? `${num(m.approved)} of ${num(ba.before.teams)} registered teams (${passP}%) passed filtration; ${num(leftN)} ${ended ? 'did not pass' : 'did not pass or are still under review'}.` : `All ${num(m.approved)} registered teams passed filtration.`;
-    row4.push(chart('How many teams passed filtration?', 'Registered teams compared with teams approved after filtration.', filVisual, take, ended ? null : NOTES.filtration(m)));
+    const take = leftN ? `${num(m.approved)} of ${num(ba.before.teams)} registered ${m.unit} (${passP}%) passed filtration; ${num(leftN)} ${ended ? 'did not pass' : 'did not pass or are still under review'}.` : `All ${num(m.approved)} registered teams passed filtration.`;
+    row4.push(chart(`How many ${m.unit} passed filtration?`, `Registered ${m.unit} compared with ${m.unit} approved after filtration.`, filVisual, take, ended ? null : NOTES.filtration(m)));
   }
   out.push(...row4);
 

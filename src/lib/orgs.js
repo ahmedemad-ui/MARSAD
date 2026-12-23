@@ -199,7 +199,7 @@ export function orgTakeaway(rank, kind = 'universities') {
   const top10Pct = pct(top10Sum, rank.total);
   const share = top.n >= 2 ? pct(top.n, rank.total) : 0;
   if (share >= 7 && share <= 50) {
-    return `${top.name} brought ${share}% of all teams; the top 10 ${kind} brought ${top10Pct}% of all ${fmt(rank.total)}.`;
+    return `${top.name} brought ${share}% of the ${fmt(rank.total)} ${kind === 'schools' ? 'school' : 'university'} teams; the top 10 ${kind} brought ${top10Pct}%.`;
   }
-  return `${top.name} leads with ${fmt(top.n)} teams; the top 10 ${kind} brought ${top10Pct}% of all ${fmt(rank.total)}.`;
+  return `${top.name} leads with ${fmt(top.n)} teams; the top 10 ${kind} brought ${top10Pct}% of the ${fmt(rank.total)} ${kind === 'schools' ? 'school' : 'university'} teams.`;
 }

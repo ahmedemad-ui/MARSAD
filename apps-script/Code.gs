@@ -1326,8 +1326,9 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
     var keys = Object.keys(m).filter(function (k) { return c.memberGender && c.memberGender.test(k); });
     var t = perTeam[nm] || (perTeam[nm] = { people: 0, girls: 0, boys: 0 });
     var n = parseInt(m[c.membersCount], 10) || keys.filter(function (k) { return m[k]; }).length;
-    people += n; t.people += n;
-    keys.forEach(function (k) { var g = String(m[k] || '').toLowerCase(); if (!g) return; gendered++; if (/female|girl|أنثى|انثى|بنت|^f$/.test(g)) { girls++; t.girls++; } else if (/male|boy|ذكر|ولد|^m$/.test(g)) { boys++; t.boys++; } });
+    people += n; t.people += n; var own = { people: n, girls: 0, boys: 0 };
+    keys.forEach(function (k) { var g = String(m[k] || '').toLowerCase(); if (!g) return; gendered++; if (/female|girl|أنثى|انثى|بنت|^f$/.test(g)) { girls++; t.girls++; own.girls++; } else if (/male|boy|ذكر|ولد|^m$/.test(g)) { boys++; t.boys++; own.boys++; } });
+    return own;
   };
   (memberRows || []).forEach(function (m) {
     var nm = String(m[c.membersTeam] || '').trim().toLowerCase();
@@ -1340,7 +1341,7 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
   if (!(memberRows || []).length) {
     paid.forEach(function (r) {
       var nm = String(r[c.team] || '').trim().toLowerCase();
-      if (c.memberGender) countRow(r, nm);
+      if (c.memberGender) Object.defineProperty(r, '_own', { value: countRow(r, nm), configurable: true }); // two teams can have the same name: each counts its own members
       if (c.kind !== 'robotics') {
         var hasMem = (c.membersCount && parseInt(r[c.membersCount], 10) > 0)
           || Object.keys(r).some(function (k) { return (/member\s*\d|العضو/i.test(k) || (c.memberGender && c.memberGender.test(k))) && String(r[k] || '').trim() !== ''; });
@@ -1389,6 +1390,7 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
 
   // one record per team — the app filters these for every drill-down
   var record = function (r, isP) {
+    var mem = r._own || perTeam[String(r[c.team] || '').trim().toLowerCase()] || {};
     var orgRaw = r[c.org] || pick_(r, /universit|institution|school\s*name|جامعة|مدرسة/i) || '';
     var lv = c.levels ? levelOf_(r, c) : '';
     var orgN = c.levels && (lv === 'GP' || lv === 'STEM') ? normOrgRule_(orgRaw, lv) : null;
@@ -1398,9 +1400,9 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
       country: String(r[c.country] || '').trim(), governorate: c.place && egypt(r) ? govOf(r) : '',
       rawGov: c.place ? String(r[c.place] || r[c.city] || '').trim() : '',
       stage: stageOf(r), kit: kitFor(r, isP), members: isP ? !!withMembers[String(r[c.team] || '').trim().toLowerCase()] : null,
-      level: lv, people: (perTeam[String(r[c.team] || '').trim().toLowerCase()] || {}).people || null,
-      girls: (perTeam[String(r[c.team] || '').trim().toLowerCase()] || {}).girls || 0,
-      boys: (perTeam[String(r[c.team] || '').trim().toLowerCase()] || {}).boys || 0,
+      level: lv, people: mem.people || null,
+      girls: mem.girls || 0,
+      boys: mem.boys || 0,
       supervisor: r[c.supervisor] || '', phone: r[c.phone] || '', email: (c.email || []).map(function (k) { return r[k]; }).filter(String)[0] || '',
       org: orgRaw, orgName: orgN ? orgN.name : '', orgGov: orgN ? orgN.gov : '', amount: c.amount ? (parseFloat(String(r[c.amount]).replace(/[^\d.]/g, '')) || 0) : null
     };

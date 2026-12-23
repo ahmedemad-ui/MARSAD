@@ -84,6 +84,8 @@ ok(B.forUser_(fa, { viewer: true }).matching === undefined, 'overview-only peopl
   ok(d.byLevel.GP === 2 && d.byLevel.STEM === 2, 'STEM / GP from school-or-university column: ' + JSON.stringify(d.byLevel));
   ok(d.autoFiltration && d.autoFiltration.counts.passed === 2 && d.autoFiltration.counts.nonStem === 1 && d.autoFiltration.counts.notGrad2027 === 1, 'auto-filtration counts: ' + JSON.stringify(d.autoFiltration.counts));
   ok(d.girls === 2 && d.people === 3, 'girls from the team row genders: ' + d.girls + '/' + d.people);
+  { const two = [{ ...rowsI[2], 'Member 2 Gender': 'Male' }, { ...rowsI[2], Email: 'other@x.com', 'Member 2 Gender': '' }], e = B.summarize_(two, [], { ...ci }, now, null, null);
+    ok(e.teams === 2 && e.people === 3 && e.lists.teams.map(t => t.people).join() === '2,1' && e.lists.teams.reduce((n, t) => n + t.girls, 0) === e.girls, 'two teams with one name: each counts its own members'); }
   ok(d.target === 450 && d.targetRange.GP[1] === 300, 'target = low end of GP 250–300 + STEM 200–250');
   const pp = B.applyPipeline_(JSON.parse(JSON.stringify(a)), [{ Id: '1', 'Contact name': 'Ali', 'Team name': 'NISYGs', Teams: 1 }, { Id: '2', 'Contact name': 'Sara', 'Center name': 'Robo Center', Teams: 3 }]);
   ok(pp.promised === 3 && pp.pipeline[0].registered, 'pipeline: registered team drops out, 3 promised left');

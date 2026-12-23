@@ -7,4 +7,6 @@ const byDay = {}; for (const d = new Date(start); d <= last; d.setDate(d.getDate
 const p = { id: 'x', flex: { who: 'teams' } }, days = daysSinceOpen(p, { byDay }), n = Object.keys(byDay).length;
 ok(new Set(days.map(d => d[0])).size === days.length && days.length === n, `every date once: ${days.length}`);
 const b = bucketDays(p, days); ok(b.unit === 'month' && b.list.reduce((s, x) => s + x[1], 0) === n, 'a long season by month, nothing lost');
-ok(bucketDays(p, days.slice(-100)).unit === 'week' && bucketDays(p, days.slice(-30)).unit === 'day' && bucketDays({ id: 'y' }, days).unit === 'day', 'by week, by day; other projects unchanged');
+ok(bucketDays(p, days.slice(-100)).unit === 'week' && bucketDays(p, days.slice(-30)).unit === 'day' && bucketDays({ id: 'y' }, days.slice(-90)).unit === 'day' && bucketDays({ id: 'y' }, days.slice(-91)).unit === 'week', 'by week, by day; the other projects stay day by day for 90 days');
+ok(daysSinceOpen({ id: 'y' }, { byDay }).reduce((s, x) => s + x[1], 0) === n, 'no project loses its first days after a long season');
+{ const o = days[20][0]; ok(daysSinceOpen({ id: 'z', flex: { who: 'teams' }, dates: { opens: o } }, { byDay }).length === n, 'registered before the written opening day: still in the chart'); }

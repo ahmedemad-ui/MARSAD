@@ -18,7 +18,9 @@ export function split100(values) {
 }
 /** Girls and boys shares as whole numbers that add up to 100. */
 export const genderPcts = (g, b) => { const [gp, bp] = split100([g || 0, b || 0]); return g + b ? { girlsPct: gp, boysPct: bp } : { girlsPct: null, boysPct: null }; };
-export const unitOf = p => (p.kind === 'robotics' ? 'paid teams' : 'teams');
+export const unitOf = p => (p.kind === 'robotics' ? 'paid teams' : p.flex?.who || 'teams');
+// “High Schools lead”, “MVP leads”.
+export const leads = name => (/[^s]s$/i.test(name) ? 'lead' : 'leads');
 export const LEVEL_NAMES = { GP: 'GP (university)', STEM: 'STEM (school)', Startups: 'Startups' };
 export const todayIso = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
@@ -31,19 +33,21 @@ export const approvedOf = data => counted(data).filter(t => t.stage && t.stage !
 export const endedSeason = p => !!p.flex && ['closed', 'done'].includes(statusOf(p).key);
 export const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 /** A track of the project with no team yet still shows, with 0. */
-export const withAllTracks = (p, map) => (p.flex?.group === 'track' ? Object.fromEntries([...new Set([...(p.tracks || []), ...Object.keys(map || {})])].map(k => [k, map?.[k] || 0])) : byStageOrder(map));
+export const withAllTracks = (p, map) => (p.flex?.group === 'track' ? Object.fromEntries([...new Set([...(p.tracks || []), ...Object.keys(map || {})])].map(k => [k, map?.[k] || 0]).sort((a, b) => b[1] - a[1])) : byStageOrder(map));
 export const placesOf = map => Object.entries(map || {}).sort((a, b) => (/^(not given|outside)/i.test(a[0]) - /^(not given|outside)/i.test(b[0])) || b[1] - a[1]);
 export const realPlaces = map => placesOf(map).filter(x => !/^(not given|outside)/i.test(x[0]));
 export const STARTUP_STAGES = ['Idea', 'Prototype', 'MVP', 'Seed', 'Growth'];
 export const byStageOrder = map => Object.fromEntries([...STARTUP_STAGES.filter(k => map?.[k]), ...Object.keys(map || {}).filter(k => !STARTUP_STAGES.includes(k))].map(k => [k, map[k]]));
 
 /** Per-day series from registration opening date up to today (falls back to earliest registration day or 21 days). */
-export function daysSinceOpen(p, data = {}, maxDays = p.flex ? 400 : 90) {
+export function daysSinceOpen(p, data = {}, maxDays = 400) {
   const s = getSettings(p.id), opens = s.dates?.opens || p.dates?.opens;
   const keys = Object.keys(data.byDay || {}).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
   let end = new Date(); end.setHours(0, 0, 0, 0);
   if (endedSeason(p) && keys.length) end = new Date(keys[keys.length - 1] + 'T00:00'); // closed: the chart stops at the last registration
-  let start = opens ? new Date(opens + 'T00:00') : (keys[0] ? new Date(keys[0] + 'T00:00') : new Date(end - 20 * DAY));
+  // Somebody registered before the opening day that was written (NASA): the chart starts with them, so its total is the project's total.
+  const first = p.flex && keys[0] && opens && keys[0] < opens ? keys[0] : opens;
+  let start = first ? new Date(first + 'T00:00') : (keys[0] ? new Date(keys[0] + 'T00:00') : new Date(end - 20 * DAY));
   if (isNaN(start.getTime()) || start > end) start = new Date(end - 20 * DAY);
   const minStart = new Date(end - (maxDays - 1) * DAY);
   if (start < minStart) start = minStart;
@@ -56,10 +60,10 @@ export function daysSinceOpen(p, data = {}, maxDays = p.flex ? 400 : 90) {
   return out;
 }
 
-/** A long season (flexible projects) is drawn by week or by month, so the bars stay readable.
+/** A long season is drawn by week or by month, so the bars stay readable: after 35 days (flexible projects) or 90 days (the others).
  *  → { unit: 'day' | 'week' | 'month', list: [[first day, teams, last day], …] } */
 export function bucketDays(p, days) {
-  if (!p.flex || days.length <= 35) return { unit: 'day', list: days };
+  if (days.length <= (p.flex ? 35 : 90)) return { unit: 'day', list: days };
   const unit = days.length <= 126 ? 'week' : 'month', list = [];
   days.forEach(([k, v], i) => {
     const fresh = unit === 'week' ? i % 7 === 0 : i === 0 || k.slice(0, 7) !== days[i - 1][0].slice(0, 7);

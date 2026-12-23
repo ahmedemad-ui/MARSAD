@@ -523,8 +523,8 @@ export function renderProject(root, id) {
       info: 'From the “Project Submitted” column on NASA’s site.' }));
     const hasDays = Object.keys(srcData.byDay || {}).length;
     if (!p.flex || hasDays || !endedSeason(p)) cards.push(qcard({ q: filtered ? 'When did the approved teams register?' : endedSeason(p) ? `When did the ${p.flex.who} register?` : 'Are we speeding up?',
-      desc: filtered ? 'Approved teams, by the day they registered. Tap a bar to see the teams.' : robo ? 'Paid teams, by the day they registered. Tap a bar to see the teams.' : 'Teams that registered each day since opening. Tap a bar to see the teams.',
-      body: daily(p, srcData, filtered ? 'approved teams' : U),
+      desc: filtered ? 'Approved teams, by the day they registered. Tap a bar to see the teams.' : robo ? 'Paid teams, by the day they registered. Tap a bar to see the teams.' : `${p.flex ? cap(p.flex.who) : 'Teams'} that registered each ${bucketDays(p, daysSinceOpen(p, srcData)).unit} since opening. Tap a bar to see the ${p.flex ? p.flex.who : 'teams'}.`,
+      body: daily(p, srcData, filtered ? `approved ${p.flex ? p.flex.who : 'teams'}` : p.flex ? p.flex.who : U),
       info: endedSeason(p) ? 'Days start from the first registration and end at the last one in the sheet.' : 'Compares the last full days with the same number of days just before them (up to 7 + 7). Today is left out of the comparison because it is still being counted. Days start from the opening date in Settings, or the first registration in the sheet.',
       note: endedSeason(p) ? null : NOTES.speed(m) }));
 
@@ -548,7 +548,7 @@ export function renderProject(root, id) {
       if (F.group && Object.keys(gs).length) cards.push(qcard({ q: F.group === 'stage' ? 'What stage are they at?' : 'Which track has the most teams?', desc: F.group === 'stage' ? `${filtered ? 'Approved ' + F.who : cap(F.who)} from the earliest stage to the latest. Tap a stage to see its ${F.who}.` : `${filtered ? 'Approved teams' : 'Teams'} in each track. Tap a track to see its teams.`, body: rows(gs, { drill: 'track', sort: false }),
         take: !filtered && F.group === 'track' && empty.length ? `No registrations yet in ${empty.join(' and ')}.` : '', info: F.group === 'stage' ? 'From the “Stage of Development” question in the form.' : 'Each track has its own tab in the registration sheet.' }));
     } else if (!m.byLevel && topTrack) cards.push(qcard({ q: 'Which category has the most teams?', desc: `${filtered ? 'Approved' : UC} per category. Tap a category to see its teams.`, body: rows(srcData.byTrack, { drill: 'track' }),
-      take: `${topTrack[0]} leads with ${num(topTrack[1])} teams.`, info: 'From the category column of the form.' }));
+      take: `${topTrack[0]} ${/[^s]s$/i.test(topTrack[0]) ? 'lead' : 'leads'} with ${num(topTrack[1])} teams.`, info: 'From the category column of the form.' }));
     if (!filtered && data.funnel && !p.flex) cards.push(qcard({ q: 'How many teams reach each stage?', desc: 'Registered teams, then approved after filtration, then later stages.',
       body: rows(Object.fromEntries(data.funnel.map(x => [x.stage, x.n])), { drill: 'stage', sort: false }),
       info: 'Approved = matched in after-filtration sheet or cleared automated filtration rules.', note: NOTES.filtration(m) }));
