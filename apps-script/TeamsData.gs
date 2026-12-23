@@ -2,6 +2,8 @@
 // Its own file, loaded LAST (after Filter.gs). Two links in Settings: the form (teamsForm) and its answers sheet (teamsSheet).
 //   who still has to answer  = teams in After filtration whose name is not in the answers
 //   which passport is wrong  = read from the "Passport check" tab of the answers sheet (the rules live there, once)
+// Flights & rooms sheet (teamsTravel): “Update flights & rooms” writes the teams that answered, one row per person. Append only: what people typed is
+// never changed, a deleted row never comes back; only a name corrected in the form is corrected here.
 // The app sends the emails from the coordinator's own Gmail; here we only remember who got one ("MARSAD — Data" → tab "Teams data").
 // Passport numbers, scans and photos never leave the answers sheet. Nothing is deleted. Never touches verify_() or CLIENT_ID.
 var TD_TAB = 'Teams data', TD_HEAD = ['Project', 'Kind', 'Key', 'Team', 'Sent on', 'Sent by', 'Times'];
@@ -18,7 +20,7 @@ function tdSheet_(url) {
   return { ans: ans, ck: ck };
 }
 function teamsData_(id) {
-  var S = getSettings_(id), out = { ok: true, form: S.teamsForm || '', sheet: S.teamsSheet || '', waiting: [], answered: 0, ready: 0, fix: [], noMail: [] };
+  var S = getSettings_(id), out = { ok: true, form: S.teamsForm || '', sheet: S.teamsSheet || '', travel: S.teamsTravel || '', waiting: [], answered: 0, ready: 0, fix: [], noMail: [] };
   if (!S.teamsForm || !S.teamsSheet) return out;
   var t = tdSheet_(S.teamsSheet), v = t.ans.getDataRange().getValues(), h = v[0].map(function (x) { return String(x).trim(); }), log = tdLog_(id);
   var ti = h.findIndex(function (x) { return /^team name/i.test(x); }), done = {}, mails = {};
@@ -30,6 +32,10 @@ function teamsData_(id) {
   var c = config_(id), rows = [];
   if (c.filSheet) { try { rows = readTab_(c.filSheet, c.filTab || 'After filtration'); } catch (e) { rows = readTab_(c.filSheet, 'After filtration'); } }
   var heads = rows.length ? Object.keys(rows[0]) : [], cc = Object.assign({}, c); if (rows.length) autoCols_(heads, cc);
+  // The form of 2027 is only for the teams of 2027: while After filtration still holds an older season, nobody is waiting.
+  var fy = +((openSheet_(S.teamsSheet).getName().match(/20\d\d/) || [])[0] || 0), sy = 0;
+  if (cc.date) rows.forEach(function (r) { var d = r[cc.date] instanceof Date ? r[cc.date] : parseDate_(r[cc.date]); if (d) sy = Math.max(sy, d.getFullYear() + (d.getMonth() >= 9 ? 1 : 0)); });
+  if (fy && sy < fy) { out.notYet = fy; rows = []; }
   var mailCols = heads.filter(function (x) { return /^member\s*\d.*e-?mail/i.test(x); }), seen = {};
   rows.forEach(function (r) {
     var team = String(r[cc.team] || '').trim(), k = normName_(team); if (!k || done[k] || seen[k]) return; seen[k] = true;
@@ -48,6 +54,38 @@ function teamsData_(id) {
   });
   return out;
 }
+var TD_TRAVEL = 'Teams & Flights';
+function teamsTravel_(user, id) {
+  var S = getSettings_(id); if (!S.teamsTravel || !S.teamsSheet) throw new Error('Add the flights & rooms sheet link in Settings first.');
+  var sh = openSheet_(S.teamsTravel).getSheetByName(TD_TRAVEL); if (!sh) throw new Error('The flights & rooms sheet lost its “' + TD_TRAVEL + '” tab.');
+  var g = sh.getDataRange().getValues(), at = g.findIndex(function (r) { return String(r[0]).trim() === 'Team' && String(r[3]).indexOf('Name') === 0; }); if (at < 0) throw new Error('The “' + TD_TRAVEL + '” tab lost its heading row.');
+  var v = tdSheet_(S.teamsSheet).ans.getDataRange().getValues(), h = v[0].map(function (x) { return String(x).trim(); }), col = function (re) { return h.findIndex(function (x) { return re.test(x); }); };
+  var ti = col(/^team name/i), ci = col(/^country/i), li = col(/^team logo/i), last = {}, order = [], log = tdLog_(id), data = dataTab_(TD_TAB, TD_HEAD), now = idfixDay_(new Date()), added = 0, fixed = 0;
+  v.slice(1).forEach(function (r) { var k = normName_(r[ti]); if (!k) return; if (!last[k]) order.push(k); last[k] = r; });
+  var next = at + 1; g.forEach(function (r, i) { if (i > at && (String(r[0]).trim() || String(r[3]).trim())) next = i + 1; });
+  order.forEach(function (k) {
+    var r = last[k];
+    ['1st', '2nd'].forEach(function (w) {
+      var pi = col(new RegExp('^' + w + ' .*as written in the passport', 'i')), ni = col(new RegExp('^' + w + ' team member name', 'i')), name = String((pi >= 0 && r[pi]) || r[ni] || '').trim().replace(/^[=+\-@]+/, ''); if (!name) return;
+      var l = log['travel|' + k + '|' + w], team = String(r[ti]).trim().replace(/^[=+\-@]+/, '');
+      if (l) {
+        var old = String(data.getRange(l.at, 4).getValue()), i = g.findIndex(function (x, n) { return n > at && normName_(x[0]) === k && String(x[3]).trim() === old; });
+        if (old !== name && i >= 0) { sh.getRange(i + 1, 4).setValue(name); data.getRange(l.at, 4).setValue(name); fixed++; }
+        return;
+      }
+      if (g.some(function (x, n) { return n > at && normName_(x[0]) === k && normName_(x[3]) === normName_(name); })) return;   // typed by hand already
+      next++; sh.getRange(next, 1, 1, 4).setValues([[team, String(r[ci] || '').trim(), '', name]]); tdLogo_(sh.getRange(next, 3), r[li]);
+      data.appendRow([id, 'travel', k + '|' + w, name, now, user.email, 1]); added++;
+    });
+  });
+  return { ok: true, added: added, fixed: fixed, teams: order.length, url: S.teamsTravel };
+}
+// The logo itself when Google may read the file (the “Team Logo” folder is open), otherwise a link to it.
+function tdLogo_(cell, link) {
+  var m = String(link || '').match(/[-\w]{25,}/); if (!m) return;
+  try { cell.setValue(SpreadsheetApp.newCellImage().setSourceUrl('https://lh3.googleusercontent.com/d/' + m[0] + '=w200').setAltTextTitle('Logo').build()); }
+  catch (e) { cell.setValue('https://drive.google.com/file/d/' + m[0] + '/view'); }
+}
 function teamsDataSent_(user, id, kind, list) {
   var sh = dataTab_(TD_TAB, TD_HEAD), log = tdLog_(id), now = idfixDay_(new Date()), safe = function (v) { return /^[=+\-@]/.test(v) ? "'" + v : v; };
   (list || []).slice(0, 300).forEach(function (x) {
@@ -60,11 +98,12 @@ function teamsDataSent_(user, id, kind, list) {
 var doPostMainTeams_ = doPost;
 doPost = function (e) {
   var req = {}; try { req = JSON.parse(e.postData.contents || '{}'); } catch (x) {}
-  if (['teamsData', 'teamsDataSent'].indexOf(req.action) < 0) return doPostMainTeams_(e);
+  if (['teamsData', 'teamsDataSent', 'teamsTravel'].indexOf(req.action) < 0) return doPostMainTeams_(e);
   var out;
   try {
     var user = idfixTeam_(req); if (TD_PROJECTS.indexOf(req.id) < 0) throw new Error('This project has no teams data form.');
     if (req.action === 'teamsData') out = teamsData_(req.id);
+    else if (req.action === 'teamsTravel') out = withLock_(function () { return teamsTravel_(user, req.id); });
     else { if (['form', 'fix'].indexOf(req.kind) < 0) throw new Error('Nothing to save.'); out = withLock_(function () { return teamsDataSent_(user, req.id, req.kind, req.list); }); }
   } catch (err) { out = { ok: false, error: String(err.message || err) }; }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);

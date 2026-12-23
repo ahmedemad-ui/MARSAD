@@ -9,7 +9,7 @@ import { statusOf, targetOf } from '../lib/status.js';
 import { getSettings, setSettings } from '../lib/store.js';
 import {
   getProject, peekProject, forget, getMe, peekMe, markKit, getReport, confirmMatch, makePdf,
-  visibleProjects, saveKitPlan, savePipeline, saveInterested, createFiltrationSheet, endFilter, openFilter, filState, teamsData, setGov,
+  visibleProjects, saveKitPlan, savePipeline, saveInterested, createFiltrationSheet, endFilter, openFilter, filState, teamsData, teamsTravel, setGov,
   saveProjectSettings, getAnalysis, peekAnalysis, emitSync, exportSheet
 } from '../lib/api.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num, loader } from './ui.js';
@@ -1017,7 +1017,7 @@ export function renderProject(root, id) {
     };
     const tdBox = view.querySelector('#td-body');
     if (tdBox) {
-      const wire = () => tdBox.querySelectorAll('[data-td]').forEach(b => { b.onclick = () => openTeamsMail({ id, kind: b.dataset.td, data: tdData, done: getSettings(id).dates?.done, onDone: load }); });
+      const wire = () => { const tv = tdBox.querySelector('[data-td-travel]'); if (tv) tv.onclick = async () => { const s = tdBox.querySelector('#td-st'); tv.disabled = true; s.textContent = 'Adding the teams…'; try { const r = await teamsTravel(id); s.textContent = r.added || r.fixed ? `✓ ${num(r.added)} ${r.added === 1 ? 'person' : 'people'} added${r.fixed ? ` · ${num(r.fixed)} names corrected` : ''}` : '✓ Nothing new'; } catch (e) { s.textContent = '✕ ' + e.message; } tv.disabled = false; }; tdBox.querySelectorAll('[data-td]').forEach(b => { b.onclick = () => openTeamsMail({ id, kind: b.dataset.td, data: tdData, done: getSettings(id).dates?.done, onDone: load }); }); };
       const load = () => teamsData(id).then(x => { tdData = x; }).catch(e => { tdData = { error: e.message }; }).then(() => { if (alive && tdBox.isConnected) { tdBox.innerHTML = teamsCardBody(tdData); wire(); } });
       wire(); load();
     }

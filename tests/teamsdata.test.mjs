@@ -4,6 +4,7 @@ import { answers } from './teamsdata.setup.mjs';
 const ok = (c, m) => { if (!c) { console.error('FAIL', m); process.exitCode = 1; } else console.log('ok  ', m); };
 const post = b => { wipe(); return JSON.parse(g.doPost({ postData: { contents: JSON.stringify({ id: 'fintech', ...b }) } })); };
 make(); addPartners(); make({ update: true }); keepPassed();
+g.SpreadsheetApp.newCellImage = () => { throw new Error('the logo is private'); };
 let d = post({ action: 'teamsData' }); ok(d.ok && !d.form && !d.waiting.length, 'no link in Settings yet: nothing is read, nobody can be emailed');
 const teams = tab('After filtration').rows.slice(1).map(r => r[0]).filter(Boolean); const book = answers(teams);
 d = post({ action: 'teamsData' }); ok(d.ok, 'read ' + (d.error || ''));
@@ -15,4 +16,9 @@ ok(!/N1234567|N7654321|X1111111|X2222222/.test(JSON.stringify(d)), 'no passport 
 ok(post({ action: 'teamsDataSent', kind: 'form', list: [d.waiting[0]] }).ok && post({ action: 'teamsDataSent', kind: 'form', list: [d.waiting[0]] }).ok && post({ action: 'teamsDataSent', kind: 'fix', list: [d.fix[0]] }).ok, 'sent is saved');
 d = post({ action: 'teamsData' }); ok(d.waiting[0].times === 2 && d.waiting[0].sent && !d.waiting[1].sent && d.fix[0].times === 1 && !d.fix[1].sent, 'a reminder is counted, others stay “Not sent”');
 ok(post({ action: 'teamsData', viewAs: 'management' }).error && /no teams data/.test(post({ action: 'teamsData', id: 'iot-eg' }).error), 'the team only, and only for this project');
+const F = () => book.tr.s[0].rows; let u = post({ action: 'teamsTravel' }); ok(u.ok && u.added === 4 && F().length === 9 && F()[6][3] === 'Rana Sample Two' && /1abcdefgh/.test(F()[5][2]), 'flights & rooms: four people, the passport name, the logo ' + (u.error || ''));
+F()[5][4] = 'MS 703'; ok(post({ action: 'teamsTravel' }).added === 0 && F()[5][4] === 'MS 703', 'pressed again: nothing twice, the flight number stays');
+F().splice(7, 1); const an = book.s.find(s => s.name === 'Form Responses 1').rows; an.push([...an[1]]); an.at(-1)[12] = 'Rana Sample Two Hassan'; u = post({ action: 'teamsTravel' }); ok(u.added === 0 && u.fixed === 1 && F()[6][3] === 'Rana Sample Two Hassan' && F().length === 8, 'a corrected name is corrected; a deleted row stays deleted');
+book.setName('2099 Arab FinTech'); d = post({ action: 'teamsData' }); ok(d.notYet === 2099 && !d.waiting.length && d.answered === 2, 'a form of a later season never asks this season\'s teams');
 book.s.find(s => s.name === 'Passport check').name = 'x'; ok(/two tabs/.test(post({ action: 'teamsData' }).error), 'a missing tab gives a clear message');
+{ const me = v => { wipe(); return JSON.parse(g.doPost({ postData: { contents: JSON.stringify({ action: 'me', viewAs: v }) } })).season; }; const a = me().fintech, m = (me('management') || {}).fintech || {}; ok(a && a.teamsForm && a.teamsSheet && a.teamsTravel && !m.teamsSheet && !m.teamsTravel, 'every admin device gets the three links; management does not'); }

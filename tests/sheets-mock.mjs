@@ -14,7 +14,7 @@ class Sheet {
   getFilter() { return null; } getProtections() { return this.pr || []; }
   getRange(r, c, h = 1, w = 1) {
     const S = this, cell = (i, j) => (S.rows[r - 1 + i] ||= [])[c - 1 + j];
-    const o = { getValues: () => Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_, j) => cell(i, j) ?? '')), getDisplayValue: () => String(cell(0, 0) ?? ''),
+    const o = { getValues: () => Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_, j) => cell(i, j) ?? '')), getDisplayValue: () => String(cell(0, 0) ?? ''), getValue: () => cell(0, 0) ?? '',
       setValues: v => { if (v.length !== h || v.some(x => x.length !== w)) throw new Error(`setValues size in ${S.name}`); v.forEach((x, i) => x.forEach((y, j) => { cell(i, j); S.rows[r - 1 + i][c - 1 + j] = typeof y === 'string' && y[0] === "'" ? y.slice(1) : y; })); return p; },
       setValue: v => o.setValues(Array.from({ length: h }, () => Array(w).fill(v))), setNote: t => { S.notes[r + ',' + c] = t; return p; }, setBackground: b => { for (let i = 0; i < h; i++) S.bg[r + i] = b; return p; }, setBackgrounds: b => { b.forEach((x, i) => { S.bg[r + i] = x[0]; }); return p; } };
     const p = new Proxy(o, { get: (t, k) => t[k] || (() => p) }); return p;
