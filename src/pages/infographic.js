@@ -5,7 +5,7 @@ import { esc, num } from './ui.js';
 import { narrowScreen } from './lyChart.js';
 import { highDays } from '../lib/highDays.js';
 import { getSettings } from '../lib/store.js';
-import { orgRanking, orgTakeaway, placeOrgRanking } from '../lib/orgs.js';
+import { orgRanking, orgTakeaway, placeOrgRanking, placeOrgTakeaway } from '../lib/orgs.js';
 
 const C = {
   ink: '#111827', soft: '#6b7280', line: '#e5e7eb', bg: '#f8fafc',
@@ -263,7 +263,7 @@ function classParts(tr) {
 
 function orgInfographicCard(rank, level, kind, color, uae = false) {
   const q = kind === 'universities' ? 'Which universities register the most?' : 'Which schools register the most?';
-  const exp = `Top 10 ${kind} by registered teams. Name variants are merged into one ${kind === 'universities' ? 'university' : 'school'}; ${uae ? 'the emirate is where its teams registered from' + (rank.moved ? `. ${num(rank.moved)} grad project teams wrote a school, so they are here` : '') : 'the governorate is where the institution itself is located'}.`;
+  const exp = `Top 10 ${kind} by registered teams. Name variants are merged into one ${kind === 'universities' ? 'university' : 'school'}; ${uae ? 'the emirate is where its teams registered from' : 'the governorate is where the institution itself is located'}.`;
   if (!rank.top10.length) {
     return chart(q, exp, `<p class="lg">${rank.review.n ? `${num(rank.review.n)} teams need review.` : `No ${kind} yet.`}</p>`, '');
   }
@@ -276,7 +276,7 @@ function orgInfographicCard(rank, level, kind, color, uae = false) {
   const more = rank.restCount || rank.review.n
     ? `<button type="button" class="ig-more ig-tap drill" data-drill="${uae ? 'porgall' : 'orgall'}" data-v="${level}">${rank.restCount ? `+ ${num(rank.restCount)} more ${kind} · ${num(rank.restTeams)} teams` : ''}${rank.restCount && rank.review.n ? ' · ' : ''}${rank.review.n ? `${num(rank.review.n)} ${rank.review.n === 1 ? 'needs' : 'need'} review` : ''} →</button>`
     : '';
-  return chart(q, exp, bars + more, orgTakeaway(rank, kind));
+  return chart(q, exp, bars + more, (uae ? placeOrgTakeaway : orgTakeaway)(rank, kind));
 }
 
 export function infographic(p, data, who = '', month = '') {

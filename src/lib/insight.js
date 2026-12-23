@@ -118,7 +118,7 @@ export function teamSizes(teams = []) {
 export const TRACK_COLORS = { gp: '#7C63FF', stm: '#2FC28B', blu: '#3D9BE9' };
 export function tracksOf(p) {
   const by = (key, label, short, cls, one) => ({ key, label, short, cls, one, color: TRACK_COLORS[cls], target: p.target?.byTrack?.[key] || null, of: t => t.track === key });
-  if (p.id === 'iot-ae') return [by('Grad Projects', 'GP (university)', 'GP', 'gp', 'university'), by('High Schools', 'High Schools', 'Schools', 'stm', 'school'), by('Startups', 'Startups', 'Startups', 'blu', 'startup')];
+  if (p.id === 'iot-ae') return [by('Grad Projects', 'Grad Projects', 'GP', 'gp', 'university'), by('High Schools', 'High Schools', 'Schools', 'stm', 'school'), by('Startups', 'Startups', 'Startups', 'blu', 'startup')];
   if (p.flex?.group === 'stage') return [
     { key: 'MVP or later', label: 'MVP or later', short: 'MVP+', cls: 'gp', color: TRACK_COLORS.gp, target: null, of: t => /mvp|seed|growth/i.test(t.track || '') },
     { key: 'Idea or prototype', label: 'Idea or prototype', short: 'Early', cls: 'stm', color: TRACK_COLORS.stm, target: null, of: t => /idea|proto/i.test(t.track || '') }];

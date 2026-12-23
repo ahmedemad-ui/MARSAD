@@ -28,7 +28,7 @@ import { session } from '../lib/auth.js';
 import { showMessage, openReply } from './reply.js';
 import { themeArt } from './themeArt.js';
 import { logoImg } from '../lib/logos.js';
-import { orgRanking, orgTakeaway, resolveTeamOrg, placeOrgRanking, placeOrgTeams } from '../lib/orgs.js';
+import { orgRanking, orgTakeaway, resolveTeamOrg, placeOrgRanking, placeOrgTeams, placeOrgTakeaway } from '../lib/orgs.js';
 
 const DAY = 864e5;
 const fmtDay = s => new Date(s + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -511,7 +511,7 @@ export function renderProject(root, id) {
         body: `${big(num(v), 'teams')}<span class="of">${filtered ? `${pct(v, data.teams)}% of the ${num(data.teams)} registered ${W}` : W}</span>${filtered ? bar(v, data.teams) : ''}`, info: 'Test registrations and repeated registrations are removed.' }));
       const list = (srcData.lists?.teams || []).filter(t => t.paid !== false), cnt = x => (srcData.byTrack?.[x.key] ?? list.filter(x.of).length);
       if (v) T.filter(x => cnt(x) || x.target).forEach(x => { const k = cnt(x), t = x.target;
-        cards.push(qcard({ q: t ? (filtered ? `How many ${x.label.replace(/s$/, '').replace('High School', 'high school').replace('Startup', 'startup')} teams are approved, against the target?` : `How close ${/s$/i.test(x.label) ? 'are' : 'is'} ${x.label} to ${/s$/i.test(x.label) ? 'their' : 'its'} target?`) : `How many ${W} are ${p.flex ? 'at ' : ''}${x.label}?`.replace('are at Idea or prototype', 'are at idea or prototype stage').replace('are at MVP or later', 'are at MVP stage or later'),
+        cards.push(qcard({ q: t ? (filtered ? `How many ${x.label.replace(/s$/, '').replace('High School', 'high school').replace('Grad Project', 'grad project').replace('Startup', 'startup')} teams are approved, against the target?` : `How close ${/s$/i.test(x.label) ? 'are' : 'is'} ${x.label} to ${/s$/i.test(x.label) ? 'their' : 'its'} target?`) : `How many ${W} are ${p.flex ? 'at ' : ''}${x.label}?`.replace('are at Idea or prototype', 'are at idea or prototype stage').replace('are at MVP or later', 'are at MVP stage or later'),
           desc: t ? `${isIn} in ${x.label}, against a target of ${num(t)} ${who}.` : `${isIn}: ${x.label}.`,
           body: `${big(num(k), 'trk', t && k >= t ? 'good' : '', x.key)}<span class="of">${t ? need(k, t) : `${pct(k, v)}% of the ${num(v)} ${filtered ? 'approved' : robo ? 'paid' : 'registered'} ${W}`}</span>${t ? tbar(k, t, who) : bar(k, v)}`,
           info: t ? `The target of ${x.label} is ${num(t)} ${who}. % = ${who} so far ÷ the target.` : 'From the registration sheet.' })); });
@@ -594,7 +594,7 @@ export function renderProject(root, id) {
       const kind = x.one === 'university' ? 'universities' : 'schools', rank = placeOrgRanking(srcData.lists?.teams || [], x.key); if (!rank.top10.length) return; const top = Math.max(1, rank.top10[0].n);
       cards.push(qcard({ q: filtered ? `Which ${kind} have the most approved teams?` : `Which ${kind} register the most?`, desc: `Top 10 ${kind} by ${filtered ? 'approved ' : ''}teams · the emirate its teams registered from. Tap a bar to see its teams.`,
         body: `<ul class="hbars org-bars">${rank.top10.map(o => `<li class="drill" tabindex="0" role="button" data-drill="porg" data-v="${esc(x.key + '|' + o.key)}" aria-label="Show ${esc(o.name)} teams"><span class="k"><span>${esc(o.name)}</span>${o.gov ? `<small> · ${esc(o.gov)}</small>` : ''}</span><span class="t"><i class="${x.cls === 'gp' ? 'gp' : x.cls}" style="width:${(o.n / top * 100).toFixed(1)}%"></i></span><b>${num(o.n)}</b></li>`).join('')}</ul>${rank.restCount ? `<button type="button" class="org-more drill" data-drill="porgall" data-v="${esc(x.key)}">+ ${num(rank.restCount)} more ${kind} · ${num(rank.restTeams)} teams${rank.review.n ? ` · ${num(rank.review.n)} ${rank.review.n === 1 ? 'needs' : 'need'} review` : ''} <span>See all →</span></button>` : ''}`,
-        take: orgTakeaway(rank, kind), info: `The top 10 ${kind}. One ${x.one} written in different ways is counted once.${rank.moved ? ` ${num(rank.moved)} teams registered in Grad Projects but wrote a school, so they are counted here.` : ''}` })); });
+        take: placeOrgTakeaway(rank, kind), info: `The top 10 ${kind}. One ${x.one} written in different ways is counted once.${rank.moved ? ' Technology schools (ATS) have grad projects too: these teams count in the Grad Projects track and its target, and show with the schools here.' : ''}` })); });
     if (p.governorates === 'management') cards.push(qcard({ q: 'Where do teams come from?', cls: 'wide', desc: `${filtered ? 'Approved teams' : 'Teams'} by governorate — total, GP and STEM. Tap one to see its teams.`, body: srcData.lists?.teams?.length ? govTable(srcData.lists.teams.filter(t => t.paid !== false), 30, !me.viewer) : rows(srcData.byGovernorate, { drill: 'gov' }),
       info: 'Arabic and English spellings are matched to one governorate name.', note: NOTES.govs(m) }));
     if (p.levels && p.governorates === 'management') {
