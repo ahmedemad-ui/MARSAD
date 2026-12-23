@@ -126,7 +126,7 @@ export const IG_PDF_CSS = BASE_IG + `
 .ig .ch{background:#fff;border:1px solid ${C.line}}
 .ig .kpi-lbl,.ig small.ks,.ig .mleg,.ig .cmp-r,.ig .lg,.ig .note b,.ig .ft,.ig .tgh span,.ig .ig-take{color:${C.soft}}
 .ig .ig-take b{color:#4338ca}
-.ig .ig-info,.ig .ig-more{display:none}
+.ig .ig-info,.ig .ig-more,.ig .ig-tap.lg{display:none}
 .ig .trk,.ig .cmp-t,.ig .mbar{background:#eef2f7}
 .ig .trk em.hi,.ig .lg em.hi{background:${C.ink}}
 .ig .donut-leg div{border-bottom:1px dashed ${C.line}}

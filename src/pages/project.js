@@ -113,25 +113,27 @@ function govTable(list, limit = 30, dot = false) {
 function filterRules(p, af) {
   const c = af?.counts || {}, n = v => (v != null ? ` <b>${num(v)}</b>` : '');
   const topic = { 'iot-eg': 'AI / IoT', deeptech: 'AI / Deep Tech', 'iot-ae': 'AI / smart tech' }[p.id] || 'the competition topic';
+  const egypt = af?.mode === 'egypt' || ['iot-eg', 'deeptech'].includes(p.id), stage = p.flex?.group === 'stage', w = stage ? 'startup' : 'team';
   const r = [
-    `Test registrations removed (team names with “test” or “GIE”, GIE emails).${n(c.tests)}`,
-    'Duplicates removed — the latest submission is kept (same team + email, same supervisor + first member, or same team + phone).',
+    `Test registrations are removed: names with “test” or “GIE”, and GIE emails.${n(c.tests)}`,
+    stage ? 'A startup that registered twice is counted once: the last registration is kept.' : 'A team that registered twice is counted once: the last registration is kept (same team name and email, same supervisor and first member, or same team name and mobile). The older one goes to “Duplicates”.',
   ];
-  if (p.flex?.group !== 'stage') r.push('A participant cannot be the supervisor: a team with the same name in both goes to “Supervisor is a member” and is not counted. If only the supervisor’s email or mobile is a member’s, the team stays, marked in “MARSAD check”.');
-  if (p.flex || p.id === 'iot-eg' || p.id === 'deeptech') r.push('The same people under another team name: the latest registration is kept, the older one goes to “Same people”.', 'One or two people of an older team who joined a newer team: they are taken out of the older team only, and kept in “Removed people”.');
-  if (p.id === 'iot-ae') r.push('All universities (any year) and all schools are accepted.', 'Someone who registered alone stays, marked “1 person only”.', 'A team from outside the UAE stays, marked for a check.');
-  if (p.flex?.group === 'stage') {
-    r[1] = 'A startup that registered twice is counted once: the last registration is kept.';
-    r.push('Prototype, MVP, Seed and Growth go to After filtration.', `A startup with no clear stage goes to “Stage not clear”: a person decides.${n(c.schoolReview)}`, `Idea goes to “Idea Stage” and is not counted.${n(c.nonStem)}`,
-      'A startup that may not be about FinTech, or has no website and no files, stays in, marked in “MARSAD check” for review.');
-  }
-  if (af?.mode === 'egypt' || ['iot-eg', 'deeptech'].includes(p.id)) {
+  if (!stage) r.push('A participant cannot be the supervisor: a team with the same name in both goes to “Supervisor is a member” and is not counted. If only the supervisor’s email or mobile is a member’s, the team stays, marked in “MARSAD check”.');
+  if (p.flex || egypt) r.push(
+    `One person, one ${w}. The same people under another ${w} name (80% or more of the ${w}): the last registration is kept, the older one goes to “Same people” and is not counted.`,
+    `One or two people of an older ${w} who joined a newer one: they are counted in the newer ${w} only. The older ${w} stays without them, marked in “MARSAD check”, and their details are kept in “Removed people”.`,
+    egypt ? 'We know it is the same person by the national ID. If the ID is missing or wrong, by the email or mobile. Never by the name.' : 'We know it is the same person by the email or mobile. Never by the name.');
+  if (p.id === 'iot-ae') r.push('All universities (any year) and all schools are accepted.', 'Someone who registered alone stays, marked “1 person only”.', 'A team from outside the UAE stays, marked in “MARSAD check”.');
+  if (stage) r.push('Prototype, MVP, Seed and Growth go to After filtration.', `A startup with no clear stage goes to “Stage not clear”: a person decides.${n(c.schoolReview)}`, `Idea goes to “Idea Stage” and is not counted.${n(c.nonStem)}`,
+    'A startup that may not be about FinTech, or has no website and no files, stays, marked in “MARSAD check”.', 'Startups brought by a partner are written in “Partner teams”: they count as registered and enter After filtration by themselves.');
+  if (egypt) {
     r.push(`STEM: STEM schools only. Unclear school names go to “School Review”${n(c.schoolReview)}; other schools to “Non-STEM”${n(c.nonStem)}.`);
     r.push(`GP: graduation projects of 2027 only. Other years go to “Not 2027 GP”${n(c.notGrad2027)}.`);
     if (p.id === 'deeptech') r.push('Startups: any kind of project is accepted. The other rules apply to them too.');
   }
-  if (p.flex?.group !== 'stage') r.push(`Ideas that may not be about ${topic} stay in, marked in “MARSAD check” for review.${n(c.ideaCheck ?? c.unrelated)}`);
-  r.push('Then the coordinator deletes the row of every team that does not qualify. Numbers here = rows left in the After filtration tabs.');
+  if (!stage) r.push(`Ideas that may not be about ${topic} stay, marked in “MARSAD check”.${n(c.ideaCheck ?? c.unrelated)}`);
+  r.push(`Then the coordinator deletes the row of every ${w} that does not qualify. A deleted ${w} never comes back, and a ${w} the coordinator puts back stays.`,
+    `Numbers here = rows left in the After filtration tabs. End filter gives every ${w} left its own code and closes the sheet.`);
   return `<ol class="fil-rules">${r.map(x => `<li>${x}</li>`).join('')}</ol>`;
 }
 
@@ -543,7 +545,7 @@ export function renderProject(root, id) {
     if (p.flex) {
       const F = p.flex, real = realPlaces(srcData.byCountry), lead = real.filter(x => x[1] === real[0][1]);
       if (Object.keys(srcData.byCountry || {}).length) cards.push(qcard({ q: `Which ${F.place[1]} do they come from?`, desc: `${filtered ? 'Approved ' + F.who : cap(F.who)} by ${F.place[0]}. Tap one to see its ${F.who}.`, body: rows(Object.fromEntries(placesOf(srcData.byCountry)), { drill: 'country', limit: 25, sort: false }),
-        take: !real.length ? '' : lead.length > 1 ? `${lead.map(x => x[0]).join(' and ')} lead with ${num(real[0][1])} each, across ${num(real.length)} ${F.place[1]}.` : `${real[0][0]} leads with ${num(real[0][1])}${real.length > 1 ? `, across ${num(real.length)} ${F.place[1]}` : ''}.`, info: `From the ${F.place[0]} column of the form.` }));
+        take: !real.length ? '' : lead.length > 1 ? `${lead.map(x => x[0]).join(' and ')} lead with ${num(real[0][1])} each, across ${num(real.length)} ${F.place[1]}.` : `${real[0][0]} leads with ${num(real[0][1])}${real.length > 1 ? `, across ${num(real.length)} ${F.place[1]}` : ''}.`, info: p.id === 'nasa' ? 'The city of the event on NASA’s site.' : `From the ${F.place[0]} column of the form.` }));
       const gs = withAllTracks(p, srcData.byTrack), empty = Object.keys(gs).filter(k => !gs[k]);
       if (F.group && Object.keys(gs).length) cards.push(qcard({ q: F.group === 'stage' ? 'What stage are they at?' : 'Which track has the most teams?', desc: F.group === 'stage' ? `${filtered ? 'Approved ' + F.who : cap(F.who)} from the earliest stage to the latest. Tap a stage to see its ${F.who}.` : `${filtered ? 'Approved teams' : 'Teams'} in each track. Tap a track to see its teams.`, body: rows(gs, { drill: 'track', sort: false }),
         take: !filtered && F.group === 'track' && empty.length ? `No registrations yet in ${empty.join(' and ')}.` : '', info: F.group === 'stage' ? 'From the “Stage of Development” question in the form.' : 'Each track has its own tab in the registration sheet.' }));
@@ -556,7 +558,7 @@ export function renderProject(root, id) {
       body: `${big(num(data.pending), 'pending', data.pending ? 'warn' : '')}<span class="of">teams registered but not paid yet</span>`,
       take: data.pending ? 'Call these teams\' supervisors this week and remind them to pay.' : 'No one is stuck at payment.',
       info: 'Only numeric Order IDs count as paid. Text values like "Ordered" stay in pending.' }));
-    if (!p.flex || m.girlsPct != null) cards.push(qcard({ q: 'How many girls and boys joined?', desc: `Members of ${filtered ? 'approved teams' : U} by gender.`,
+    if (!p.flex || m.girlsPct != null) cards.push(qcard({ q: 'How many girls and boys joined?', desc: `Members of ${filtered ? `approved ${p.flex ? p.flex.who : 'teams'}` : p.flex ? p.flex.who : U} by gender.`,
       body: genderBody(m),
       info: 'Share = girls (or boys) ÷ members whose gender is filled in the form. Members with no gender are counted apart.', note: endedSeason(p) ? null : NOTES.girls(m) }));
     if (p.governorates === 'management') cards.push(qcard({ q: 'Where do teams come from?', cls: 'wide', desc: `${filtered ? 'Approved teams' : 'Teams'} by governorate — total, GP and STEM. Tap one to see its teams.`, body: srcData.lists?.teams?.length ? govTable(srcData.lists.teams.filter(t => t.paid !== false), 30, !me.viewer) : rows(srcData.byGovernorate, { drill: 'gov' }),
@@ -687,7 +689,7 @@ export function renderProject(root, id) {
     const genCard = hasAutoFil && !me.viewer ? sheetCard() : '';
 
     if (m.approved == null && !af) {
-      return `<div class="grid q-grid">${qcard({ q: 'What changed after filtration?', desc: p.flex ? `For every block, how many are left after filtration, out of how many registered: teams, girls and boys, ${PWS}, duplicates removed.` : 'For every block, how many are left after filtration, out of how many registered: teams, girls and boys, governorates, GP and STEM, duplicates removed.', cls: 'wide',
+      return `<div class="grid q-grid">${qcard({ q: 'What changed after filtration?', desc: p.flex ? `For every block, how many are left after filtration, out of how many registered: ${p.flex.who}, girls and boys, ${PWS}, duplicates removed.` : 'For every block, how many are left after filtration, out of how many registered: teams, girls and boys, governorates, GP and STEM, duplicates removed.', cls: 'wide',
         body: '<p class="ph">Add the after-filtration sheet link in Settings, or generate the filtration sheet below.</p>', note: NOTES.filtration(m) })}${hasAutoFil ? qcard({ q: 'How we filter', cls: 'wide', desc: 'The rules MARSAD uses for this project.', body: filterRules(p, af) }) : ''}${genCard}</div>`;
     }
 
@@ -846,7 +848,7 @@ export function renderProject(root, id) {
         body: `<div class="duo"><div>${big(num(qd.week), 'questions', qd.week ? 'warn' : '')}<span class="of">this week</span></div><div>${big(num(qd.total), 'questions', 'dim')}<span class="of">in total</span></div></div>
           <div class="duo" style="margin-top:10px"><div>${big(num(qd.waiting ?? 0), 'questions', qd.waiting ? 'warn' : 'good', 'waiting')}<span class="of">waiting for a reply</span></div><div>${big(num(qd.replied ?? 0), 'questions', 'dim', 'replied')}<span class="of">answered${qd.auto ? ` · ${num(qd.auto)} auto` : ''}</span></div></div>`,
         info: 'First-seen dates are tracked in MARSAD — Data → Messages. Auto-reply uses the Settings facts box.',
-        take: qd.waiting ? `${num(qd.waiting)} message${qd.waiting === 1 ? '' : 's'} still need an answer.` : 'Every message has an answer.' }));
+        take: qd.waiting ? `${num(qd.waiting)} message${qd.waiting === 1 ? ' still needs' : 's still need'} an answer.` : 'Every message has an answer.' }));
     }
 
     const nm = paid().filter(t => !t.members).length, np = teams().filter(t => !t.paid).length;

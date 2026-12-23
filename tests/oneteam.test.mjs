@@ -39,3 +39,4 @@ gp.push(row('GP', 'Uni three', 5, [34, 35])); up(); { const t = T(AG); t.splice(
 ok(cell(AG, 'Uni zero', 'Member 1: Email Address') === 'm35@ex.com', 'nobody is taken out because of a team the coordinator already deleted');
 const before = JSON.stringify([AS, AG, SP, RM].map(T)); up(); up(); ok(JSON.stringify([AS, AG, SP, RM].map(T)) === before, 'another update changes nothing');
 ok(P('iot-eg').teams === st.length + gp.length - 2, 'every registration is still counted as registered');
+{ const f = run("forUser_({ id: 'x', lists: { teams: [{ key: '12', level: 'STEM', team: 'A', orgName: 'STEM School Maadi' }, { key: '12', level: 'GP', team: 'B', orgName: 'Cairo University' }] } }, { viewer: true })"); ok(f.lists.teams.map(t => t.orgName).join() === 'STEM School Maadi,Cairo University', 'management sees each team with its own school or university'); }

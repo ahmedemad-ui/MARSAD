@@ -348,7 +348,9 @@ var filterRulesMainRules_ = filterRulesOf_;
 filterRulesOf_ = function (c, isDual) {
   var r = filterRulesMainRules_(c, isDual); if (!oneTeamRule_(c)) return r;
   var add = [['The same people under another team name: the latest registration is kept, the older one goes to "Same people". To bring a team back, move its row to After filtration.', 'نفس الأشخاص باسم فريق آخر: نأخذ آخر تسجيل، والأقدم يذهب إلى "Same people". لإرجاع فريق، انقل صفه إلى After filtration.'],
-    ['One or two people of an older team who joined a newer team: they are taken out of the older team only, and kept in "Removed people".', 'شخص أو اثنان من فريق أقدم انضموا إلى فريق أحدث: يتم إخراجهم من الفريق الأقدم فقط، وبياناتهم محفوظة في "Removed people".']];
+    ['One or two people of an older team who joined a newer team: they are taken out of the older team only, and kept in "Removed people".', 'شخص أو اثنان من فريق أقدم انضموا إلى فريق أحدث: يتم إخراجهم من الفريق الأقدم فقط، وبياناتهم محفوظة في "Removed people".'],
+    c.flex ? ['We know it is the same person by the email or mobile, never by the name.', 'نعرف أنه نفس الشخص من الإيميل أو الموبايل، وليس من الاسم أبدًا.'] : ['We know it is the same person by the national ID. If it is missing or wrong, by the email or mobile. Never by the name.', 'نعرف أنه نفس الشخص من الرقم القومي، وإذا كان ناقصًا أو خطأ فمن الإيميل أو الموبايل، وليس من الاسم أبدًا.'],
+    ['What you put back in After filtration stays, and what you delete never comes back.', 'ما ترجعه إلى After filtration يبقى، وما تحذفه لا يعود.']];
   if (c.filterMode === 'uae') add.push(['All universities (any year) and all schools are accepted.', 'جميع الجامعات (أي سنة) وجميع المدارس مقبولة.'], ['Someone who registered alone stays, marked "1 person only" in "MARSAD check".', 'من سجل بمفرده يبقى مع علامة "1 person only" في عمود "MARSAD check".'], ['A team from outside the UAE stays, marked in "MARSAD check".', 'الفريق من خارج الإمارات يبقى مع علامة في عمود "MARSAD check".']);
   return r.slice(0, 2).concat(add, r.slice(2));
 };
