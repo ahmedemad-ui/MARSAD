@@ -1,6 +1,7 @@
 // The voice button is a small turning globe of dots — the same globe as the intro, in miniature.
 // Land dots glow, sea dots stay faint. It turns slowly while idle and turns green and faster while
 // MARSAD is listening. Static (one frame) when the device asks for less motion.
+import { tintOf } from '../lib/tint.js';
 import { LAND } from '../intro/land.js';
 import { reduceMotion, isLite } from '../lib/device.js';
 
@@ -51,7 +52,7 @@ export function mountGlobe(btn) {
       if (z < -0.05) continue;
       const light = 0.35 + 0.65 * Math.max(0, z);
       const a = d.land ? Math.min(1, light * 1.1) : light * 0.2;
-      ctx.fillStyle = d.land ? (live ? `rgba(120,232,186,${a})` : `rgba(200,188,255,${a})`) : `rgba(142,116,255,${a})`;
+      ctx.fillStyle = tintOf(d.land ? (live ? '120,232,186' : '200,188,255') : '142,116,255', a);
       const rr = (d.land ? 1.45 : 0.8) * (W / 52) * (0.6 + 0.4 * z);
       ctx.beginPath(); ctx.arc(c + x0 * R, c - y * R, rr, 0, Math.PI * 2); ctx.fill();
     }

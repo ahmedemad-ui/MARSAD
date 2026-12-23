@@ -1,7 +1,7 @@
 {
   "name": "marsad",
   "productName": "MARSAD",
-  "version": "0.2.30",
+  "version": "0.2.31",
   "description": "MARSAD — See every project. Decide faster. GIE management dashboard.",
   "private": true,
   "type": "module",
@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "vite": "^5.4.0",
-    "electron": "^33.2.0",
+    "electron": "^45.8.2",
     "electron-builder": "^26.0.12",
     "@capacitor/cli": "^6.1.0"
   },

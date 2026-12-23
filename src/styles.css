@@ -810,3 +810,4 @@ main.page{padding-bottom:120px}
   .country .live-grid>.pcard:only-child>.wk,.country .live-grid>.pcard:only-child>.of~.of~*{grid-row:auto}
 }
 @media(min-width:1100px){.pipe-form{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:600px){.hbars:not(.org-bars) .k{white-space:normal;overflow:visible}}

@@ -5,10 +5,12 @@
 import { PROJECTS, FINTECH_ARCS } from '../data/projects.js';
 import { lastEdition, statusOf } from '../lib/status.js';
 import { sceneBudget, reduceMotion } from '../lib/device.js';
+import { tint, tintOf } from '../lib/tint.js';
 import { LAND } from './land.js';
 import { logoImg } from '../lib/logos.js';
 
 const T_MORPH = 2.2;
+const STAR = tint('235,230,255'), MENA = tint('225,215,255'), DOT = tint('160,145,240'), SEA = tint('110,95,210', 400), FLY = tint('240,235,255');
 
 // from: {x,y} (0–1) — the star the login dived into. It glides to the first star of the M, then the word draws.
 export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from = null, projects = PROJECTS, locked = () => false }) {
@@ -54,10 +56,10 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
       const px = (s.x + (mx - .5) * par * s.z * .04) % 1 * W, py = (s.y + (my - .5) * par * s.z * .04) % 1 * H;
       let a = Math.min(1, (.45 + .55 * Math.abs(Math.sin(t / 1400 + s.p))) * (.35 + s.z * .65) * bright);
       for (const q of QZ) if (px > q[0] && px < q[2] && py > q[1] && py < q[3]) { a *= .18; break; }
-      x.fillStyle = `rgba(235,230,255,${a})`; x.beginPath(); x.arc(px, py, s.r, 0, 6.28); x.fill();
+      x.fillStyle = STAR(a); x.beginPath(); x.arc(px, py, s.r, 0, 6.28); x.fill();
       if (s.big && a > .3) {
         const L = 4 + s.r * 3 * a;
-        x.strokeStyle = `rgba(235,230,255,${a * .7})`; x.lineWidth = .8; x.beginPath();
+        x.strokeStyle = STAR(a * .7); x.lineWidth = .8; x.beginPath();
         x.moveTo(px - L, py); x.lineTo(px + L, py); x.moveTo(px, py - L); x.lineTo(px, py + L); x.stroke();
         glow(px, py, L * 1.6, '200,185,255', a * .45);
       }
@@ -65,7 +67,7 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
   }
   function glow(cx, cy, r, col, a) {
     const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
-    g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`);
+    g.addColorStop(0, tintOf(col, a)); g.addColorStop(1, tintOf(col, 0));
     x.fillStyle = g; x.fillRect(cx - r, cy - r, r * 2, r * 2);
   }
 
@@ -95,8 +97,8 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
     glow(g.cx, g.cy, g.R * 1.5, '110,80,255', .22);
     for (const d of D) {
       const q = proj(d.la, d.lo, g); if (q.v < 0) continue; const sh = .35 + .65 * q.v;
-      if (d.land) { x.fillStyle = d.mena ? `rgba(225,215,255,${sh})` : `rgba(160,145,240,${.75 * sh})`; x.beginPath(); x.arc(q.x, q.y, d.mena ? 1.6 : 1.25, 0, 6.28); x.fill(); }
-      else { x.fillStyle = `rgba(110,95,210,${.16 * sh})`; x.fillRect(q.x, q.y, 1.1, 1.1); }
+      if (d.land) { x.fillStyle = d.mena ? MENA(sh) : DOT(.75 * sh); x.beginPath(); x.arc(q.x, q.y, d.mena ? 1.6 : 1.25, 0, 6.28); x.fill(); }
+      else { x.fillStyle = SEA(.16 * sh); x.fillRect(q.x, q.y, 1.1, 1.1); }
     }
     const gg = x.createRadialGradient(g.cx, g.cy, g.R * .92, g.cx, g.cy, g.R * 1.12);
     gg.addColorStop(0, 'rgba(142,116,255,0)'); gg.addColorStop(.5, 'rgba(142,116,255,.35)'); gg.addColorStop(1, 'rgba(142,116,255,0)');
@@ -176,7 +178,7 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
     x.save(); x.globalAlpha = Math.max(0, (e - .45) / .55); globeBody(g); x.restore();
     morphT.forEach(m => {
       const q = proj(m.d.la, m.d.lo, g), px = m.f[0] + (q.x - m.f[0]) * e, py = m.f[1] + (q.y - m.f[1]) * e;
-      x.fillStyle = `rgba(240,235,255,${m.big ? 1 : .85})`; x.beginPath(); x.arc(px, py, m.big ? 3.2 - 1.6 * e : 1.6, 0, 6.28); x.fill();
+      x.fillStyle = FLY(m.big ? 1 : .85); x.beginPath(); x.arc(px, py, m.big ? 3.2 - 1.6 * e : 1.6, 0, 6.28); x.fill();
       if (m.big) glow(px, py, 14 * (1 - e) + 4, '200,185,255', .5);
     });
   }
