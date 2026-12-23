@@ -408,6 +408,7 @@ export function infographic(p, data, who = '') {
     const top = Math.max(...cty.map(x => x[1])), tie = ctyR.filter(x => x[1] === ctyR[0][1]);
     row4.push(chart(`Which ${F.place[1]} do they come from?`, `${cap(F.who)} by ${F.place[0]} · ${num(ctyR.length)} ${F.place[1]}.`, cty.map(([k, v]) => hbar(k, v, top)).join(''),
       !tie.length ? '' : tie.length > 1 ? `${tie.map(x => x[0]).join(' and ')} lead with ${num(tie[0][1])} ${F.who} each.` : `${tie[0][0]} leads with ${num(tie[0][1])} ${F.who} (${pct(tie[0][1], m.v)}%).`));
+    if (data.ages) { const ag = [['All under 18', data.ages.under], ['All 18 or older', data.ages.over], ['Mixed ages', data.ages.mixed]], mx = Math.max(...ag.map(x => x[1])); row4.push(chart('How old are the teams?', 'Teams by the age of their members. No parent’s email = 18 or older.', ag.map(([k, v]) => hbar(k, v, mx)).join(''), data.adults != null ? `${num(data.adults)} of ${num(data.people)} people are 18 or older.` : '')); }
     if (data.peopleByPlace) { const pp = placesOf(data.peopleByPlace); row4.push(chart('How many people registered?', `${num(data.people)} people by ${F.place[0]}.`, pp.map(([k, v]) => hbar(k, v, pp[0][1])).join(''), `${pp[0][0]} brought the most people: ${num(pp[0][1])}.`)); }
   } else if (m.govs.length) {
     const g = m.govs.slice(0, 8), max = g[0][1];

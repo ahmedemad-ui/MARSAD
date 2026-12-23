@@ -248,6 +248,9 @@ export async function saveProjectSettings(id, settings) {
   return call('saveSettings', { id, settings });
 }
 
+export const nasaStatus = () => call('nasaStatus');
+export const nasaPull = () => call('nasaPull');
+
 // ---------------- demo data (shown with a "Demo numbers" tag) ----------------
 const demoShip = {}, demoPlan = {}, demoPipe = {}, demoInt = {};
 function demoExtras(id, p) {

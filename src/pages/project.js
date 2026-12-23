@@ -501,6 +501,16 @@ export function renderProject(root, id) {
         body: `<div class="duo"><div><span class="big">${num(data.people)}</span><span class="of">people</span></div></div>${rows(Object.fromEntries(pp), { sort: false })}`,
         info: 'Counted from the rows of the sheet, one per person.' }));
     }
+    if (p.flex && !filtered && data.ages) {
+      const a = data.ages;
+      cards.push(qcard({ q: 'How old are the teams?', desc: 'Teams by the age of their members.',
+        body: rows({ 'All under 18': a.under, 'All 18 or older': a.over, 'Mixed ages': a.mixed }, { sort: false }),
+        take: data.adults != null ? `${num(data.adults)} of the ${num(data.people)} people are 18 or older, ${num(data.people - data.adults)} are under 18.` : '',
+        info: 'Anyone under 18 registers with a parent’s email. A person with no parent’s email is counted as 18 or older.' }));
+    }
+    if (p.flex && !filtered && data.submitted != null) cards.push(qcard({ q: 'How many teams submitted a project?', desc: `${UC} with a project sent on NASA’s site.`,
+      body: `<div class="duo"><div><span class="big">${num(data.submitted)}</span><span class="of">${data.submitted === 1 ? 'team' : 'teams'} · ${pct(data.submitted, data.teams)}% of ${num(data.teams)} registered</span></div></div>${bar(data.submitted, data.teams)}`,
+      info: 'From the “Project Submitted” column on NASA’s site.' }));
     const hasDays = Object.keys(srcData.byDay || {}).length;
     if (!p.flex || hasDays || !endedSeason(p)) cards.push(qcard({ q: filtered ? 'When did the approved teams register?' : endedSeason(p) ? `When did the ${p.flex.who} register?` : 'Are we speeding up?',
       desc: filtered ? 'Approved teams, by the day they registered. Tap a bar to see the teams.' : robo ? 'Paid teams, by the day they registered. Tap a bar to see the teams.' : 'Teams that registered each day since opening. Tap a bar to see the teams.',

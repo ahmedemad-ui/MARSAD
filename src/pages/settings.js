@@ -1,7 +1,7 @@
 // Settings, per project: structured into clear sections (Sheets, Targets & Dates, Kits, Automated Replies).
 import { PROJECTS } from '../data/projects.js';
 import { getSettings, setSettings, getApp, setApp } from '../lib/store.js';
-import { saveProjectSettings, getMe, isDemo } from '../lib/api.js';
+import { saveProjectSettings, getMe, isDemo, nasaStatus, nasaPull } from '../lib/api.js';
 import { topbar, wireTopbar, esc } from './ui.js';
 import { statusOf } from '../lib/status.js';
 import { logoImg, logoSrc, shapeLogo, uploadLogo, resetLogo, hasCustomLogo } from '../lib/logos.js';
@@ -65,6 +65,11 @@ export function renderSettings(root) {
             </div>
           </fieldset>
 
+          ${p.id === 'nasa' ? `<fieldset class="set-sec nasa-sec"><legend>Automatic update from NASA’s site</legend>
+            <div class="set-grid"><label class="wide">Accounts sheet link (City, Username, Password)<input type="url" name="nasaAccounts" value="${esc(s.nasaAccounts || '')}" placeholder="https://docs.google.com/spreadsheets/…"></label></div>
+            <p class="fine">MARSAD signs in to each city and brings the registrations every 3 hours, even when MARSAD is closed. The passwords stay in your sheet only. Share that sheet with nobody who does not need it.</p>
+            <p class="lg-btns"><button class="ghost nasa-now" type="button">Save and update now</button><span class="saved" role="status"></span></p><ul class="lg-list nasa-list"></ul>
+          </fieldset>` : ''}
           <fieldset class="set-sec"><legend>Targets, Dates${p.kind === 'robotics' ? ' &amp; Kits' : ''}</legend>
             <div class="set-grid">
               <label>Target (teams)<input type="number" name="target" value="${esc(s.target || '')}" placeholder="${p.target?.total || (p.lastYear?.total ? Math.round(p.lastYear.total * 1.1) : '')}"></label>
@@ -138,6 +143,21 @@ export function renderSettings(root) {
       rs.disabled = true;
       try { await resetLogo(id); rs.remove(); sec.querySelector('.lg-now .fine').textContent = 'Original logo'; box.hidden = true; }
       catch (err) { rs.disabled = false; box.hidden = false; box.innerHTML = `<p class="fine bad">✕ ${esc(err.message)}</p>`; }
+    };
+  });
+
+  // NASA: save the accounts sheet, bring every city now, and show how each one went.
+  root.querySelectorAll('.nasa-sec').forEach(sec => {
+    const st = sec.querySelector('.saved'), list = sec.querySelector('.nasa-list'), btn = sec.querySelector('.nasa-now'), inp = sec.querySelector('[name=nasaAccounts]');
+    const when = t => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const show = o => { list.innerHTML = Object.entries(o.cities || {}).map(([c, x]) => `<li class="${x.error ? 'bad' : 'ok'}">${x.error ? '✕' : '✓'} ${esc(c)}: ${x.at ? `${x.people} people (${x.year}), updated ${esc(when(x.at))}` : 'no numbers yet'}${x.error ? `. ${esc(x.error)}` : ''}</li>`).join(''); };
+    sec.closest('details').addEventListener('toggle', async e => { if (e.target.open && !list.children.length && !isDemo()) try { show(await nasaStatus()); } catch { /* an older server: nothing to show */ } });
+    btn.onclick = async () => {
+      const link = inp.value.trim(); if (!/\/spreadsheets\/d\//.test(link)) { st.textContent = '✕ Paste the link of the accounts sheet.'; return; }
+      btn.disabled = true; st.textContent = 'Bringing the four cities… about a minute';
+      try { setSettings('nasa', { nasaAccounts: link }); await saveProjectSettings('nasa', { nasaAccounts: link }); const o = await nasaPull(); show(o); st.textContent = Object.values(o.cities).some(x => x.error) ? 'Some cities need a look' : '✓ Updated'; }
+      catch (e) { st.textContent = '✕ ' + e.message; }
+      btn.disabled = false;
     };
   });
 

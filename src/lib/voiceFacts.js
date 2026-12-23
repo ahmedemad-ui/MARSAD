@@ -37,7 +37,7 @@ function overview(p, d, filtered, full) {
     o.governorates = { rows: Object.fromEntries(g.map(([k, x]) => [k === 'Needs review' ? 'Not clear yet (needs review)' : k, x.GP || x.STEM ? { total: x.n, GP: x.GP, STEM: x.STEM } : x.n])),
       governorates_count: g.filter(([k]) => k !== 'Needs review').length, note: note(NOTES.govs(m)) };
   }
-  if (p.flex) { o['by_' + p.flex.place[0]] = d.byCountry; if (o.by_class && Object.keys(o.by_class).length) o['by_' + p.flex.group] = o.by_class; delete o.by_class; if (d.peopleByPlace) { o.people = d.people; o['people_by_' + p.flex.place[0]] = d.peopleByPlace; } }
+  if (p.flex) { o['by_' + p.flex.place[0]] = d.byCountry; if (o.by_class && Object.keys(o.by_class).length) o['by_' + p.flex.group] = o.by_class; delete o.by_class; if (d.ages) o.teams_by_age = { all_under_18: d.ages.under, all_18_or_older: d.ages.over, mixed: d.ages.mixed, people_18_or_older: d.adults }; if (d.submitted != null) o.teams_that_submitted_a_project = d.submitted; if (d.peopleByPlace) { o.people = d.people; o['people_by_' + p.flex.place[0]] = d.peopleByPlace; } }
   if (p.emirates && d.byEmirate) o.by_emirate = d.byEmirate;
   if (!filtered && p.kind === 'ideas' && Object.keys(d.byLabel || {}).length) o.by_label = d.byLabel;
   return o;

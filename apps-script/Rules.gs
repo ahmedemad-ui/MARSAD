@@ -117,15 +117,20 @@ function peopleRows_(rows, url) {
   if (!rows.length) return [];
   var h = Object.keys(rows[0]), team = flexPick_(h, FLEX_TEAM), city = flexPick_(h, [/^city/i, /^place|^venue|^location/i]), year = flexPick_(h, [/^year/i]), date = flexPick_(h, FLEX_COLS.date);
   if (h.some(function (k) { return /^member\s*1\b/i.test(k); })) return rows;       // a normal form: one row per team already
-  var g = flexPick_(h, [/^gender/i]), last = 0;
+  var g = flexPick_(h, [/^gender/i]), last = 0, age = flexPick_(h, [/^age$/i]), par = flexPick_(h, [/^(parent|guardian).*e-?mail/i]), done = flexPick_(h, [/^project\s*submitted/i]);
+  var none = function (x) { return /^(n\s*\/?\s*a|none|-+)?$/i.test(String(x || '').trim()); };
   if (year) { rows.forEach(function (r) { last = Math.max(last, parseInt(r[year], 10) || 0); }); rows = rows.filter(function (r) { return parseInt(r[year], 10) === last; }); }
-  var by = {}, list = [], note = { season: last || null, noTeam: 0, people: rows.length, byPlace: {} };
+  var by = {}, list = [], note = { season: last || null, noTeam: 0, people: rows.length, byPlace: {}, adults: age || par ? 0 : null, submitted: done ? 0 : null };
   rows.forEach(function (r) {
     var c = cityOf_(r[city]), n = String(r[team] || '').trim();
     note.byPlace[c] = (note.byPlace[c] || 0) + 1;
+    var big = age ? /^18/.test(String(r[age]).trim()) : par ? none(r[par]) : null; if (big) note.adults++; // no parent's email = 18 or older (Ahmed, Dec 23)
     if (!n || /^(n\s*\/?\s*a|none|no( team)?|not? yet|-+|\.+)$/i.test(n)) { note.noTeam++; return; }
     var k = c + '|' + n.replace(/\s+/g, ' ').toLowerCase(), t = by[k];
-    if (!t) { t = by[k] = { 'Team Name': n, 'City': c, 'Date': date ? r[date] : '', 'Number of Team Members': 0 }; list.push(t); }
+    if (!t) { t = by[k] = { 'Team Name': n, 'City': c, 'Date': date ? r[date] : '', 'Number of Team Members': 0 }; if (big != null) t['Team age'] = big ? 'over' : 'under'; if (done) t['Submitted'] = ''; list.push(t); }
+    if (big != null && t['Team age'] !== (big ? 'over' : 'under')) t['Team age'] = 'mixed';
+    if (done && /^(yes|true)$/i.test(String(r[done]).trim())) t['Submitted'] = 'Yes';
+    if (date) { var d0 = parseDate_(t['Date']), d1 = parseDate_(r[date]); if (d1 && (!d0 || d1 < d0)) t['Date'] = r[date]; } // the day the team began
     t['Number of Team Members']++;
     if (g) t['Member ' + t['Number of Team Members'] + ' Gender'] = r[g] || '';
   });
@@ -289,6 +294,9 @@ summarize_ = function (teamRows, memberRows, c, now, contactRows, filteredRows) 
   out.byCountry = count_(paid, function (t) { return t.country; }); out.byGovernorate = {};
   out.byTrack = f.group ? count_(paid, function (t) { return t.track; }) : {};
   delete out.byDay['']; if (!Object.keys(out.byDay).length) out.byDay = {};
+  if (teamRows.length && teamRows[0]['Team age']) out.ages = Object.assign({ under: 0, over: 0, mixed: 0 }, count_(teamRows, function (r) { return r['Team age']; }));
+  if (note && note.adults != null) out.adults = note.adults;
+  if (note && note.submitted != null) out.submitted = teamRows.filter(function (r) { return r['Submitted'] === 'Yes'; }).length;
   if (note) { out.people = note.people; out.noTeam = note.noTeam; out.peopleByPlace = note.byPlace; }
   else if (!out.people) out.people = paid.reduce(function (n, t) { return n + (t.people || 0); }, 0) || null;
   // Before a filtration sheet exists nothing was filtered: no "passed" number is shown.
@@ -311,7 +319,7 @@ forUser_ = function (p, user) {
   if (user && user.viewer && safe && safe.noTeam != null) { safe = Object.assign({}, safe); delete safe.noTeam; } // More details only (Ahmed, Dec 23)
   if (user && user.viewer && safe && safe.lists && p.place) {
     var by = {}; p.lists.teams.forEach(function (t) { by[t.key + '|' + t.team] = t.country; });
-    safe.byCountry = p.byCountry; safe.lists.teams.forEach(function (t) { t.country = by[t.key + '|' + t.team] || ''; });
+    ['ages', 'adults', 'submitted', 'peopleByPlace'].forEach(function (k) { if (p[k] != null) safe[k] = p[k]; }); safe.byCountry = p.byCountry; safe.lists.teams.forEach(function (t) { t.country = by[t.key + '|' + t.team] || ''; });
   }
   return safe;
 };
@@ -327,6 +335,8 @@ function flexAnalysis_(p, c) {
   if (cs.length > 1) S.push(f.who.charAt(0).toUpperCase() + f.who.slice(1) + ' came from ' + cs.length + ' ' + PL[1] + '.');
   if (c.filterMode === 'startup') { var r = (p.byTrack.MVP || 0) + (p.byTrack.Seed || 0) + (p.byTrack.Growth || 0); if (r) S.push(W1(r) + ' (' + pc(r, N) + '%) are at MVP stage or later.'); }
   if (ok) S.push(ok + ' of ' + W1(N) + ' passed filtration (' + pc(ok, N) + '%), from ' + Object.keys(passed).length + ' ' + (Object.keys(passed).length === 1 ? PL[0] : PL[1]) + '.');
+  if (p.submitted) S.push(W1(p.submitted) + ' submitted a project (' + pc(p.submitted, N) + '%).');
+  if (p.ages) L.push(p.ages.under + ' ' + f.who + ' are all under 18, ' + p.ages.over + ' are all 18 or older and ' + p.ages.mixed + ' are mixed.');
   if (p.weekNew) S.push(W1(p.weekNew) + ' registered in the last 7 days.');
   if (cs[1]) L.push(cs[0][0] + ' (' + cs[0][1] + ') and ' + cs[1][0] + ' (' + cs[1][1] + ') brought ' + pc(cs[0][1] + cs[1][1], N) + '% of the ' + f.who + '.');
   if (st[1]) L.push('The biggest ' + f.groupWord + ' is ' + st[0][0] + ' with ' + W1(st[0][1]) + ' (' + pc(st[0][1], N) + '%).');
