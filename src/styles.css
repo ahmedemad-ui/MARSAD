@@ -771,3 +771,9 @@ main.page{padding-bottom:120px}
 .fb-key{display:flex;flex-wrap:wrap;gap:16px;margin:16px 0 0;font-size:14px;color:var(--mute)}.fb-key span{display:inline-flex;align-items:center;gap:6px}.fb-key i{width:14px;height:14px;border-radius:4px}
 @media(max-width:700px){.fb-bars li{grid-template-columns:minmax(0,130px) minmax(0,1fr) 34px}.fb-stack li{grid-template-columns:1fr;gap:6px}}
 .tm-bad{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}.tm-bad li{border:1px solid var(--line);border-left:3px solid #FFB547;border-radius:10px;padding:9px 14px;font-size:14px;line-height:1.55;overflow-wrap:anywhere}.tm-bad span,.tm-bad a{color:var(--mute)}.tm-bad a{color:inherit;text-decoration:underline}.tm-pick .warn{color:#FFB547}
+
+/* numbers of the last edition: said on the card, on the globe chip and in the project's head */
+.edition{align-self:flex-start;font-size:12px;font-weight:700;color:var(--warn);border:1px solid currentColor;border-radius:99px;padding:3px 12px}
+.pin .ed{display:none}
+.pin.last .ed{display:block;position:absolute;left:50%;bottom:-16px;transform:translateX(-50%);white-space:nowrap;font:700 10px/1 var(--body,inherit);font-style:normal;color:#1b1330;background:#ffd48a;border-radius:99px;padding:4px 8px}
+.pin.last.dim{filter:none}

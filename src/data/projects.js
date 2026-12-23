@@ -20,7 +20,8 @@ export const PROJECTS = [
     labels: ['HealthTech', 'AgriTech', 'Smart Cities & Transport', 'Energy & Environment', 'EdTech', 'Industrial & Safety', 'FinTech', 'Networks & Communications']
   },
   {
-    id: 'deeptech', name: 'Deep Tech Geeks Egypt', short: 'Deep Tech', logo: 'dt.png', kind: 'ideas', region: 'EG', liveNow: true,
+    id: 'deeptech', name: 'Deep Tech Geeks Egypt', short: 'Deep Tech', logo: 'dt.png', kind: 'ideas', region: 'EG', autoSheet: true, // the 2027 sheet is linked; it starts by itself with the first team
+    dates: { opens: '2026-12-25' }, // Ahmed, Dec 23
     lat: 31.2, lon: 29.9, theme: 'deeptech', hasFiltration: true, governorates: 'management',
     tracks: ['Graduation Projects', 'STEM'], levels: true, kitPlan: true,
     target: { range: { GP: [250, 300], STEM: [200, 250] } },

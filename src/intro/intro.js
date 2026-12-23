@@ -3,7 +3,7 @@
 // 3.4–5.6 s: the word's stars + sky stars fly down onto the continents; the dot globe fades in.
 // 5.6 s →: the globe turns slowly around Egypt / MENA; projects rise from where they run.
 import { PROJECTS, FINTECH_ARCS } from '../data/projects.js';
-import { statusOf } from '../lib/status.js';
+import { lastEdition, statusOf } from '../lib/status.js';
 import { sceneBudget, reduceMotion } from '../lib/device.js';
 import { LAND } from './land.js';
 import { logoImg } from '../lib/logos.js';
@@ -29,12 +29,19 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
   addEventListener('pointermove', onMove);
 
   // ---- project chips ----
-  const P = projects.map(p => ({ ...p, st: statusOf(p), v: counts[p.id]?.teams || 0 }));
+  const P = projects.map(p => ({ ...p, st: statusOf(p), v: counts[p.id]?.teams || 0, last: lastEdition(p, counts[p.id]) }));
+  // “Last edition” stays written on the chip, so its number is never taken for this season's.
+  const label = (b, p, lk) => {
+    const tag = lk ? '' : p.last || (p.st.key === 'soon' ? p.st.label : ''); // “Opens 25 Dec” too
+    b.classList.toggle('last', !!tag);
+    b.querySelector('.ed').textContent = tag;
+    b.querySelector('.lab').textContent = [p.short, p.v ? p.v.toLocaleString('en') : '', p.last || p.st.label].filter(Boolean).join(' · ');
+  };
   const pinEls = P.map(p => {
     const b = document.createElement('button');
     b.className = 'pin' + (locked(p) ? ' locked' : ''); b.type = 'button'; b.setAttribute('aria-label', p.name + (locked(p) ? ' (closed)' : ''));
-    b.innerHTML = `<span class="chip"><i>${logoImg(p)}</i></span><span class="lab"></span>`;
-    b.querySelector('.lab').textContent = [p.short, p.v ? p.v.toLocaleString('en') : '', p.st.label].filter(Boolean).join(' · ');
+    b.innerHTML = `<span class="chip"><i>${logoImg(p)}</i><em class="ed"></em></span><span class="lab"></span>`;
+    label(b, p, locked(p));
     b.onclick = () => onPick?.(p);
     pinsEl.appendChild(b);
     return b;
@@ -192,11 +199,11 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
     skip() { t0 = performance.now() - (T_GLOBE + 1) * 1000; ph = -1; },
     update({ counts: nc = {}, locked: nlocked = locked } = {}) {
       P.forEach((p, i) => {
-        p.v = nc[p.id]?.teams || 0;
+        p.v = nc[p.id]?.teams || 0; p.last = lastEdition(p, nc[p.id]);
         const b = pinEls[i];
         b.classList.toggle('locked', !!nlocked(p));
         b.setAttribute('aria-label', p.name + (nlocked(p) ? ' (closed)' : ''));
-        b.querySelector('.lab').textContent = [p.short, p.v ? p.v.toLocaleString('en') : '', p.st.label].filter(Boolean).join(' · ');
+        label(b, p, nlocked(p));
       });
     },
     destroy() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('pointermove', onMove); pinsEl.innerHTML = ''; }

@@ -5,7 +5,7 @@
 // AI Analysis = dedicated executive analysis tab.
 // More details = balanced 2-col layout: pipeline, interested, kits (moved up), sleek income, messages, calls, checks.
 import { byId } from '../data/projects.js';
-import { statusOf, targetOf } from '../lib/status.js';
+import { lastEdition, statusOf, targetOf } from '../lib/status.js';
 import { getSettings, setSettings } from '../lib/store.js';
 import {
   getProject, peekProject, forget, getMe, peekMe, markKit, getReport, confirmMatch, makePdf,
@@ -963,6 +963,7 @@ export function renderProject(root, id) {
       view.innerHTML = ended && fin
         ? `<div class="grid q-grid"><section class="qcard wide"><header><h3>${esc(st.label)} with ${num(fin)} teams</h3></header><p class="ph">This project has ended. Its final count was ${num(fin)} teams. Its registration sheet is not linked in Settings, so there are no charts for it. Add the sheet link in Settings to see them.</p></section></div>`
         : ended ? '<div class="grid q-grid"><section class="qcard wide"><header><h3>Registration is closed</h3></header><p class="ph">There is nothing to show right now.</p></section></div>'
+        : p.autoSheet ? `<div class="grid q-grid"><section class="qcard wide"><header><h3>${st.key === 'soon' ? `Registration opens on ${new Date(st.opens).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}` : 'No teams yet'}</h3></header><p class="ph">The numbers, charts and infographic appear here by themselves with the first team.</p></section></div>`
         : '<div class="grid q-grid"><section class="qcard wide"><header><h3>No registration sheet linked yet</h3></header><p class="ph">This project has no numbers to show. Add its sheet link in Settings and the numbers, charts and infographic appear here.</p></section></div>';
       return;
     }
@@ -1085,7 +1086,7 @@ export function renderProject(root, id) {
     renderedSig = sig;
     me = m; data = d || {}; if (data.updated || data.teams != null) noSheet = false;
     root.querySelector('#tab-details').hidden = !!me.viewer;
-    if (data.season) root.querySelector('#season').textContent = `Season ${data.season} ·`;
+    const le = lastEdition(p, data); root.querySelector('#season').textContent = le ? `${le} ·` : data.season ? `Season ${data.season} ·` : '';
     if (data.updated) root.querySelector('#upd').textContent = 'Updated ' + new Date(data.updated).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
     draw();
   };

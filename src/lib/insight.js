@@ -46,7 +46,7 @@ export function daysSinceOpen(p, data = {}, maxDays = 400) {
   let end = new Date(); end.setHours(0, 0, 0, 0);
   if (endedSeason(p) && keys.length) end = new Date(keys[keys.length - 1] + 'T00:00'); // closed: the chart stops at the last registration
   // Somebody registered before the opening day that was written (NASA): the chart starts with them, so its total is the project's total.
-  const first = p.flex && keys[0] && opens && keys[0] < opens ? keys[0] : opens;
+  const first = (p.flex || p.autoSheet) && keys[0] && opens && keys[0] < opens ? keys[0] : opens;
   let start = first ? new Date(first + 'T00:00') : (keys[0] ? new Date(keys[0] + 'T00:00') : new Date(end - 20 * DAY));
   if (isNaN(start.getTime()) || start > end) start = new Date(end - 20 * DAY);
   const minStart = new Date(end - (maxDays - 1) * DAY);

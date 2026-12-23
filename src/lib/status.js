@@ -35,3 +35,10 @@ export function rangeOf(p) {
   const v = Object.values(r);
   return { low: v.reduce((n, x) => n + x[0], 0), high: v.reduce((n, x) => n + x[1], 0), parts: r };
 }
+
+// A project whose registration is over but whose numbers are still shown: “Last edition (2026)”, so nobody takes them for this season's.
+export function lastEdition(p, s) {
+  if (!s?.teams || !['closed', 'done'].includes(statusOf(p).key)) return '';
+  const y = Object.keys(s.byDay || {}).filter(k => s.byDay[k]).sort().pop()?.slice(0, 4);
+  return `Last edition${y ? ` (${y})` : ''}`;
+}
