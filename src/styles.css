@@ -774,9 +774,12 @@ main.page{padding-bottom:120px}
 
 /* numbers of the last edition: said on the card, on the globe chip and in the project's head */
 .edition{align-self:flex-start;font-size:12px;font-weight:700;color:var(--warn);border:1px solid currentColor;border-radius:99px;padding:3px 12px}
-.pin .ed{display:none}
-.pin.last .ed{display:block;position:absolute;left:50%;bottom:-16px;transform:translateX(-50%);white-space:nowrap;font:700 10px/1 var(--body,inherit);font-style:normal;color:#1b1330;background:#ffd48a;border-radius:99px;padding:4px 8px}
-.pin.last.dim{filter:none}
+.pin .ed{position:absolute;top:70px;left:50%;transform:translateX(-50%);white-space:nowrap;display:flex;align-items:center;gap:5px;font:600 10.5px/1 var(--body,inherit);font-style:normal;color:var(--tg);background:rgba(17,15,42,.9);border:1px solid color-mix(in srgb,var(--tg) 32%,transparent);border-radius:99px;padding:5px 9px;transition:opacity .2s;--tg:#B9B6CF}
+.pin .ed::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.pin .ed:empty,.pin:hover .ed,.pin:focus-visible .ed{opacity:0}
+.pin[data-st=live] .ed{--tg:#9ADBBD}.pin[data-st=soon] .ed{--tg:#E6CFA0}.pin[data-st=last] .ed{--tg:#C9BEF2}
+.pin.dim{filter:none}.pin[data-st=closed] .chip,.pin[data-st=""].dim .chip{filter:saturate(.4) brightness(.7)}
+@media(max-width:640px){.pin .ed{top:53px;font-size:9.5px;padding:4px 7px}}
 
 /* Home: projects by country */
 .country .live-grid,.country .shut{grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}

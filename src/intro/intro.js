@@ -30,17 +30,17 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
 
   // ---- project chips ----
   const P = projects.map(p => ({ ...p, st: statusOf(p), v: counts[p.id]?.teams || 0, last: lastEdition(p, counts[p.id]) }));
-  // “Last edition” stays written on the chip, so its number is never taken for this season's.
+  // Every chip says where it stands: Live · Opens 25 Dec · Last edition (2026) · Closed. “Last edition” keeps its number from being taken for this season's.
   const label = (b, p, lk) => {
-    const tag = lk ? '' : p.last || (p.st.key === 'soon' ? p.st.label : ''); // “Opens 25 Dec” too
-    b.classList.toggle('last', !!tag);
-    b.querySelector('.ed').textContent = tag;
+    const over = p.st.key === 'closed' || p.st.key === 'done', kind = over ? (!lk && p.last ? 'last' : 'closed') : (lk && p.st.key === 'live') || p.st.key === 'unknown' ? '' : p.st.key;
+    b.dataset.st = kind;
+    b.querySelector('.ed').textContent = { last: p.last, closed: 'Closed' }[kind] ?? (kind && p.st.label);
     b.querySelector('.lab').textContent = [p.short, p.v ? p.v.toLocaleString('en') : '', p.last || p.st.label].filter(Boolean).join(' · ');
   };
   const pinEls = P.map(p => {
     const b = document.createElement('button');
     b.className = 'pin' + (locked(p) ? ' locked' : ''); b.type = 'button'; b.setAttribute('aria-label', p.name + (locked(p) ? ' (closed)' : ''));
-    b.innerHTML = `<span class="chip"><i>${logoImg(p)}</i><em class="ed"></em></span><span class="lab"></span>`;
+    b.innerHTML = `<span class="chip"><i>${logoImg(p)}</i></span><em class="ed"></em><span class="lab"></span>`;
     label(b, p, locked(p));
     b.onclick = () => onPick?.(p);
     pinsEl.appendChild(b);
