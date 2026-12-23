@@ -370,7 +370,7 @@ function project_(id, rebuild) {
     out = summarize_(teams, members, c, new Date(), contacts, filtered);
     try { out.lastYearLive = lastYearLive_(id, c); } catch (e) { out.lastYearLive = null; }
     if (out.lastYearLive) out.lastYear = out.lastYearLive.total; // read from last year's tab, not typed
-    if (filtered) out.ideaToCheck = filtered.filter(function (f) { var v = String(f['MARSAD check'] || f['Review Flag'] || '').trim(); return v && v !== 'Ready'; }).length;
+    if (filtered) out.ideaToCheck = filtered.filter(function (f) { var v = String(f['MARSAD check'] || f['Review Flag'] || '').trim(); return /is (the idea|it) about/i.test(v); }).length; // ideas only; the other marks are not about the idea
     var tabsNow = dataTabs_(id);
     if (c.levels && out.lists && out.lists.teams) resolveOrgs_(out.lists.teams, tabsNow.orgMap);
     cachePut_('proj:' + id, out, 2100); // the automatic update (every 15 min, 30 when slowed) rewrites it before it runs out: opening is always instant
@@ -1980,7 +1980,7 @@ function writeSummaryTab_(ss, title, stats, isDual, userEmail, c) {
     add('Supervisor is a member', stats.GP.selfSup, stats.STEM.selfSup);
     add('Same people in a newer team', stats.GP.same, stats.STEM.same);
     add('After filtration', stats.GP.ready, stats.STEM.ready);
-    add('…of them, idea to check', stats.GP.ideaCheck, stats.STEM.ideaCheck);
+    add('…of them, marked in MARSAD check', stats.GP.ideaCheck, stats.STEM.ideaCheck);
     if (stats.Startups) { // Deep Tech, only when startups registered: their own lines
       var sp = stats.Startups, one = function (label, n) { rows.push([label, '', '', n || 0]); };
       one('Startups: registered', sp.raw); one('Startups: duplicates removed', sp.dups); one('Startups: supervisor is a member', sp.selfSup); one('Startups: after filtration', sp.ready);
@@ -1996,7 +1996,7 @@ function writeSummaryTab_(ss, title, stats, isDual, userEmail, c) {
     if (st.not2027) rows.push(['Not 2027 GP', st.not2027]);
     if (st.selfSup) rows.push(['Supervisor is a member', st.selfSup]);
     if (st.same) rows.push(['Same people in a newer team', st.same]);
-    rows.push(['After filtration', st.ready]); rows.push(['…of them, idea to check', st.ideaCheck]);
+    rows.push(['After filtration', st.ready]); rows.push(['…of them, marked in MARSAD check', st.ideaCheck]);
   }
   sh.getRange(head, 1, rows.length, nCols).setValues(rows).setFontSize(10).setVerticalAlignment('middle')
     .setBorder(true, true, true, true, true, true, '#E2E8F0', SpreadsheetApp.BorderStyle.SOLID);

@@ -310,6 +310,32 @@ function goneTeams_(url, c, track) {
   meta.getDataRange().getValues().forEach(function (r) { var k = String(r[0]); if (k.indexOf(track + '|') === 0 && !here[k] && !bare[k.replace(/[^|]*$/, '')]) out[k] = true; });
   return out;
 }
+// A member taken out of an older team leaves an empty email in After filtration, and that email can be the one the team is known by.
+// For those marked rows only: the registration with the same team name that shares another email or mobile lends the missing one.
+var matchFiltrationMainRules_ = matchFiltration_;
+matchFiltration_ = function (regRows, filRows, c, confirmed) {
+  if (!oneTeamRule_(c)) return matchFiltrationMainRules_(regRows, filRows, c, confirmed);
+  var keys = matchKeys_(c), contacts = function (r) {
+    var o = {}; Object.keys(r).forEach(function (k) {
+      var v = String(r[k] || '').trim(); if (!v) return;
+      if (/e-?mail/i.test(k)) o[normEmail_(v)] = true; else if (/phone|mobile/i.test(k)) { var t = v.replace(/\D+/g, '').slice(-9); if (t.length > 6) o[t] = true; }
+    }); return o;
+  };
+  var fil = filRows.map(function (f) {
+    var gone = Object.keys(f).some(function (k) { return /^(marsad check|review flag)$/i.test(k) && /removed: now in team/.test(String(f[k])); });
+    if (!gone || !keys.some(function (k) { return k.kind === 'email' && !String(f[k.fil] || '').trim(); })) return f;
+    var mine = contacts(f), name = normName_(f[c.filTeam || c.team]), best = null, top = 0, tie = false;
+    regRows.forEach(function (r) {
+      if (normName_(r[c.team]) !== name) return;
+      var n = Object.keys(contacts(r)).filter(function (x) { return mine[x]; }).length;
+      if (n > top) { best = r; top = n; tie = false; } else if (n && n === top) tie = true;
+    });
+    if (!best || tie) return f;
+    var o = Object.assign({}, f); keys.forEach(function (k) { if (k.kind === 'email' && !String(o[k.fil] || '').trim()) o[k.fil] = best[k.reg] || ''; });
+    return o;
+  });
+  return matchFiltrationMainRules_(regRows, fil, c, confirmed);
+};
 function removedRows_(ss, sfx) {
   var sh = ss.getSheetByName(REMOVED_TAB + sfx); if (!sh) return [];
   return sh.getDataRange().getValues().slice(1).map(function (r) { return removedKey_(r[0], { mail: normEmail_(r[2]), tel: String(r[3] || '').replace(/\D+/g, '').slice(-9), name: r[1] }, r[4]); });
