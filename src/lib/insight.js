@@ -18,8 +18,10 @@ export function split100(values) {
 }
 /** Girls and boys shares as whole numbers that add up to 100. */
 export const genderPcts = (g, b) => { const [gp, bp] = split100([g || 0, b || 0]); return g + b ? { girlsPct: gp, boysPct: bp } : { girlsPct: null, boysPct: null }; };
-export const unitOf = p => (p.kind === 'robotics' ? 'paid teams' : 'teams');
-export const LEVEL_NAMES = { GP: 'GP (university)', STEM: 'STEM (school)' };
+export const unitOf = p => (p.kind === 'robotics' ? 'paid teams' : p.flex?.who || 'teams');
+// “High Schools lead”, “MVP leads”.
+export const leads = name => (/[^s]s$/i.test(name) ? 'lead' : 'leads');
+export const LEVEL_NAMES = { GP: 'GP (university)', STEM: 'STEM (school)', Startups: 'Startups' };
 export const todayIso = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
 /** Counted teams: robotics = paid (numeric order ID); idea competitions = every registered team (no payment). */
@@ -27,24 +29,48 @@ export const counted = data => (data.lists?.teams || []).filter(t => t.paid);
 /** Approved = passed filtration (any stage after "Registered"). */
 export const approvedOf = data => counted(data).filter(t => t.stage && t.stage !== 'Registered');
 
+/** A flexible project whose registration is over: nothing is "today" or "speeding up" any more. */
+export const endedSeason = p => !!p.flex && ['closed', 'done'].includes(statusOf(p).key);
+export const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+/** A track of the project with no team yet still shows, with 0. */
+export const withAllTracks = (p, map) => (p.flex?.group === 'track' ? Object.fromEntries([...new Set([...(p.tracks || []), ...Object.keys(map || {})])].map(k => [k, map?.[k] || 0]).sort((a, b) => b[1] - a[1])) : byStageOrder(map));
+export const placesOf = map => Object.entries(map || {}).sort((a, b) => (/^(not given|outside)/i.test(a[0]) - /^(not given|outside)/i.test(b[0])) || b[1] - a[1]);
+export const realPlaces = map => placesOf(map).filter(x => !/^(not given|outside)/i.test(x[0]));
+export const STARTUP_STAGES = ['Idea', 'Prototype', 'MVP', 'Seed', 'Growth'];
+export const byStageOrder = map => Object.fromEntries([...STARTUP_STAGES.filter(k => map?.[k]), ...Object.keys(map || {}).filter(k => !STARTUP_STAGES.includes(k))].map(k => [k, map[k]]));
+
 /** Per-day series from registration opening date up to today (falls back to earliest registration day or 21 days). */
-export function daysSinceOpen(p, data = {}, maxDays = 90) {
+export function daysSinceOpen(p, data = {}, maxDays = 400) {
   const s = getSettings(p.id), opens = s.dates?.opens || p.dates?.opens;
   const keys = Object.keys(data.byDay || {}).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
-  const end = new Date(); end.setHours(0, 0, 0, 0);
-  let start = opens ? new Date(opens + 'T00:00') : (keys[0] ? new Date(keys[0] + 'T00:00') : new Date(end - 20 * DAY));
+  let end = new Date(); end.setHours(0, 0, 0, 0);
+  if (endedSeason(p) && keys.length) end = new Date(keys[keys.length - 1] + 'T00:00'); // closed: the chart stops at the last registration
+  // Somebody registered before the opening day that was written (NASA): the chart starts with them, so its total is the project's total.
+  const first = p.flex && keys[0] && opens && keys[0] < opens ? keys[0] : opens;
+  let start = first ? new Date(first + 'T00:00') : (keys[0] ? new Date(keys[0] + 'T00:00') : new Date(end - 20 * DAY));
   if (isNaN(start.getTime()) || start > end) start = new Date(end - 20 * DAY);
   const minStart = new Date(end - (maxDays - 1) * DAY);
   if (start < minStart) start = minStart;
   const out = [];
-  for (let t = start.getTime(); t <= end.getTime(); t += DAY) {
-    const d = new Date(t);
+  // Day by day on the calendar, not by adding 24 hours: when the clock changes, 24 hours later can be the same date again.
+  for (let i = 0, d = new Date(start); d.getTime() <= end.getTime() + 12 * 36e5; i++, d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)) {
     const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     out.push([k, data.byDay?.[k] || 0]);
   }
   return out;
 }
 
+/** A long season is drawn by week or by month, so the bars stay readable: after 35 days (flexible projects) or 90 days (the others).
+ *  → { unit: 'day' | 'week' | 'month', list: [[first day, teams, last day], …] } */
+export function bucketDays(p, days) {
+  if (days.length <= (p.flex ? 35 : 90)) return { unit: 'day', list: days };
+  const unit = days.length <= 126 ? 'week' : 'month', list = [];
+  days.forEach(([k, v], i) => {
+    const fresh = unit === 'week' ? i % 7 === 0 : i === 0 || k.slice(0, 7) !== days[i - 1][0].slice(0, 7);
+    if (fresh) list.push([k, v, k]); else { const b = list[list.length - 1]; b[1] += v; b[2] = k; }
+  });
+  return { unit, list };
+}
 const fmtD = iso => new Date(iso + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 /** This season against last season ON THE SAME DAY since registration opened (day 1 = opening day).
  *  Last season is read from its own tab by the backend, cleaned the same way, before filtering. */
@@ -88,7 +114,7 @@ export function metrics(p, data = {}) {
   const totalSpan = opens && closes ? Math.max(1, new Date(closes) - new Date(opens)) : null;
   const elapsedPct = totalSpan ? Math.min(100, Math.max(0, Math.round((Date.now() - new Date(opens)) / totalSpan * 100))) : null;
   const dayNo = opens ? Math.max(1, Math.ceil((Date.now() - new Date(opens + 'T00:00')) / DAY)) : null, dayAll = totalSpan ? Math.max(1, Math.round(totalSpan / DAY)) : null;
-  const phase = elapsedPct == null ? 'Registration open' : `${elapsedPct < 30 ? 'Early' : elapsedPct < 70 ? 'Middle' : 'Final'} stage · day ${Math.min(dayNo, dayAll)} of ${dayAll}`;
+  const phase = endedSeason(p) ? 'Registration closed' : elapsedPct == null ? 'Registration open' : `${elapsedPct < 30 ? 'Early' : elapsedPct < 70 ? 'Middle' : 'Final'} stage · day ${Math.min(dayNo, dayAll)} of ${dayAll}`;
   const gap = target ? Math.max(0, target - v) : null;
   const promised = data.promised || 0;
   const coveragePct = target ? pct(v + promised, target) : null;
@@ -115,7 +141,7 @@ export const NOTES = {
     const left = Math.max(0, m.target - m.v);
     return left
       ? { miss: `${n(left)} ${m.unit} still needed to reach ${m.range ? `the minimum target (${n(m.range.low)} ${m.unit})` : `the target (${n(m.target)} ${m.unit})`}${m.range ? `, and ${n(m.range.high - m.v)} more ${m.unit} to reach the maximum target (${n(m.range.high)} ${m.unit})` : ''}.`,
-        means: m.sd ? `Last year, the first ${n(m.sd.day)} days of registration brought ${n(m.sd.at.all)} teams in total. Its busiest 7 days were ${m.sd.peak.fromText} to ${m.sd.peak.toText} (${n(m.sd.peak.n)} teams).` : 'Most teams usually register in the last weeks, so early numbers look small.',
+        means: m.sd ? `Last year, the first ${n(m.sd.day)} days of registration brought ${n(m.sd.at.all)} teams in total. Its busiest 7 days were ${m.sd.peak.fromText} to ${m.sd.peak.toText} (${n(m.sd.peak.n)} teams).` : pct(m.v, m.target) >= 80 ? `${pct(m.v, m.target)}% of the target is already here.` : `Most ${m.unit} usually register in the last weeks, so early numbers look small.`,
         todo: m.promised ? `Follow up with the ${n(m.promised)} promised teams in the pipeline, and keep outreach going.` : 'Keep outreach going every week — do not wait for the last-minute rush.' }
       : { miss: 'Nothing — the target is reached.', means: m.range && m.v < m.range.high ? `${n(m.range.high - m.v)} more ${m.unit} to reach the maximum target (${n(m.range.high)} ${m.unit}).` : 'Above the target.', todo: 'Keep the quality high and watch duplicates.' };
   },
@@ -135,7 +161,7 @@ export const NOTES = {
     if (m.daysOpen < 14) return { miss: `Registration opened ${n(m.daysOpen)} day${m.daysOpen === 1 ? '' : 's'} ago — too soon for a week-on-week view.`, means: 'The day-by-day bars above are the fair comparison for now; student competitions usually surge near the deadline.', todo: 'Keep outreach steady and check again once two full weeks have passed.' };
     if (m.change == null) return { miss: 'Not enough full weeks yet to compare.', means: 'Early weeks are usually quiet; most teams register in the later weeks.', todo: m.promised ? 'Follow up with the promised teams.' : 'Keep outreach steady and check again next week.' };
     const small = Math.abs(m.change) <= 2 || (m.changePct != null && Math.abs(m.changePct) < 10);
-    if (small) return { miss: 'About the same pace as the 7 days before.', means: `${m.change >= 0 ? '+' : ''}${n(m.change)} teams compared with the 7 days before, too small to call a trend.`, todo: 'Keep outreach steady; look again next week.' };
+    if (small) return { miss: 'About the same pace as the 7 days before.', means: m.change ? `${m.change > 0 ? '+' : '−'}${n(Math.abs(m.change))} ${Math.abs(m.change) === 1 ? 'team' : 'teams'} compared with the 7 days before, too small to call a trend.` : 'The same number as the 7 days before.', todo: 'Keep outreach steady; look again next week.' };
     return m.change > 0 ? { miss: 'Nothing — more teams than the 7 days before.', means: `${n(m.change)} more teams${m.changePct ? ` (+${m.changePct}%)` : ''} than the 7 days before.`, todo: 'Keep this week’s outreach going.' }
       : m.change < 0 ? { miss: `The 7 days before brought ${n(-m.change)} more teams.`, means: 'Quieter weeks are usual before the final weeks of registration.', todo: m.unit === 'paid teams' ? 'Send a reminder to the interested schools and to the teams that have not paid yet.' : 'Send a reminder to the schools and universities that showed interest.' }
         : { miss: 'The same number of teams as the 7 days before.', means: `${n(m.weekNew)} teams in each of the two weeks.`, todo: m.promised ? 'Follow up with the promised teams.' : 'Keep outreach steady.' };
@@ -195,7 +221,7 @@ export function beforeAfter(data) {
   const govs = l => new Set(l.map(t => t.governorate).filter(g => g && g !== 'Needs review')).size;
   const lv = (l, k) => l.filter(t => t.level === k).length;
   const boysOf = l => (l.some(t => t.boys != null) ? sum(l, 'boys') : Math.max(0, sum(l, 'people') - sum(l, 'girls')));
-  const block = l => ({ teams: l.length, people: sum(l, 'people') || null, girls: sum(l, 'girls') || null, boys: boysOf(l) || null, govs: govs(l), GP: lv(l, 'GP'), STEM: lv(l, 'STEM') });
+  const block = l => ({ teams: l.length, people: sum(l, 'people') || null, girls: sum(l, 'girls') || null, boys: boysOf(l) || null, govs: govs(l), countries: new Set(l.map(t => t.country).filter(c => c && !/^(not given|outside)/i.test(c))).size, GP: lv(l, 'GP'), STEM: lv(l, 'STEM') });
   return { before: block(all), after: block(ok), all, ok };
 }
 
@@ -233,6 +259,7 @@ export function afterData(data = {}) {
     byLevel: data.byLevel ? countMap(t => t.level) : null,
     byTrack: countMap(t => t.track),
     byGovernorate: countMap(t => t.governorate),
+    byCountry: data.byCountry ? countMap(t => t.country) : data.byCountry,
     byEmirate: data.byEmirate ? countMap(t => t.governorate || t.track) : null,
     byDay: countMap(t => t.date),
     weekNew: ok.filter(t => tms(t) >= wkAgo).length,

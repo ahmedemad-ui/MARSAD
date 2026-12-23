@@ -217,9 +217,10 @@ forUser_ = function (p, user) {
   var safe = forUserMainOrg_(p, user);
   if (user && user.viewer && safe && safe.lists && safe.lists.teams && p && p.lists && p.lists.teams) {
     var byKey = {};
-    p.lists.teams.forEach(function (t) { byKey[t.key] = t; });
+    var k = function (t) { return [t.key, t.level, t.team, t.date].join('|'); }; // a school and a university can hold the same number
+    p.lists.teams.forEach(function (t) { byKey[k(t)] = t; });
     safe.lists.teams.forEach(function (t) {
-      var src = byKey[t.key];
+      var src = byKey[k(t)];
       if (src) { t.orgName = src.orgName || ''; t.orgGov = src.orgGov || ''; }
     });
   }

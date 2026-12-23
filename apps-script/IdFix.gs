@@ -109,7 +109,7 @@ function idfixApply_(id, rec) {
     ss.getSheets().forEach(function (sh) {
       var name = sh.getName();
       if (name === 'Summary' || name === FIL_META || name === IDFIX_REVIEW || /^Duplicates/.test(name)) return;
-      if (rec.level && /(GP|STEM)$/.test(name) && !new RegExp(rec.level + '$').test(name) && !/^Not 2027 GP/.test(name)) return;
+      if (rec.level && /(GP|STEM|Startups)$/.test(name) && !new RegExp(rec.level + '$').test(name) && !/^Not 2027 GP/.test(name)) return;
       if (sh.getLastRow() < 2) return;
       var v = sh.getDataRange().getValues(), heads = v[0].map(function (h) { return String(h || '').split('|')[0].trim(); });
       idfixRows_(v, idfixTeamCol_(heads.filter(String), id), rec).forEach(function (p) {
@@ -215,7 +215,7 @@ function idfixPeople_(id) {
       for (var n = 1; n <= 12; n++) put('Member ' + n, cols.member(n));
     });
   };
-  add(c.sheet, c.teamsTab, c.gpSheet ? 'STEM' : ''); add(c.gpSheet, c.gpTab, 'GP');
+  add(c.sheet, c.teamsTab, c.gpSheet ? 'STEM' : ''); add(c.gpSheet, c.gpTab, 'GP'); if (c.stTab) add(c.gpSheet, c.stTab, 'Startups');
   return out;
 }
 function idfixGet_(req) {

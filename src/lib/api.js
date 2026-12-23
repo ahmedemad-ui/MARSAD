@@ -4,6 +4,7 @@ import { CONFIG } from '../config.js';
 import { idToken } from './auth.js';
 import { PROJECTS } from '../data/projects.js';
 import { statusOf } from './status.js';
+import { getSettings, setSettings } from './store.js';
 
 // Answers are kept in memory AND localStorage (SWR: stale-while-revalidate), so opening the app,
 // returning Home, or switching projects shows at once, while live sheets always sync in the background.
@@ -108,8 +109,20 @@ export async function getMe() {
     return me;
   }
   me = await call('me');
+  if (applySeason(me.season)) setTimeout(() => dispatchEvent(new Event('marsad:reload')));
   swrWrite(mkey('me'), me);
   return me;
+}
+// Opening dates, target and filtration sheet of the flexible projects come from the server, so a new season set by the
+// owner shows for everybody. Returns true when something on this device changed.
+function applySeason(season) {
+  let changed = false;
+  for (const [id, s] of Object.entries(season || {})) {
+    const now = getSettings(id), patch = {};
+    for (const k of ['dates', 'target', 'filSheet', 'teamsForm', 'teamsSheet', 'teamsTravel', 'teamsSurvey', 'teamsSurveySheet', 'teamsSurveyLast']) if (k in s && JSON.stringify(now[k] || null) !== JSON.stringify(s[k] || null)) patch[k] = s[k] || undefined;
+    if (Object.keys(patch).length) { setSettings(id, patch); changed = true; }
+  }
+  return changed;
 }
 export const resetMe = () => { me = null; };
 export function setViewAs(v) {
@@ -177,6 +190,18 @@ export async function createFiltrationSheet(id, opts = {}) {
   return call('createFiltrationSheet', { id, ...opts });
 }
 
+// End filter: codes for every team left, then the sheet closes. { url, closed: { at, by, teams } | null }
+export const endFilter = id => call('endFilter', { id });
+export const openFilter = id => call('openFilter', { id });
+export const filState = id => (isDemo() ? Promise.resolve({ url: '', closed: null }) : call('filState', { id }));
+
+// Teams data form (Arab FinTech): who still has to answer, whose passport needs a fix, and who got an email.
+export const teamsData = id => (isDemo() ? Promise.resolve({ form: '', sheet: '', waiting: [], fix: [], noMail: [], teams: [], mails: {}, answered: 0, ready: 0 }) : call('teamsData', { id }));
+export const teamsDataSent = (id, kind, list) => (isDemo() ? Promise.resolve({ ok: true }) : call('teamsDataSent', { id, kind, list }));
+export const teamsMailSave = (id, kind, subject, text) => (isDemo() ? Promise.resolve({ ok: true }) : call('teamsMailSave', { id, kind, subject, text }));
+export const feedback = id => (isDemo() ? Promise.resolve({ seasons: [], linked: false }) : call('feedback', { id }));
+export const teamsTravel = id => call('teamsTravel', { id });
+
 // National ID correction: a private link per person, then "these were sent".
 export async function idfixPrepare(id, keys) {
   if (isDemo()) return keys.map(key => ({ key, team: 'Sample team 1', who: 'Member 3', name: 'Sample Student', to: 'student@example.com', cc: 'supervisor@example.com', url: 'https://example.com/?k=preview' }));
@@ -234,6 +259,9 @@ export async function saveProjectSettings(id, settings) {
   if (isDemo()) return { ok: true };
   return call('saveSettings', { id, settings });
 }
+
+export const nasaStatus = () => call('nasaStatus');
+export const nasaPull = () => call('nasaPull');
 
 // ---------------- demo data (shown with a "Demo numbers" tag) ----------------
 const demoShip = {}, demoPlan = {}, demoPipe = {}, demoInt = {};

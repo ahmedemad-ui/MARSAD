@@ -1,0 +1,38 @@
+// NASA by itself: an imitation of NASA's site, made-up people and passwords.  node tests/nasa.test.mjs
+import { P, setting, post, run, g, props, books, newBook, Sheet, wipe } from './rules.setup.mjs';
+const ok = (c, m) => { if (!c) { console.error('FAIL', m); process.exitCode = 1; } else console.log('ok  ', m); };
+const acc = newBook('Accounts'); acc.s.push(new Sheet('Notes', [['hello']]), new Sheet('Credentials', [['', 'Username', 'Password', 'Local event page'], ['Sharjah', 'shj', 'pw-SECRET-1', 'x'], ['Al Ain', 'ain', 'pw-SECRET-2', 'x'], ['Muscat', 'mct', 'pw-SECRET-3', 'x'], ['Dubai', 'dxb', 'pw-SECRET-4', 'x']]));
+const PAGES = { Sharjah: [['s23', 2023], ['s26', 2026]], 'Al Ain': [['a26', 2026]], Muscat: [['m26', 2026]], Dubai: [['d26', 2026]] }, WHO = { shj: 'Sharjah', ain: 'Al Ain', mct: 'Muscat', dxb: 'Dubai' }, PW = { shj: 'pw-SECRET-1', ain: 'pw-SECRET-2', mct: 'pw-SECRET-3', dxb: 'pw-SECRET-4' };
+const person = (team, adult, sub, day, i) => ({ createdAt: `2026-10-${day}T22:30:00Z`, level: i % 4 ? 'Registered' : 'Waitlisted', participation: i % 2 ? 'Virtual' : 'In-Person', userDetails: { country: 'United Arab Emirates', fullName: 'Hidden Name', email: `p${i}@hidden.com` }, parentalName: adult ? null : 'Hidden Parent', parentalEmail: adult ? null : 'parent@hidden.com', teamName: team, projectSubmitted: team ? String(sub) : null });
+const DB = { s26: [person('Alpha', true, true, '01', 1), person('alpha ', false, true, '03', 2), person('Beta', false, false, '05', 3), person('=1+1', true, false, '06', 4), person(null, true, null, '07', 5)], a26: [person('Alpha', false, false, '02', 6)], m26: [person('Oryx', true, true, '09', 7)], d26: Array.from({ length: 1100 }, (_, i) => person(i < 600 ? 'Team ' + (i % 200) : null, i % 3 === 0, i % 200 < 50, String(1 + i % 28).padStart(2, '0'), i)), s23: [person('Old', true, true, '01', 9)] };
+let calls = 0, broken = '', short = false;
+g.UrlFetchApp.fetch = (url, o) => {
+  calls++; const b = JSON.parse(o.payload), v = b.variables, back = (data, h = {}) => ({ getContentText: () => JSON.stringify(data), getResponseCode: () => 200, getAllHeaders: () => h });
+  if (url !== 'https://api.spaceappschallenge.org/graphql') throw new Error('passwords must only go to NASA: ' + url);
+  if (b.operationName === 'Locations') return back({ data: { locations: { edges: (PAGES[v.q] || []).map(([id, y]) => ({ node: { id, title: v.q.toUpperCase(), country: v.q === 'Muscat' ? 'Oman' : 'United Arab Emirates', eventName: y + ' NASA Space Apps Challenge' } })).concat([{ node: { id: 'zz', title: v.q + ' City', country: 'India', eventName: '2027 NASA Space Apps Challenge' } }]) } } });
+  if (b.operationName === 'loginUser') return PW[v.input.usernameOrEmail] === v.input.password && broken !== v.input.usernameOrEmail ? back({ data: { loginUser: { id: 1 } } }, { 'Set-Cookie': ['access=' + v.input.usernameOrEmail + '; HttpOnly; Path=/', 'refresh=r; HttpOnly'] }) : back({ errors: [{ message: 'bad login ' + v.input.password }] });
+  const who = WHO[(o.headers.Cookie || '').match(/access=(\w+); refresh=r/)?.[1]], id = v.filtering.find(f => f.field === 'location').value; if (!who || !PAGES[who].some(x => x[0] === id)) return back({ errors: [{ message: 'Unauthenticated' }] });
+  const all = DB[id] || [], from = +(v.after || 0), part = all.slice(from, from + v.first); if (short && who === 'Dubai' && from) return back({ data: { localEventRegistrations: { totalCount: all.length, pageInfo: { endCursor: '', hasNextPage: false }, edges: [] } } });
+  return back({ data: { localEventRegistrations: { totalCount: all.length, pageInfo: { endCursor: String(from + part.length), hasNextPage: from + part.length < all.length }, edges: part.map(node => ({ node })) } } });
+};
+let timers = []; g.ScriptApp.getProjectTriggers = () => timers.map(f => ({ getHandlerFunction: () => f })); g.ScriptApp.deleteTrigger = t => { timers = timers.filter(f => f !== t.getHandlerFunction()); }; g.ScriptApp.newTrigger = f => ({ timeBased: () => ({ everyHours: n => ({ create: () => timers.push(f) }) }) });
+ok(/Paste the link/.test(post({ action: 'nasaPull' }).error), 'no accounts sheet yet: a clear message');
+setting('nasa', { nasaAccounts: acc.getUrl() });
+let r = post({ action: 'nasaPull' }); post({ action: 'nasaPull' });
+ok(r.ok && ['Sharjah', 'Al Ain', 'Muscat', 'Dubai'].every(c => !r.cities[c].error) && r.cities.Dubai.people === 1100, 'all four cities come in, page after page: ' + JSON.stringify(Object.fromEntries(Object.entries(r.cities).map(([k, x]) => [k, x.people]))));
+ok(timers.length === 1, 'one timer, however many times it is pressed');
+const sheet = books[props.NASA_SHEET].s.find(s => s.name === 'Data base'); ok(sheet.rows.length === 1108, 'a second pull does not repeat anybody');
+let p = P('nasa');
+ok(p.people === 1107 && p.teams === 205 && p.noTeam === 501 && p.peopleByPlace.Dubai === 1100 && p.byCountry.Sharjah === 3, `people → teams: ${p.people} people, ${p.teams} teams, ${p.noTeam} with no team`);
+ok(p.ages.mixed + p.ages.under + p.ages.over === p.teams && p.ages.mixed >= 1 && p.adults === [...DB.s26, ...DB.a26, ...DB.m26, ...DB.d26].filter(x => !x.parentalEmail).length, 'ages: ' + JSON.stringify(p.ages) + ', 18 or older: ' + p.adults);
+ok(p.submitted === 52, 'teams that submitted: ' + p.submitted); ok(p.byDay['2026-10-02'] >= 1 && !p.byDay[''], 'days are there (Cairo time), a team starts with its first member');
+ok(p.lists.teams.some(t => t.team === '=1+1'), 'a team name that looks like a formula stays text');
+const everything = JSON.stringify(sheet.rows) + JSON.stringify(p) + JSON.stringify(r) + JSON.stringify(props); ok(!/hidden\.com|Hidden (Name|Parent)|SECRET/.test(everything), 'no names, emails, parents or passwords are kept anywhere');
+broken = 'shj'; short = true; DB.a26.push(person('New Team', true, false, '20', 8)); r = post({ action: 'nasaPull' }); p = P('nasa');
+ok(/refused the sign-in/.test(r.cities.Sharjah.error) && r.cities.Sharjah.people === 5 && !/SECRET/.test(JSON.stringify(r)) && p.byCountry.Sharjah === 3, 'a wrong password: that city keeps its old numbers, and says so');
+ok(/500 of 1100/.test(r.cities.Dubai.error) && p.peopleByPlace.Dubai === 1100, 'half a list is never written'); ok(p.byCountry['Al Ain'] === 2, 'the other cities still update');
+broken = ''; short = false; PAGES.Sharjah.push(['s27', 2027]); r = post({ action: 'nasaPull' }); ok(r.cities.Sharjah.year === 2026, 'a new season with nobody yet: the last season stays');
+DB.s27 = [person('Next', true, false, '01', 1)]; run('nasaAuto()'); p = P('nasa'); ok(p.season === 2027 && p.teams === 1, 'the first registration of the new season switches by itself');
+const v = post({ action: 'project', id: 'nasa', viewAs: 'management' }).project; ok(v.ages && v.submitted === 0 && v.adults === 1 && !('noTeam' in v), 'management sees ages and submitted');
+ok(/primary owner/.test(post({ action: 'nasaPull', viewAs: 'management' }).error) && /primary owner/.test(post({ action: 'nasaStatus', viewAs: 'management' }).error), 'only the owner can run it');
+ok(!/nasaAccounts|spreadsheets\/d\/BOOK/.test(JSON.stringify(post({ action: 'me' }).season.nasa)), 'the accounts sheet link is not sent to the app');

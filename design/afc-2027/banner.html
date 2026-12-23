@@ -1,0 +1,22 @@
+<!doctype html><meta charset=utf8><style>
+*{margin:0;box-sizing:border-box}body{width:1600px;height:400px;background:#082344;position:relative;overflow:hidden;font-family:Inter;color:#fff}
+.logo{position:absolute;left:78px;top:50px;height:82px;width:240px;background:url(logow.png) left/contain no-repeat}
+h1{position:absolute;left:76px;top:178px;font:800 78px/1 'Inter Display';letter-spacing:-2.6px}h1 b{color:#74DF9F;font-weight:800}
+p{position:absolute;left:80px;top:284px;font:500 28px/1.3 Inter;color:#C3D3E6}
+svg{position:absolute;inset:0}
+</style><svg id=s width=1600 height=400></svg><div class=logo></div><h1>5th Edition <b>2027</b></h1><p>Teams from across the Arab world. One final stage.</p>
+<script>
+const s=document.getElementById('s');let h=`<defs>
+<linearGradient id=g x1=0 y1=0 x2=1 y2=1><stop offset=0 stop-color=#9BF2BC /><stop offset=.55 stop-color=#3CC583 /><stop offset=1 stop-color=#12805A /></linearGradient>
+<linearGradient id=l x1=0 x2=1><stop offset=0 stop-color=#74DF9F stop-opacity=0 /><stop offset=.6 stop-color=#74DF9F stop-opacity=.55 /><stop offset=1 stop-color=#C9FFDD /></linearGradient>
+<radialGradient id=r><stop offset=0 stop-color=#1C6E68 stop-opacity=.75 /><stop offset=1 stop-color=#082344 stop-opacity=0 /></radialGradient>
+<clipPath id=c><path id=five d="M1240 40H1488L1520 72V118H1318V166H1478L1536 224V318L1494 360H1272L1230 318V270H1312V286H1452V240H1240Z"/></clipPath></defs>
+<ellipse cx=1380 cy=200 rx=460 ry=330 fill=url(#r) />`;
+for(let x=0;x<=1600;x+=50)h+=`<path d="M${x} 0V400" stroke=#fff stroke-opacity=.035 />`;for(let y=0;y<=400;y+=50)h+=`<path d="M0 ${y}H1600" stroke=#fff stroke-opacity=.035 />`;
+// transfers: stepped lines that all end in the 5
+const L=[[560,24,930,64],[700,64,960,100],[840,104,1000,136],[800,210,1040,172],[930,250,1070,208],[880,300,1090,288],[790,340,1060,314],[960,376,1110,340]];
+L.forEach(([x,y,k,e],i)=>{const d=Math.abs(e-y);h+=`<path d="M${x} ${y}H${k}L${k+d*.6} ${e}H1262" fill=none stroke=url(#l) stroke-width=${[2,4,2,3,2,3,2,4][i]} gradientUnits=userSpaceOnUse />`;});
+h+=`<use href=#five fill=#041428 opacity=.55 transform="translate(14 14)"/><use href=#five fill=url(#g) />`;
+h+=`<g clip-path=url(#c) >`;for(let i=0;i<26;i++)h+=`<path d="M${1130+i*22} 400L${1370+i*22} 0" stroke=#fff stroke-opacity=${i%3?.05:.16} stroke-width=${i%3?2:5} />`;h+=`</g>`;
+[[1090,100],[1175,172],[1130,314]].forEach(([x,y],i)=>h+=`<rect x=${x-9} y=${y-9} width=18 height=18 fill=#C9FFDD transform="rotate(45 ${x} ${y})"/>`);
+s.innerHTML=h</script>

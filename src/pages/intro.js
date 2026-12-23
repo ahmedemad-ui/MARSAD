@@ -26,8 +26,10 @@ export function renderIntro(root) {
   const pick = p => {
     picked = p; $('#cimg').src = logoSrc(p); $('#cn').textContent = p.name;
     const ok = canOpen(me, p);
-    $('#cs').innerHTML = esc([p.v ? num(p.v) + ' registered' : '', p.st.label, ok ? '' : 'Not open now'].filter(Boolean).join(' · '));
-    $('#co').disabled = !ok; $('#co').textContent = ok ? 'Open dashboard' : 'Closed for now';
+    $('#cs').innerHTML = esc(ok && p.v && ['closed', 'done'].includes(p.st.key) ? `${num(p.v)} registered. Registration is closed, but you can still see the numbers.`
+      : ok ? [p.v ? num(p.v) + ' registered' : '', p.st.label].filter(Boolean).join(' · ')
+        : p.st.key === 'soon' ? 'Registration is not open yet.' : 'Registration is closed. There is nothing to show right now.');
+    $('#co').disabled = !ok; $('#co').textContent = !ok ? 'Nothing to show now' : p.v && ['closed', 'done'].includes(p.st.key) ? 'See the numbers' : 'Open dashboard';
     card.classList.add('on'); (ok ? $('#co') : $('#cx')).focus();
   };
 
