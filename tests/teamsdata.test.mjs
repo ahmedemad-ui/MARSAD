@@ -4,7 +4,6 @@ import { answers } from './teamsdata.setup.mjs';
 const ok = (c, m) => { if (!c) { console.error('FAIL', m); process.exitCode = 1; } else console.log('ok  ', m); };
 const post = b => { wipe(); return JSON.parse(g.doPost({ postData: { contents: JSON.stringify({ id: 'fintech', ...b }) } })); };
 make(); addPartners(); make({ update: true }); keepPassed();
-g.SpreadsheetApp.newCellImage = () => { throw new Error('the logo is private'); };
 let d = post({ action: 'teamsData' }); ok(d.ok && !d.form && !d.waiting.length, 'no link in Settings yet: nothing is read, nobody can be emailed');
 const teams = tab('After filtration').rows.slice(1).map(r => r[0]).filter(Boolean); const book = answers(teams);
 d = post({ action: 'teamsData' }); ok(d.ok, 'read ' + (d.error || ''));

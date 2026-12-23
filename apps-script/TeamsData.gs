@@ -131,11 +131,10 @@ function teamsTravel_(user, id) {
   });
   return { ok: true, added: added, fixed: fixed, teams: order.length, url: S.teamsTravel };
 }
-// The logo itself when Google may read the file (the “Team Logo” folder is open), otherwise a link to it.
+// A link to the logo. (A picture in the cell needs one more Google permission, so it is not used.)
 function tdLogo_(cell, link) {
   var m = String(link || '').match(/[-\w]{25,}/); if (!m) return;
-  try { cell.setValue(SpreadsheetApp.newCellImage().setSourceUrl('https://lh3.googleusercontent.com/d/' + m[0] + '=w200').setAltTextTitle('Logo').build()); }
-  catch (e) { cell.setValue('https://drive.google.com/file/d/' + m[0] + '/view'); }
+  cell.setValue('https://drive.google.com/file/d/' + m[0] + '/view');
 }
 function teamsDataSent_(user, id, kind, list) {
   var sh = dataTab_(TD_TAB, TD_HEAD), log = tdLog_(id), now = idfixDay_(new Date()), safe = function (v) { return /^[=+\-@]/.test(v) ? "'" + v : v; };
