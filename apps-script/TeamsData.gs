@@ -8,16 +8,16 @@
 // Passport numbers, scans and photos never leave the answers sheet. Nothing is deleted. Never touches verify_() or CLIENT_ID.
 var TD_TAB = 'Teams data', TD_HEAD = ['Project', 'Kind', 'Key', 'Team', 'Sent on', 'Sent by', 'Times'];
 var TD_PROJECTS = ['fintech'];
-// The emails of the finals: to every team that passed (one email per team), the ticket to each person. The coordinator edits the text in the
+// The emails of the finals: to every team that passed, one email per team with all its members. The coordinator edits the text in the
 // app; the last text is kept here (one property per email), so every coordinator opens the same one.
-var TD_MAILS = ['win', 'online', 'program', 'pitch', 'thanks'];
+var TD_MAILS = ['win', 'online', 'program', 'pitch', 'ticket', 'thanks'];
 function tdMails_(id) {
   var P = PropertiesService.getScriptProperties(), o = {};
-  TD_MAILS.concat('ticket').forEach(function (k) { try { var x = JSON.parse(P.getProperty('tdmail:' + id + ':' + k) || 'null'); if (x && x.text) o[k] = x; } catch (e) {} });
+  TD_MAILS.forEach(function (k) { try { var x = JSON.parse(P.getProperty('tdmail:' + id + ':' + k) || 'null'); if (x && x.text) o[k] = x; } catch (e) {} });
   return o;
 }
 function teamsMailSave_(user, id, kind, subject, text) {
-  if (TD_MAILS.concat('ticket').indexOf(kind) < 0) throw new Error('Nothing to save.');
+  if (TD_MAILS.indexOf(kind) < 0) throw new Error('Nothing to save.');
   var P = PropertiesService.getScriptProperties(), key = 'tdmail:' + id + ':' + kind; subject = String(subject || '').trim(); text = String(text || '').trim();
   if (!text) { P.deleteProperty(key); return { ok: true }; }              // empty = back to the first text
   if (text.length > 4000) throw new Error('This email is too long to save. Shorten it a little.');
@@ -35,15 +35,14 @@ function tdSheet_(url) {
   return { ans: ans, ck: ck };
 }
 function teamsData_(id) {
-  var S = getSettings_(id), out = { ok: true, form: S.teamsForm || '', sheet: S.teamsSheet || '', travel: S.teamsTravel || '', waiting: [], answered: 0, ready: 0, fix: [], noMail: [], teams: [], people: [], survey: S.teamsSurvey || '', mails: tdMails_(id) };
+  var S = getSettings_(id), out = { ok: true, form: S.teamsForm || '', sheet: S.teamsSheet || '', travel: S.teamsTravel || '', waiting: [], answered: 0, ready: 0, fix: [], noMail: [], teams: [], survey: S.teamsSurvey || '', mails: tdMails_(id) };
   if (!S.teamsForm || !S.teamsSheet) return out;
   var t = tdSheet_(S.teamsSheet), v = t.ans.getDataRange().getValues(), h = v[0].map(function (x) { return String(x).trim(); }), log = tdLog_(id);
-  var ti = h.findIndex(function (x) { return /^team name/i.test(x); }), done = {}, mails = {}, names = {};
+  var ti = h.findIndex(function (x) { return /^team name/i.test(x); }), done = {}, mails = {};
   var sentOf = function (kinds, k) { var o = {}; kinds.forEach(function (q) { var l = log[q + '|' + k]; if (l) o[q] = { on: l.on, times: l.times }; }); return o; };
   v.slice(1).forEach(function (r) {
-    var k = normName_(r[ti]); if (!k) return; done[k] = true; mails[k] = {}; names[k] = { team: String(r[ti]).trim() };     // the latest answer is the last row
-    h.forEach(function (x, i) { var m = x.match(/^(1st|2nd|3rd)\b.*e-?mail/i); if (m) mails[k][m[1].toLowerCase()] = String(r[i] || '').trim();
-      var q = x.match(/^(1st|2nd|3rd) (team member name|.*as written in the passport)/i); if (q && String(r[i] || '').trim()) { var w = q[1].toLowerCase(); if (/passport/i.test(q[2]) || !names[k][w]) names[k][w] = String(r[i]).trim(); } });
+    var k = normName_(r[ti]); if (!k) return; done[k] = true; mails[k] = {};     // the latest answer is the last row
+    h.forEach(function (x, i) { var m = x.match(/^(1st|2nd|3rd)\b.*e-?mail/i); if (m) mails[k][m[1].toLowerCase()] = String(r[i] || '').trim(); });
   });
   out.answered = Object.keys(done).length;
   var c = config_(id), rows = [];
@@ -58,8 +57,8 @@ function teamsData_(id) {
     var team = String(r[cc.team] || '').trim(), k = normName_(team); if (!k || seen[k]) return; seen[k] = true;
     var to = []; mailCols.forEach(function (x) { var e = String(r[x] || '').trim(); if (!emailProblem_(e) && to.map(normEmail_).indexOf(normEmail_(e)) < 0) to.push(e); });
     if (!to.length && done[k]) ['1st', '2nd', '3rd'].forEach(function (w) { var e = (mails[k] || {})[w]; if (e && !emailProblem_(e) && to.map(normEmail_).indexOf(normEmail_(e)) < 0) to.push(e); });
-    if (to.length) out.teams.push({ key: k, team: team, to: to[0], cc: to.slice(1), sent: sentOf(TD_MAILS, k) });
-    if (done[k]) { ['1st', '2nd', '3rd'].forEach(function (w) { var e = (mails[k] || {})[w], n = (names[k] || {})[w]; if (n) out.people.push({ key: k + '|' + w, name: n, team: team, to: e && !emailProblem_(e) ? e : '', sent: sentOf(['ticket'], k + '|' + w) }); }); return; }
+    if (to.length) out.teams.push({ key: k, team: team, country: cc.country ? String(r[cc.country] || '').trim() : '', to: to[0], cc: to.slice(1), sent: sentOf(TD_MAILS, k) });
+    if (done[k]) return;
     if (!to.length) { out.noMail.push(team); return; }
     var l = log['form|' + k]; out.waiting.push({ key: k, team: team, to: to[0], cc: to.slice(1), sent: l ? l.on : '', times: l ? l.times : 0 });
   });
@@ -72,6 +71,25 @@ function teamsData_(id) {
     var ok = !emailProblem_(own), ok2 = !emailProblem_(other);
     out.fix.push({ key: key, team: team, who: who, name: String(r[col('Name')]).trim(), what: String(r[col('What to fix')]).split('\n').filter(String), to: ok ? own : ok2 ? other : '', cc: ok && ok2 && normEmail_(own) !== normEmail_(other) ? [other] : [], sent: l ? l.on : '', times: l ? l.times : 0 });
   });
+  return out;
+}
+// Feedback form (tab “Feedback”): only the answers people choose (1 to 5, or yes / no / maybe) are counted. What they write, and who wrote it, never
+// leaves the sheet. Two links in Settings: this edition's answers and the last edition's, newest first. The year is in the sheet's name.
+function feedback_(id) {
+  var S = getSettings_(id), out = { ok: true, seasons: [], linked: !!(S.teamsSurveySheet || S.teamsSurveyLast) }, seen = {};
+  [S.teamsSurveySheet, S.teamsSurveyLast].forEach(function (url) {
+    if (!sheetId_(url) || seen[sheetId_(url)]) return; seen[sheetId_(url)] = true;
+    var ss = openSheet_(url), y = ss.getName().match(/\b20(\d\d)\b|\b(\d\d)\b/), v = ss.getSheets()[0].getDataRange().getValues(), h = (v.shift() || []).map(function (x) { return String(x).trim(); });
+    v = v.filter(function (r) { return r.some(function (x) { return String(x).trim() !== ''; }); });
+    var qs = []; h.forEach(function (q, i) {
+      if (!i || !q) return;
+      var a = v.map(function (r) { return String(r[i] == null ? '' : r[i]).trim(); }).filter(String); if (!a.length) return;
+      if (a.every(function (x) { return /^[1-5]$/.test(x); })) { var c = [0, 0, 0, 0, 0]; a.forEach(function (x) { c[+x - 1]++; }); qs.push({ q: q, scale: c }); }
+      else if (a.every(function (x) { return /^(yes|no|maybe)$/i.test(x); })) { var o = { yes: 0, maybe: 0, no: 0 }; a.forEach(function (x) { o[x.toLowerCase()]++; }); qs.push({ q: q, choice: o }); }
+    });
+    if (qs.length) out.seasons.push({ year: y ? 2000 + +(y[1] || y[2]) : 0, answers: v.length, questions: qs });
+  });
+  out.seasons.sort(function (a, b) { return b.year - a.year; });
   return out;
 }
 var TD_TRAVEL = 'Teams & Flights';
@@ -118,14 +136,16 @@ function teamsDataSent_(user, id, kind, list) {
 var doPostMainTeams_ = doPost;
 doPost = function (e) {
   var req = {}; try { req = JSON.parse(e.postData.contents || '{}'); } catch (x) {}
-  if (['teamsData', 'teamsDataSent', 'teamsTravel', 'teamsMailSave'].indexOf(req.action) < 0) return doPostMainTeams_(e);
+  if (['teamsData', 'teamsDataSent', 'teamsTravel', 'teamsMailSave', 'feedback'].indexOf(req.action) < 0) return doPostMainTeams_(e);
   var out;
   try {
-    var user = idfixTeam_(req); if (TD_PROJECTS.indexOf(req.id) < 0) throw new Error('This project has no teams data form.');
-    if (req.action === 'teamsData') out = teamsData_(req.id);
+    if (req.action === 'feedback') { var who = verify_(req.idToken); roles_(who, req.viewAs); canSee_(who, req.id); } // everybody who sees the project
+    var user = req.action === 'feedback' ? who : idfixTeam_(req); if (TD_PROJECTS.indexOf(req.id) < 0) throw new Error('This project has no teams data form.');
+    if (req.action === 'feedback') out = feedback_(req.id);
+    else if (req.action === 'teamsData') out = teamsData_(req.id);
     else if (req.action === 'teamsTravel') out = withLock_(function () { return teamsTravel_(user, req.id); });
     else if (req.action === 'teamsMailSave') out = teamsMailSave_(user, req.id, req.kind, req.subject, req.text);
-    else { if (['form', 'fix', 'ticket'].concat(TD_MAILS).indexOf(req.kind) < 0) throw new Error('Nothing to save.'); out = withLock_(function () { return teamsDataSent_(user, req.id, req.kind, req.list); }); }
+    else { if (['form', 'fix'].concat(TD_MAILS).indexOf(req.kind) < 0) throw new Error('Nothing to save.'); out = withLock_(function () { return teamsDataSent_(user, req.id, req.kind, req.list); }); }
   } catch (err) { out = { ok: false, error: String(err.message || err) }; }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 };

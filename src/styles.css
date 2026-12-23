@@ -761,3 +761,12 @@ main.page{padding-bottom:120px}
 .tm-file{cursor:pointer;flex:none;max-width:50%;display:inline-flex;align-items:center;min-height:36px}.tm-file em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tm-file input{position:absolute;opacity:0;width:1px;height:1px}.tm-file:focus-within{outline:2px solid var(--accent,#8E74FF)}
 .tm-ask{margin:10px 0}.tm-panel>*{flex:none}.tm-panel .tm-file em{line-height:1.4}.tm-panel .tm-file{line-height:1.4;padding-block:7px}
 @media(max-width:700px){.tm-list .td-tag{justify-content:space-between;width:100%}}
+/* The team chosen for an email, and the Feedback tab */
+.tm-to select{width:100%;min-height:42px;background:var(--bg2);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:0 10px;font:15px Manrope,sans-serif}.tm-to{border:0}
+.tm-one{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line);border-radius:12px;padding:10px 14px}.tm-one ul{list-style:none;margin:0;padding:0;font-size:15px;overflow-wrap:anywhere}.tm-one>span{color:var(--mute);font-size:13px}.tm-one .tm-file{max-width:100%}
+.fb-bars li{grid-template-columns:minmax(0,230px) minmax(0,1fr) 48px}.fb-bars .k{white-space:normal;overflow:visible}
+.fb-name{display:block;margin-bottom:8px;font-size:1.05rem}.fb-line{margin:10px 0 0}.fb-stack{list-style:none;margin:0;padding:0;display:grid;gap:14px}.fb-stack li{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:16px;align-items:center}
+.fb-t{display:flex;gap:2px;height:30px;border-radius:8px;overflow:hidden}.fb-t i{display:grid;place-items:center;min-width:26px;font:600 14px Manrope,sans-serif}
+.s5{background:#3CC583;color:#06251a}.s4{background:#2A8F68;color:#fff}.s3{background:#5B6488;color:#fff}.s2{background:#B7743A;color:#fff}.s1{background:#C24A4F;color:#fff}
+.fb-key{display:flex;flex-wrap:wrap;gap:16px;margin:16px 0 0;font-size:14px;color:var(--mute)}.fb-key span{display:inline-flex;align-items:center;gap:6px}.fb-key i{width:14px;height:14px;border-radius:4px}
+@media(max-width:700px){.fb-bars li{grid-template-columns:minmax(0,130px) minmax(0,1fr) 34px}.fb-stack li{grid-template-columns:1fr;gap:6px}}

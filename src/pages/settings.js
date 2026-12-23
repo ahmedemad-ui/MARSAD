@@ -74,7 +74,9 @@ export function renderSettings(root) {
             <div class="set-grid"><label>Form link (the one the teams open)<input type="url" name="teamsForm" value="${esc(s.teamsForm || '')}" placeholder="https://docs.google.com/forms/… or https://forms.gle/…"></label>
               <label>Answers sheet link<input type="url" name="teamsSheet" value="${esc(s.teamsSheet || '')}" placeholder="https://docs.google.com/spreadsheets/…"></label>
               <label class="wide">Flights &amp; rooms sheet link<input type="url" name="teamsTravel" value="${esc(s.teamsTravel || '')}" placeholder="https://docs.google.com/spreadsheets/…"></label>
-              <label class="wide">Feedback form link (for the thank-you email)<input type="url" name="teamsSurvey" value="${esc(s.teamsSurvey || '')}" placeholder="https://docs.google.com/forms/…"></label></div>
+              <label class="wide">Feedback form link (for the thank-you email)<input type="url" name="teamsSurvey" value="${esc(s.teamsSurvey || '')}" placeholder="https://docs.google.com/forms/…"></label>
+              <label>Feedback answers sheet, this edition<input type="url" name="teamsSurveySheet" value="${esc(s.teamsSurveySheet || '')}" placeholder="https://docs.google.com/spreadsheets/…"></label>
+              <label>Feedback answers sheet, last edition<input type="url" name="teamsSurveyLast" value="${esc(s.teamsSurveyLast || '')}" placeholder="https://docs.google.com/spreadsheets/…"></label></div>
             <p class="fine">More details then shows who still has to answer and which passports need a correction, and sends both emails with this link.</p>
           </fieldset>` : ''}
           <fieldset class="set-sec"><legend>Targets, Dates${p.kind === 'robotics' ? ' &amp; Kits' : ''}</legend>
@@ -173,7 +175,7 @@ export function renderSettings(root) {
     const dates = { opens: f('opens'), closes: f('closes'), done: f('done') };
     Object.keys(dates).forEach(k => { if (!dates[k]) delete dates[k]; });
     const patch = { filTeam: f('filTeam') || undefined, filEmail: f('filEmail') || undefined, member1Email: f('member1Email') || undefined, filMember1Email: f('filMember1Email') || undefined, level: f('level') || undefined, teamsTab: f('teamsTab') || undefined, gpTab: f('gpTab') || undefined, usdRate: +f('usdRate') || undefined, regSheet: f('regSheet'), regSheetGp: f('regSheetGp'), filSheet: f('filSheet'), filSheetGp: f('filSheetGp'), lastSheet: f('lastSheet'), target: +f('target') || null, highDay: +f('highDay') || null, ministry: f('ministry'), dates: Object.keys(dates).length ? dates : undefined };
-    if (box.querySelector('[name=teamsForm]')) Object.assign(patch, { teamsForm: f('teamsForm').trim(), teamsSheet: f('teamsSheet').trim(), teamsTravel: f('teamsTravel').trim(), teamsSurvey: f('teamsSurvey').trim() });
+    if (box.querySelector('[name=teamsForm]')) Object.assign(patch, { teamsForm: f('teamsForm').trim(), teamsSheet: f('teamsSheet').trim(), teamsTravel: f('teamsTravel').trim(), teamsSurvey: f('teamsSurvey').trim(), teamsSurveySheet: f('teamsSurveySheet').trim(), teamsSurveyLast: f('teamsSurveyLast').trim() });
     Object.assign(patch, { replyFrom: f('replyFrom').trim(), replyCc: f('replyCc').trim(), knowledge: f('knowledge'), kitNumbers: f('kitNumbers') || undefined, autoReply: !!box.querySelector('[name=autoReply]')?.checked });
     setSettings(id, patch);
     const msg = box.querySelector('.saved');

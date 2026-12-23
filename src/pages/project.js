@@ -9,7 +9,7 @@ import { statusOf, targetOf } from '../lib/status.js';
 import { getSettings, setSettings } from '../lib/store.js';
 import {
   getProject, peekProject, forget, getMe, peekMe, markKit, getReport, confirmMatch, makePdf,
-  visibleProjects, saveKitPlan, savePipeline, saveInterested, createFiltrationSheet, endFilter, openFilter, filState, teamsData, teamsTravel, setGov,
+  visibleProjects, saveKitPlan, savePipeline, saveInterested, createFiltrationSheet, endFilter, openFilter, filState, teamsData, teamsTravel, feedback, setGov,
   saveProjectSettings, getAnalysis, peekAnalysis, emitSync, exportSheet
 } from '../lib/api.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num, loader } from './ui.js';
@@ -22,6 +22,7 @@ import { openCompose } from './mail.js';
 import { openIdFix, fixHtml, FIX_TEXT } from './idfix.js';
 import { teamsCardBody, openTeamsMail } from './teamsdata.js';
 import { mailsCardBody, openFinalsMail } from './teamsmails.js';
+import { feedbackHtml } from './feedback.js';
 import { reportDoc, reportMessage, today } from '../lib/report.js';
 import { session } from '../lib/auth.js';
 import { showMessage, openReply } from './reply.js';
@@ -147,7 +148,7 @@ export function renderProject(root, id) {
   const p = byId(id);
   if (!p) { location.hash = '/home'; return; }
   const st = statusOf(p);
-  let tdData = null; // Teams data form: read when More details opens
+  let fbData = null, fbBusy = false, tdData = null; // Teams data form: read when More details opens
   let filSt; // the filtration sheet: open or closed (undefined = not asked yet)
   let tab = 'overview', alive = true, data = {}, me = peekMe() || { viewer: true }, aiCache = null, renderedSig = '';
   // AI analysis for new numbers: the saved one stays on screen while the new one is made in the background.
@@ -181,6 +182,7 @@ export function renderProject(root, id) {
         ${showFilTab ? `<button role="tab" data-tab="filtration" aria-selected="false">After filtration${showNudge ? '<i class="fil-dot" id="tab-nudge" aria-hidden="true"></i>' : ''}</button>` : ''}
         <button role="tab" data-tab="infographic" aria-selected="false">Infographic</button>
         <button role="tab" data-tab="ai" aria-selected="false">AI Analysis</button>
+        ${p.teamsForm ? '<button role="tab" data-tab="feedback" aria-selected="false">Feedback</button>' : ''}
         <button role="tab" data-tab="details" aria-selected="false" id="tab-details" hidden>More details</button>
       </div>
     </div>
@@ -789,7 +791,7 @@ export function renderProject(root, id) {
     if (p.id === 'nasa') parts.push(sheetCard());
     if (p.teamsForm) parts.push(qcard({ q: 'Teams data & passports', cls: 'wide td-card', desc: 'The form for the teams that passed: idea, logo, passports and visa photos.', body: `<div id="td-body">${teamsCardBody(tdData)}</div>`,
       info: 'A team is “still to answer” when its name is in After filtration and not in the form answers. The passport checks come from the “Passport check” tab of the answers sheet. Passport numbers and scans stay in that sheet.' }), qcard({ q: 'Emails to the teams', cls: 'wide', desc: 'The emails of the finals, in order. Open one, edit the text, then send it from your Gmail.', body: `<div id="tm-body">${mailsCardBody(tdData)}</div>`,
-      info: 'Every team that passed filtration gets its own email, with all its members in copy. The ticket goes to each person alone, with the PDF you attach. The PDF is sent by your Gmail and is not kept in MARSAD.' }));
+      info: 'Every team that passed filtration gets its own email, with all its members in copy. The ticket goes to one team at a time, with the PDFs you attach. They are sent by your Gmail and are not kept in MARSAD.' }));
     // 1. Teams pipeline & Teams interested first
     if (p.pipeline) {
       const pl = data.pipeline || [], waiting = pl.filter(x => !x.registered);
@@ -971,7 +973,9 @@ export function renderProject(root, id) {
       : tab === 'filtration' ? filtration()
         : tab === 'infographic' ? infoTab()
           : tab === 'ai' ? aiTab()
+          : tab === 'feedback' ? feedbackHtml(fbData)
             : overview();
+    if (tab === 'feedback' && !fbBusy) { fbBusy = true; feedback(id).then(x => { fbData = x; }).catch(e => { fbData = { error: e.message }; }).then(() => { fbBusy = false; if (alive && tab === 'feedback') { view.innerHTML = feedbackHtml(fbData); } }); }
     view.querySelector('#send-ig')?.addEventListener('click', sendInfographic);
     if (tab === 'ai') {
       fillAnalysis(false);
