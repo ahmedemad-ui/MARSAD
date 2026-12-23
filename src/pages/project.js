@@ -9,7 +9,7 @@ import { statusOf, targetOf } from '../lib/status.js';
 import { getSettings, setSettings } from '../lib/store.js';
 import {
   getProject, peekProject, forget, getMe, peekMe, markKit, getReport, confirmMatch, makePdf,
-  visibleProjects, saveKitPlan, savePipeline, saveInterested, createFiltrationSheet, endFilter, openFilter, filState, setGov,
+  visibleProjects, saveKitPlan, savePipeline, saveInterested, createFiltrationSheet, endFilter, openFilter, filState, teamsData, setGov,
   saveProjectSettings, getAnalysis, peekAnalysis, emitSync, exportSheet
 } from '../lib/api.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num, loader } from './ui.js';
@@ -20,6 +20,7 @@ import { highDays } from '../lib/highDays.js';
 import { openDrawer, col, copyText, telLink } from './drawer.js';
 import { openCompose } from './mail.js';
 import { openIdFix, fixHtml, FIX_TEXT } from './idfix.js';
+import { teamsCardBody, openTeamsMail } from './teamsdata.js';
 import { reportDoc, reportMessage, today } from '../lib/report.js';
 import { session } from '../lib/auth.js';
 import { showMessage, openReply } from './reply.js';
@@ -144,6 +145,7 @@ export function renderProject(root, id) {
   const p = byId(id);
   if (!p) { location.hash = '/home'; return; }
   const st = statusOf(p);
+  let tdData = null; // Teams data form: read when More details opens
   let filSt; // the filtration sheet: open or closed (undefined = not asked yet)
   let tab = 'overview', alive = true, data = {}, me = peekMe() || { viewer: true }, aiCache = null, renderedSig = '';
   // AI analysis for new numbers: the saved one stays on screen while the new one is made in the background.
@@ -781,6 +783,8 @@ export function renderProject(root, id) {
   function details() {
     const s = getSettings(p.id), parts = [], ks = data.kitShipping;
     if (p.id === 'nasa') parts.push(sheetCard());
+    if (p.teamsForm) parts.push(qcard({ q: 'Teams data & passports', cls: 'wide td-card', desc: 'The form for the teams that passed: idea, logo, passports and visa photos.', body: `<div id="td-body">${teamsCardBody(tdData)}</div>`,
+      info: 'A team is “still to answer” when its name is in After filtration and not in the form answers. The passport checks come from the “Passport check” tab of the answers sheet. Passport numbers and scans stay in that sheet.' }));
     // 1. Teams pipeline & Teams interested first
     if (p.pipeline) {
       const pl = data.pipeline || [], waiting = pl.filter(x => !x.registered);
@@ -1011,6 +1015,12 @@ export function renderProject(root, id) {
       try { filSt = await fn(id); forget(id); draw(); view.querySelector('#fil-st').textContent = filSt.closed ? `✓ Closed · ${num(filSt.closed.teams)} teams have their code` : '✓ Open again'; }
       catch (e) { stEl.textContent = '✕ ' + e.message; view.querySelectorAll('.fil-actions button, .fil-box button').forEach(b => { b.disabled = false; }); }
     };
+    const tdBox = view.querySelector('#td-body');
+    if (tdBox) {
+      const wire = () => tdBox.querySelectorAll('[data-td]').forEach(b => { b.onclick = () => openTeamsMail({ id, kind: b.dataset.td, data: tdData, done: getSettings(id).dates?.done, onDone: load }); });
+      const load = () => teamsData(id).then(x => { tdData = x; }).catch(e => { tdData = { error: e.message }; }).then(() => { if (alive && tdBox.isConnected) { tdBox.innerHTML = teamsCardBody(tdData); wire(); } });
+      wire(); load();
+    }
     const endBtn = view.querySelector('#fil-end');
     if (endBtn) endBtn.onclick = () => {
       const box = view.querySelector('#fil-res');

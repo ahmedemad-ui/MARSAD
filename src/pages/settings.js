@@ -70,6 +70,11 @@ export function renderSettings(root) {
             <p class="fine">MARSAD signs in to each city and brings the registrations every 6 hours, even when MARSAD is closed. The passwords stay in your sheet only. Share that sheet with nobody who does not need it.</p>
             <p class="lg-btns"><button class="ghost nasa-now" type="button">Save and update now</button><span class="saved" role="status"></span></p><ul class="lg-list nasa-list"></ul>
           </fieldset>` : ''}
+          ${p.teamsForm ? `<fieldset class="set-sec"><legend>Teams data form</legend>
+            <div class="set-grid"><label>Form link (the one the teams open)<input type="url" name="teamsForm" value="${esc(s.teamsForm || '')}" placeholder="https://docs.google.com/forms/… or https://forms.gle/…"></label>
+              <label>Answers sheet link<input type="url" name="teamsSheet" value="${esc(s.teamsSheet || '')}" placeholder="https://docs.google.com/spreadsheets/…"></label></div>
+            <p class="fine">More details then shows who still has to answer and which passports need a correction, and sends both emails with this link.</p>
+          </fieldset>` : ''}
           <fieldset class="set-sec"><legend>Targets, Dates${p.kind === 'robotics' ? ' &amp; Kits' : ''}</legend>
             <div class="set-grid">
               <label>Target (teams)<input type="number" name="target" value="${esc(s.target || '')}" placeholder="${p.target?.total || (p.lastYear?.total ? Math.round(p.lastYear.total * 1.1) : '')}"></label>
@@ -166,6 +171,7 @@ export function renderSettings(root) {
     const dates = { opens: f('opens'), closes: f('closes'), done: f('done') };
     Object.keys(dates).forEach(k => { if (!dates[k]) delete dates[k]; });
     const patch = { filTeam: f('filTeam') || undefined, filEmail: f('filEmail') || undefined, member1Email: f('member1Email') || undefined, filMember1Email: f('filMember1Email') || undefined, level: f('level') || undefined, teamsTab: f('teamsTab') || undefined, gpTab: f('gpTab') || undefined, usdRate: +f('usdRate') || undefined, regSheet: f('regSheet'), regSheetGp: f('regSheetGp'), filSheet: f('filSheet'), filSheetGp: f('filSheetGp'), lastSheet: f('lastSheet'), target: +f('target') || null, highDay: +f('highDay') || null, ministry: f('ministry'), dates: Object.keys(dates).length ? dates : undefined };
+    if (box.querySelector('[name=teamsForm]')) Object.assign(patch, { teamsForm: f('teamsForm').trim(), teamsSheet: f('teamsSheet').trim() });
     Object.assign(patch, { replyFrom: f('replyFrom').trim(), replyCc: f('replyCc').trim(), knowledge: f('knowledge'), kitNumbers: f('kitNumbers') || undefined, autoReply: !!box.querySelector('[name=autoReply]')?.checked });
     setSettings(id, patch);
     const msg = box.querySelector('.saved');

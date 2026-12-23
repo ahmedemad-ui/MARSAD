@@ -1,0 +1,18 @@
+// Teams data form: who still has to answer, which passports need a fix, and who got an email.  node tests/teamsdata.test.mjs
+import { make, addPartners, keepPassed, tab, wipe, g } from './startup.setup.mjs';
+import { answers } from './teamsdata.setup.mjs';
+const ok = (c, m) => { if (!c) { console.error('FAIL', m); process.exitCode = 1; } else console.log('ok  ', m); };
+const post = b => { wipe(); return JSON.parse(g.doPost({ postData: { contents: JSON.stringify({ id: 'fintech', ...b }) } })); };
+make(); addPartners(); make({ update: true }); keepPassed();
+let d = post({ action: 'teamsData' }); ok(d.ok && !d.form && !d.waiting.length, 'no link in Settings yet: nothing is read, nobody can be emailed');
+const teams = tab('After filtration').rows.slice(1).map(r => r[0]).filter(Boolean); const book = answers(teams);
+d = post({ action: 'teamsData' }); ok(d.ok, 'read ' + (d.error || ''));
+ok(d.answered === 2 && d.waiting.length + d.noMail.length === teams.length - 2 && !d.waiting.some(x => teams.slice(0, 2).includes(x.team)), `${teams.length} passed, 2 answered (capitals do not matter), ${d.waiting.length} still to answer`);
+ok(d.waiting.every(x => /@/.test(x.to) && !x.cc.includes(x.to)), 'each waiting team has an address, its other members in copy');
+ok(d.ready === 2 && d.fix.length === 2 && d.fix[0].what.length === 2, 'two people ready, two to correct, an older answer is ignored');
+ok(d.fix[0].to === 'rana@ex.com' && d.fix[0].cc[0] === 'sami@ex.com' && d.fix[1].to === 'ola@ex.com' && !d.fix[1].cc.length, 'the email goes to the person; with a wrong address, to the teammate');
+ok(!/N1234567|N7654321|X1111111|X2222222/.test(JSON.stringify(d)), 'no passport number leaves the answers sheet');
+ok(post({ action: 'teamsDataSent', kind: 'form', list: [d.waiting[0]] }).ok && post({ action: 'teamsDataSent', kind: 'form', list: [d.waiting[0]] }).ok && post({ action: 'teamsDataSent', kind: 'fix', list: [d.fix[0]] }).ok, 'sent is saved');
+d = post({ action: 'teamsData' }); ok(d.waiting[0].times === 2 && d.waiting[0].sent && !d.waiting[1].sent && d.fix[0].times === 1 && !d.fix[1].sent, 'a reminder is counted, others stay “Not sent”');
+ok(post({ action: 'teamsData', viewAs: 'management' }).error && /no teams data/.test(post({ action: 'teamsData', id: 'iot-eg' }).error), 'the team only, and only for this project');
+book.s.find(s => s.name === 'Passport check').name = 'x'; ok(/two tabs/.test(post({ action: 'teamsData' }).error), 'a missing tab gives a clear message');

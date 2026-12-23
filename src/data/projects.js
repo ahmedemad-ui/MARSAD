@@ -89,7 +89,7 @@ export const PROJECTS = [
   },
   {
     id: 'fintech', name: 'Arab FinTech Challenge', short: 'Arab FinTech', logo: 'afc.png', kind: 'ideas', region: 'ARAB',
-    lat: 31.95, lon: 35.9, theme: 'fintech', closedNow: true, hasFiltration: true,
+    lat: 31.95, lon: 35.9, theme: 'fintech', closedNow: true, hasFiltration: true, teamsForm: true,
     // The target of 10 is for the next season, so it is not shown against 2026's numbers: write it in Settings when registration opens.
     flex: { who: 'startups', one: 'startup', place: ['country', 'countries'], group: 'stage' }
   }
