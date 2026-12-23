@@ -65,8 +65,8 @@ export const PROJECTS = [
     target: { total: 513 }, lastYear: { total: 466, people: 1500, girls: 760 }
   },
   {
-    id: 'iot-ae', liveNow: true, hasFiltration: true, name: 'UAE AI & IoT Challenge', short: 'UAE AI & IoT', logo: 'iot.png', kind: 'ideas', region: 'AE',
-    lat: 24.45, lon: 54.4, theme: 'iot',
+    id: 'iot-ae', liveNow: true, hasFiltration: true, name: 'UAE AI & IoT Challenge', short: 'UAE AI & IoT', logo: 'iotae.png', kind: 'ideas', region: 'AE',
+    lat: 24.45, lon: 54.4, theme: 'iotae',
     tracks: ['High Schools', 'Startups', 'Grad Projects'], kitPlan: true,
     flex: { who: 'teams', one: 'team', place: ['emirate', 'emirates'], group: 'track' },
     // Target = last year + 10%, per track too.

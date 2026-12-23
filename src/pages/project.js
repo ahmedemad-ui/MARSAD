@@ -165,7 +165,7 @@ export function renderProject(root, id) {
             <div class="pmenu" id="pmenu" role="menu" hidden></div>
           </div>
         </div>
-        <p><span class="st st-${st.key}">${esc(st.label)}</span> <span class="updated" id="upd"></span></p>
+        <p><span class="st st-${st.key}">${esc(st.label)}</span> <span class="updated" id="season"></span> <span class="updated" id="upd"></span></p>
       </div>
       <button class="primary send" type="button" id="send">Send by email</button>
     </header>
@@ -1032,6 +1032,7 @@ export function renderProject(root, id) {
     renderedSig = sig;
     me = m; data = d || {}; if (data.updated || data.teams != null) noSheet = false;
     root.querySelector('#tab-details').hidden = !!me.viewer;
+    if (data.season) root.querySelector('#season').textContent = `Season ${data.season} ·`;
     if (data.updated) root.querySelector('#upd').textContent = 'Updated ' + new Date(data.updated).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
     draw();
   };

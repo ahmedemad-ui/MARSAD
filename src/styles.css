@@ -139,6 +139,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{o
 .th-mm{--accent:#E23B3B;--head:linear-gradient(135deg,#2A0707,#0A0A0A);--art:conic-gradient(from 30deg,rgba(226,59,59,.12) 0 60deg,transparent 60deg 120deg,rgba(226,59,59,.12) 120deg 180deg,transparent 180deg 240deg,rgba(226,59,59,.12) 240deg 300deg,transparent 300deg)}
 .th-deeptech{--accent:#9B6BFF;--head:linear-gradient(135deg,#1D0B3E,#050509)}
 .th-iot{--accent:#5B7BF5;--head:linear-gradient(135deg,#0A2257,#05061A);--art:radial-gradient(rgba(120,170,255,.35) 1px,transparent 1.5px) 0 0/18px 18px}
+.th-iotae{--accent:#0EAFC8;--head:linear-gradient(135deg,#0B4A66,#04141F);--art:radial-gradient(rgba(25,205,209,.3) 1px,transparent 1.5px) 0 0/18px 18px} /* uae.arabiotai.org: #0F719A, #0EAFC8, #19CDD1 */
 .th-fintech{--accent:#1BB07A;--head:linear-gradient(135deg,#05372A,#05061A);--art:linear-gradient(160deg,transparent 48%,rgba(27,176,122,.5) 49%,rgba(27,176,122,.5) 50%,transparent 51%)}
 .th-safe{--accent:#3AA0FF;--head:linear-gradient(135deg,#0B2A55,#05061A);--art:radial-gradient(rgba(140,200,255,.3) 1px,transparent 1.5px) 0 0/24px 24px}
 .th-fanni{--accent:#F2A53A;--head:linear-gradient(135deg,#3A2406,#05061A)}

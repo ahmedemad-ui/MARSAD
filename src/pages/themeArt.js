@@ -71,6 +71,13 @@ const ART = {
     </g>
   </svg>`,
 
+  // UAE AI & IoT: the eight-point star in a cut-corner frame, as on uae.arabiotai.org.
+  iotae: `<svg class="th-svg th-svg-iot" viewBox="0 0 800 180" preserveAspectRatio="xMidYMid slice">
+    <g fill="none" stroke="#19CDD1" stroke-width="1.4"><path d="M578 22 H704 V130 L676 158 H550 V50 Z" opacity=".55"/><rect x="595" y="58" width="64" height="64" transform="rotate(0 627 90)" opacity="0.5"/><rect x="595" y="58" width="64" height="64" transform="rotate(22.5 627 90)" opacity="0.5"/><rect x="595" y="58" width="64" height="64" transform="rotate(45 627 90)" opacity="0.5"/><rect x="595" y="58" width="64" height="64" transform="rotate(67.5 627 90)" opacity="0.5"/><circle cx="627" cy="90" r="14" opacity=".6"/></g>
+    <g stroke="rgba(14,175,200,.45)" stroke-width="1.5" fill="none"><path d="M704 60 H760 L786 34 M704 108 H748 L772 132 M550 90 H500 L474 64"/></g>
+    <g class="iot-nodes" fill="#0EAFC8"><circle cx="786" cy="34" r="5"/><circle cx="772" cy="132" r="5"/><circle cx="474" cy="64" r="5" class="pulse-n"/></g>
+  </svg>`,
+
   deeptech: `<svg class="th-svg th-svg-dt" viewBox="0 0 800 180" preserveAspectRatio="xMidYMid slice">
     <g stroke="rgba(167,139,250,.35)" stroke-width="1.4" fill="none">
       <line x1="520" y1="45" x2="610" y2="65"/><line x1="520" y1="45" x2="610" y2="115"/>
