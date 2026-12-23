@@ -5,10 +5,12 @@
 import { PROJECTS, FINTECH_ARCS } from '../data/projects.js';
 import { lastEdition, statusOf } from '../lib/status.js';
 import { sceneBudget, reduceMotion } from '../lib/device.js';
+import { tint, tintOf } from '../lib/tint.js';
 import { LAND } from './land.js';
 import { logoImg } from '../lib/logos.js';
 
 const T_MORPH = 2.2;
+const STAR = tint('235,230,255'), MENA = tint('225,215,255'), DOT = tint('160,145,240'), SEA = tint('110,95,210', 400), FLY = tint('240,235,255');
 
 // from: {x,y} (0–1) — the star the login dived into. It glides to the first star of the M, then the word draws.
 export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from = null, projects = PROJECTS, locked = () => false }) {
@@ -30,17 +32,17 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
 
   // ---- project chips ----
   const P = projects.map(p => ({ ...p, st: statusOf(p), v: counts[p.id]?.teams || 0, last: lastEdition(p, counts[p.id]) }));
-  // “Last edition” stays written on the chip, so its number is never taken for this season's.
+  // Every chip says where it stands: Live · Opens 25 Dec · Last edition (2026) · Closed. “Last edition” keeps its number from being taken for this season's.
   const label = (b, p, lk) => {
-    const tag = lk ? '' : p.last || (p.st.key === 'soon' ? p.st.label : ''); // “Opens 25 Dec” too
-    b.classList.toggle('last', !!tag);
-    b.querySelector('.ed').textContent = tag;
+    const over = p.st.key === 'closed' || p.st.key === 'done', kind = over ? (!lk && p.last ? 'last' : 'closed') : (lk && p.st.key === 'live') || p.st.key === 'unknown' ? '' : p.st.key;
+    b.dataset.st = kind;
+    b.querySelector('.ed').textContent = { last: p.last, closed: 'Closed' }[kind] ?? (kind && p.st.label);
     b.querySelector('.lab').textContent = [p.short, p.v ? p.v.toLocaleString('en') : '', p.last || p.st.label].filter(Boolean).join(' · ');
   };
   const pinEls = P.map(p => {
     const b = document.createElement('button');
     b.className = 'pin' + (locked(p) ? ' locked' : ''); b.type = 'button'; b.setAttribute('aria-label', p.name + (locked(p) ? ' (closed)' : ''));
-    b.innerHTML = `<span class="chip"><i>${logoImg(p)}</i><em class="ed"></em></span><span class="lab"></span>`;
+    b.innerHTML = `<span class="chip"><i>${logoImg(p)}</i></span><em class="ed"></em><span class="lab"></span>`;
     label(b, p, locked(p));
     b.onclick = () => onPick?.(p);
     pinsEl.appendChild(b);
@@ -54,10 +56,10 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
       const px = (s.x + (mx - .5) * par * s.z * .04) % 1 * W, py = (s.y + (my - .5) * par * s.z * .04) % 1 * H;
       let a = Math.min(1, (.45 + .55 * Math.abs(Math.sin(t / 1400 + s.p))) * (.35 + s.z * .65) * bright);
       for (const q of QZ) if (px > q[0] && px < q[2] && py > q[1] && py < q[3]) { a *= .18; break; }
-      x.fillStyle = `rgba(235,230,255,${a})`; x.beginPath(); x.arc(px, py, s.r, 0, 6.28); x.fill();
+      x.fillStyle = STAR(a); x.beginPath(); x.arc(px, py, s.r, 0, 6.28); x.fill();
       if (s.big && a > .3) {
         const L = 4 + s.r * 3 * a;
-        x.strokeStyle = `rgba(235,230,255,${a * .7})`; x.lineWidth = .8; x.beginPath();
+        x.strokeStyle = STAR(a * .7); x.lineWidth = .8; x.beginPath();
         x.moveTo(px - L, py); x.lineTo(px + L, py); x.moveTo(px, py - L); x.lineTo(px, py + L); x.stroke();
         glow(px, py, L * 1.6, '200,185,255', a * .45);
       }
@@ -65,7 +67,7 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
   }
   function glow(cx, cy, r, col, a) {
     const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
-    g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`);
+    g.addColorStop(0, tintOf(col, a)); g.addColorStop(1, tintOf(col, 0));
     x.fillStyle = g; x.fillRect(cx - r, cy - r, r * 2, r * 2);
   }
 
@@ -95,8 +97,8 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
     glow(g.cx, g.cy, g.R * 1.5, '110,80,255', .22);
     for (const d of D) {
       const q = proj(d.la, d.lo, g); if (q.v < 0) continue; const sh = .35 + .65 * q.v;
-      if (d.land) { x.fillStyle = d.mena ? `rgba(225,215,255,${sh})` : `rgba(160,145,240,${.75 * sh})`; x.beginPath(); x.arc(q.x, q.y, d.mena ? 1.6 : 1.25, 0, 6.28); x.fill(); }
-      else { x.fillStyle = `rgba(110,95,210,${.16 * sh})`; x.fillRect(q.x, q.y, 1.1, 1.1); }
+      if (d.land) { x.fillStyle = d.mena ? MENA(sh) : DOT(.75 * sh); x.beginPath(); x.arc(q.x, q.y, d.mena ? 1.6 : 1.25, 0, 6.28); x.fill(); }
+      else { x.fillStyle = SEA(.16 * sh); x.fillRect(q.x, q.y, 1.1, 1.1); }
     }
     const gg = x.createRadialGradient(g.cx, g.cy, g.R * .92, g.cx, g.cy, g.R * 1.12);
     gg.addColorStop(0, 'rgba(142,116,255,0)'); gg.addColorStop(.5, 'rgba(142,116,255,.35)'); gg.addColorStop(1, 'rgba(142,116,255,0)');
@@ -112,12 +114,24 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
       x.beginPath(); x.moveTo(a0.x, a0.y); x.quadraticCurveTo(mxp + dx / dl * lift, myp + dy / dl * lift, b.x, b.y); x.stroke(); x.setLineDash([]);
     });
     const groups = { EG: P.filter(p => p.region === 'EG'), AE: P.filter(p => p.region !== 'EG') };
+    const at = [];
     P.forEach((p, i) => {
       const q = proj(p.lat, p.lon, g), el = pinEls[i];
       if (q.v < .05) { el.style.display = 'none'; return; } el.style.display = '';
       const eg = p.region === 'EG', grp = eg ? groups.EG : groups.AE, idx = grp.indexOf(p), cnt = grp.length;
       const ang = (eg ? -2.4 : -.6) + (idx - (cnt - 1) / 2) * .5, len = g.R * (eg ? .74 : .66) + (idx % 2) * 46;
-      const px = q.x + Math.cos(ang) * len, py = q.y + Math.sin(ang) * len;
+      at.push({ p, i, q, el, px: q.x + Math.cos(ang) * len, py: q.y + Math.sin(ang) * len });
+    });
+    // No project covers another: two that come too close push each other apart, a little every pass, so nothing jumps.
+    const sx = W < 640 ? 84 : 122, sy = W < 640 ? 88 : 122, minY = W < 640 ? 110 : 132;
+    for (let k = 0; k < 14; k++) {
+      for (let a = 0; a < at.length; a++) for (let b = a + 1; b < at.length; b++) {
+        const A = at[a], Z = at[b], dx = (Z.px - A.px) / sx, dy = (Z.py - A.py) / sy, d = Math.hypot(dx, dy) || .01; if (d >= 1) continue;
+        const f = (1 - d) / d * .5; A.px -= dx * f * sx; Z.px += dx * f * sx; A.py -= dy * f * sy; Z.py += dy * f * sy;
+      }
+      at.forEach(o => { if (o.py < minY) o.py = minY; });
+    }
+    at.forEach(({ p, i, q, el, px, py }) => {
       x.strokeStyle = 'rgba(200,185,255,.45)'; x.lineWidth = 1; x.beginPath(); x.moveTo(q.x, q.y); x.lineTo(px, py); x.stroke();
       const pulse = 1 + Math.sin(t / 500 + i) * .3;
       x.fillStyle = 'rgba(255,255,255,.95)'; x.beginPath(); x.arc(q.x, q.y, 2.6, 0, 6.28); x.fill();
@@ -164,7 +178,7 @@ export function startIntro({ canvas, pinsEl, onText, onPick, counts = {}, from =
     x.save(); x.globalAlpha = Math.max(0, (e - .45) / .55); globeBody(g); x.restore();
     morphT.forEach(m => {
       const q = proj(m.d.la, m.d.lo, g), px = m.f[0] + (q.x - m.f[0]) * e, py = m.f[1] + (q.y - m.f[1]) * e;
-      x.fillStyle = `rgba(240,235,255,${m.big ? 1 : .85})`; x.beginPath(); x.arc(px, py, m.big ? 3.2 - 1.6 * e : 1.6, 0, 6.28); x.fill();
+      x.fillStyle = FLY(m.big ? 1 : .85); x.beginPath(); x.arc(px, py, m.big ? 3.2 - 1.6 * e : 1.6, 0, 6.28); x.fill();
       if (m.big) glow(px, py, 14 * (1 - e) + 4, '200,185,255', .5);
     });
   }

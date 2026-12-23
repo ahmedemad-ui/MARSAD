@@ -8,10 +8,10 @@ const ART = {
     <g class="sp-bubbles" fill="none" stroke="rgba(186,230,253,.45)" stroke-width="1.5">
       <circle cx="180" cy="140" r="4"/><circle cx="205" cy="120" r="6"/><circle cx="560" cy="145" r="3"/><circle cx="590" cy="115" r="5"/><circle cx="680" cy="135" r="4"/>
     </g>
-    <g class="sp-fish" fill="#38bdf8" opacity=".65">
+    <g class="sp-fish" fill="#38bdf8" opacity=".65"><g transform="translate(345 34)">
       <path d="M90 88 C108 74 128 76 140 88 C128 100 108 102 90 88 Z M90 88 L76 78 L79 88 L76 98 Z"/>
       <circle cx="126" cy="86" r="2" fill="#041226"/>
-    </g>
+    </g></g>
     <g class="sp-fish2" fill="#7dd3fc" opacity=".45">
       <path d="M520 55 C534 45 548 46 558 55 C548 64 534 65 520 55 Z M520 55 L510 48 L512 55 L510 62 Z"/>
     </g>

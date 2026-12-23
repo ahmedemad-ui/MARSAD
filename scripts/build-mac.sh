@@ -15,8 +15,9 @@ main() {
     mkdir node; curl -fsSL "https://nodejs.org/dist/v20.18.1/node-v20.18.1-darwin-$A.tar.gz" | tar xz -C node --strip-components 1
     export PATH="$W/node/bin:$PATH"
   fi
-  say "Getting the latest MARSAD code"
-  mkdir src; curl -fsSL https://github.com/ahmedemad-ui/MARSAD/archive/refs/heads/main.tar.gz | tar xz -C src --strip-components 1
+  B="${MARSAD_BRANCH:-main}" # a branch = a trial build for Ahmed only, before anything is released
+  say "Getting the latest MARSAD code ($B)"
+  mkdir src; curl -fsSL https://github.com/ahmedemad-ui/MARSAD/archive/refs/heads/$B.tar.gz | tar xz -C src --strip-components 1
   cd src; V="$(node -p 'require("./package.json").version')"; echo "Version $V"
   say "Installing the build tools (a few minutes)"
   npm install --no-audit --no-fund --loglevel=error
