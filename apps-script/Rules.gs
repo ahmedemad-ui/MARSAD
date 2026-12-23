@@ -411,7 +411,7 @@ doPost = function (e) {
       if (!PRESETS[id].flex) return;
       var s = getSettings_(id); o.season[id] = { dates: s.dates || null, target: s.target || null };
       if (!o.viewer) o.season[id].filSheet = s.filSheet || '';
-      if (!o.viewer) ['teamsForm', 'teamsSheet', 'teamsTravel'].forEach(function (k) { if (s[k]) o.season[id][k] = s[k]; });   // Arab FinTech: the form and its sheets
+      if (!o.viewer) ['teamsForm', 'teamsSheet', 'teamsTravel', 'teamsSurvey'].forEach(function (k) { if (s[k]) o.season[id][k] = s[k]; });   // Arab FinTech: the form and its sheets
     });
     return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
   } catch (x) { return res; }

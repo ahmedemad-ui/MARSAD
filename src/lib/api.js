@@ -119,7 +119,7 @@ function applySeason(season) {
   let changed = false;
   for (const [id, s] of Object.entries(season || {})) {
     const now = getSettings(id), patch = {};
-    for (const k of ['dates', 'target', 'filSheet', 'teamsForm', 'teamsSheet', 'teamsTravel']) if (k in s && JSON.stringify(now[k] || null) !== JSON.stringify(s[k] || null)) patch[k] = s[k] || undefined;
+    for (const k of ['dates', 'target', 'filSheet', 'teamsForm', 'teamsSheet', 'teamsTravel', 'teamsSurvey']) if (k in s && JSON.stringify(now[k] || null) !== JSON.stringify(s[k] || null)) patch[k] = s[k] || undefined;
     if (Object.keys(patch).length) { setSettings(id, patch); changed = true; }
   }
   return changed;
@@ -196,8 +196,9 @@ export const openFilter = id => call('openFilter', { id });
 export const filState = id => (isDemo() ? Promise.resolve({ url: '', closed: null }) : call('filState', { id }));
 
 // Teams data form (Arab FinTech): who still has to answer, whose passport needs a fix, and who got an email.
-export const teamsData = id => (isDemo() ? Promise.resolve({ form: '', sheet: '', waiting: [], fix: [], noMail: [], answered: 0, ready: 0 }) : call('teamsData', { id }));
+export const teamsData = id => (isDemo() ? Promise.resolve({ form: '', sheet: '', waiting: [], fix: [], noMail: [], teams: [], people: [], mails: {}, answered: 0, ready: 0 }) : call('teamsData', { id }));
 export const teamsDataSent = (id, kind, list) => (isDemo() ? Promise.resolve({ ok: true }) : call('teamsDataSent', { id, kind, list }));
+export const teamsMailSave = (id, kind, subject, text) => (isDemo() ? Promise.resolve({ ok: true }) : call('teamsMailSave', { id, kind, subject, text }));
 export const teamsTravel = id => call('teamsTravel', { id });
 
 // National ID correction: a private link per person, then "these were sent".

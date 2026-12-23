@@ -21,6 +21,7 @@ import { openDrawer, col, copyText, telLink } from './drawer.js';
 import { openCompose } from './mail.js';
 import { openIdFix, fixHtml, FIX_TEXT } from './idfix.js';
 import { teamsCardBody, openTeamsMail } from './teamsdata.js';
+import { mailsCardBody, openFinalsMail } from './teamsmails.js';
 import { reportDoc, reportMessage, today } from '../lib/report.js';
 import { session } from '../lib/auth.js';
 import { showMessage, openReply } from './reply.js';
@@ -787,7 +788,8 @@ export function renderProject(root, id) {
     const s = getSettings(p.id), parts = [], ks = data.kitShipping;
     if (p.id === 'nasa') parts.push(sheetCard());
     if (p.teamsForm) parts.push(qcard({ q: 'Teams data & passports', cls: 'wide td-card', desc: 'The form for the teams that passed: idea, logo, passports and visa photos.', body: `<div id="td-body">${teamsCardBody(tdData)}</div>`,
-      info: 'A team is “still to answer” when its name is in After filtration and not in the form answers. The passport checks come from the “Passport check” tab of the answers sheet. Passport numbers and scans stay in that sheet.' }));
+      info: 'A team is “still to answer” when its name is in After filtration and not in the form answers. The passport checks come from the “Passport check” tab of the answers sheet. Passport numbers and scans stay in that sheet.' }), qcard({ q: 'Emails to the teams', cls: 'wide', desc: 'The emails of the finals, in order. Open one, edit the text, then send it from your Gmail.', body: `<div id="tm-body">${mailsCardBody(tdData)}</div>`,
+      info: 'Every team that passed filtration gets its own email, with all its members in copy. The ticket goes to each person alone, with the PDF you attach. The PDF is sent by your Gmail and is not kept in MARSAD.' }));
     // 1. Teams pipeline & Teams interested first
     if (p.pipeline) {
       const pl = data.pipeline || [], waiting = pl.filter(x => !x.registered);
@@ -1021,7 +1023,7 @@ export function renderProject(root, id) {
     const tdBox = view.querySelector('#td-body');
     if (tdBox) {
       const wire = () => { const tv = tdBox.querySelector('[data-td-travel]'); if (tv) tv.onclick = async () => { const s = tdBox.querySelector('#td-st'); tv.disabled = true; s.textContent = 'Adding the teams…'; try { const r = await teamsTravel(id); s.textContent = r.added || r.fixed ? `✓ ${num(r.added)} ${r.added === 1 ? 'person' : 'people'} added${r.fixed ? ` · ${num(r.fixed)} names corrected` : ''}` : '✓ Nothing new'; } catch (e) { s.textContent = '✕ ' + e.message; } tv.disabled = false; }; tdBox.querySelectorAll('[data-td]').forEach(b => { b.onclick = () => openTeamsMail({ id, kind: b.dataset.td, data: tdData, done: getSettings(id).dates?.done, onDone: load }); }); };
-      const load = () => teamsData(id).then(x => { tdData = x; }).catch(e => { tdData = { error: e.message }; }).then(() => { if (alive && tdBox.isConnected) { tdBox.innerHTML = teamsCardBody(tdData); wire(); } });
+      const load = () => teamsData(id).then(x => { tdData = x; }).catch(e => { tdData = { error: e.message }; }).then(() => { if (alive && tdBox.isConnected) { tdBox.innerHTML = teamsCardBody(tdData); wire(); const tm = view.querySelector('#tm-body'); tm.innerHTML = mailsCardBody(tdData); tm.querySelectorAll('[data-tm]').forEach(b => { b.onclick = () => openFinalsMail({ id, kind: b.dataset.tm, data: tdData, done: getSettings(id).dates?.done, onDone: load }); }); } });
       wire(); load();
     }
     const endBtn = view.querySelector('#fil-end');

@@ -754,3 +754,10 @@ main.page{padding-bottom:120px}
 .td-h{margin:20px 0 6px;font-size:1rem;font-weight:600}.td-list{list-style:none;margin:0;padding:0}.td-list li{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-top:1px solid var(--line);line-height:1.6}.td-tag{flex:none;text-align:right}
 .td-pick{list-style:none;margin:0 0 12px;padding:10px 14px;max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:12px}.td-pick .check{margin:4px 0}
 @media(max-width:700px){.td-nums{grid-template-columns:1fr 1fr}.td-list li{flex-direction:column;gap:4px}.td-tag{text-align:left}}
+/* Emails of the finals (Arab FinTech): teamsmails.js */
+.tm-list .td-tag{display:flex;align-items:center;gap:14px}.tm-list .of{display:block}.tm-panel{width:min(760px,calc(100% - 32px))}.tm-lab{display:block;margin:12px 0 6px;color:var(--mute);font-size:14px}
+#tm-m{width:100%;font:15px/1.6 Manrope,sans-serif;color:var(--ink);background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;resize:vertical}
+.tm-pick{max-height:240px}.tm-pick li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:3px 0}.tm-pick span{color:var(--mute);font-size:13px}
+.tm-file{cursor:pointer;flex:none;max-width:50%;display:inline-flex;align-items:center;min-height:36px}.tm-file em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tm-file input{position:absolute;opacity:0;width:1px;height:1px}.tm-file:focus-within{outline:2px solid var(--accent,#8E74FF)}
+.tm-ask{margin:10px 0}.tm-panel>*{flex:none}.tm-panel .tm-file em{line-height:1.4}.tm-panel .tm-file{line-height:1.4;padding-block:7px}
+@media(max-width:700px){.tm-list .td-tag{justify-content:space-between;width:100%}}

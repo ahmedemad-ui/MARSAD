@@ -62,13 +62,13 @@ async function search(q) {
 const b64url = s => btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const utf8b64 = s => btoa(unescape(encodeURIComponent(s)));
 const wrap = s => s.replace(/.{1,76}/g, '$&\r\n');
-function mime({ to, cc, bcc, subject, html, file }) {
+function mime({ to, cc, bcc, subject, html, file, files = file ? [file] : [] }) {
   const B = 'marsad_' + Math.random().toString(36).slice(2);
   const head = [to.length && `To: ${to.join(', ')}`, cc.length && `Cc: ${cc.join(', ')}`, bcc.length && `Bcc: ${bcc.join(', ')}`,
     `Subject: =?UTF-8?B?${utf8b64(subject)}?=`, 'MIME-Version: 1.0'].filter(Boolean);
-  if (!file) return [...head, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap(utf8b64(html))].join('\r\n');
+  if (!files.length) return [...head, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap(utf8b64(html))].join('\r\n');
   return [...head, `Content-Type: multipart/mixed; boundary="${B}"`, '', `--${B}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap(utf8b64(html)),
-    `--${B}`, `Content-Type: application/pdf; name="${file.name}"`, `Content-Disposition: attachment; filename="${file.name}"`, 'Content-Transfer-Encoding: base64', '', wrap(file.base64), `--${B}--`].join('\r\n');
+    ...files.flatMap(f => [`--${B}`, `Content-Type: application/pdf; name="${f.name}"`, `Content-Disposition: attachment; filename="${f.name}"`, 'Content-Transfer-Encoding: base64', '', wrap(f.base64)]), `--${B}--`].join('\r\n');
 }
 
 // ---------- the compose window ----------
@@ -197,7 +197,7 @@ export async function sendEmail({ to = [], cc = [], bcc = [], subject, text, htm
 
 // One finished HTML email (its own layout) from the signed-in person's Gmail. Used by the National ID correction.
 export const askGoogle = () => accessToken();
-export async function sendHtmlEmail({ to, cc = [], subject, html }) {
-  const raw = b64url(mime({ to, cc, bcc: [], subject, html }));
+export async function sendHtmlEmail({ to, cc = [], subject, html, files = [] }) {
+  const raw = b64url(mime({ to, cc, bcc: [], subject, html, files }));
   await gapi('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ raw }) });
 }
