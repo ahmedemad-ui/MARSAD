@@ -812,3 +812,6 @@ main.page{padding-bottom:120px}
 
 /* tables with three groups on a phone: the name takes its own line, the numbers sit under it */
 @media(max-width:760px){.gov-h.pt,.gov-r.pt{grid-template-columns:repeat(var(--n),1fr)!important}.gov-h.pt>span:first-child{display:none}.gov-r.pt>.k{grid-column:1/-1}.gov-h.pt>span:nth-child(2),.gov-r.pt>b{text-align:left!important}.cols.lab.dense{gap:2px}.cols.lab.dense button em{font-size:8.5px}}
+
+.split2{display:flex;gap:3px;height:12px;margin:14px 0 4px}.split2 i{border-radius:4px;min-width:2px}.split2 .gp{background:var(--v)}.split2 .stm{background:#2FC28B}.split2+.gov-key{margin-bottom:14px}.split2+.gov-key b{color:var(--ink)}
+.fil-how>summary{cursor:pointer;list-style:none;color:var(--v2);font-size:14px;font-weight:600;padding:4px 0}.fil-how>summary::-webkit-details-marker{display:none}.fil-how>summary::after{content:' ▾'}.fil-how[open]>summary::after{content:' ▴'}.fil-how[open]>summary{margin-bottom:10px}

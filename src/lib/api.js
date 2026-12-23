@@ -193,6 +193,8 @@ export async function createFiltrationSheet(id, opts = {}) {
 // End filter: codes for every team left, then the sheet closes. { url, closed: { at, by, teams } | null }
 export const endFilter = id => call('endFilter', { id });
 export const openFilter = id => call('openFilter', { id });
+/** Names and emails of NASA's teams, from Ahmed's own sheet. For the team only; never kept on the device. */
+export const nasaPeople = () => (isDemo() ? Promise.resolve({ sheet: false, teams: {} }) : call('nasaPeople', { id: 'nasa' }));
 export const filState = id => (isDemo() ? Promise.resolve({ url: '', closed: null }) : call('filState', { id }));
 
 // Teams data form (Arab FinTech): who still has to answer, whose passport needs a fix, and who got an email.
