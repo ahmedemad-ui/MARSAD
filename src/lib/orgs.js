@@ -156,7 +156,7 @@ export function normOrg(raw, level) {
 }
 
 export function resolveTeamOrg(t) {
-  if (t?.orgName) return { name: t.orgName, gov: t.orgGov || orgGovOf(t.orgName) || '' };
+  if (t?.orgName) return { name: t.orgName, gov: (t.orgGov || orgGovOf(t.orgName) || '').replace(/^asyut$/i, 'Assiut') };
   return normOrg(t?.org, t?.level);
 }
 

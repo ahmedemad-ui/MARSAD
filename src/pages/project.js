@@ -626,7 +626,7 @@ export function renderProject(root, id) {
     const fit = x => (x || []).filter(l => robo || !/\b(unpaid|not paid|promised|payment|financial)\b/i.test(l)).map(whole);
     const list = (t, x, cls = '') => fit(x).length ? `<div class="ai-part ${cls}"><h4>${t}</h4><ul>${fit(x).map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '';
     el.innerHTML = `${updating ? '<p class="ai-upd" role="status"><i aria-hidden="true"></i>Updating the analysis for the new numbers…</p>' : ''}${a.headline ? `<p class="ai-head">${esc(whole(a.headline))}</p>` : ''}<div class="ai-grid">${list('Strengths', a.strengths, 'good')}${list('Season facts', a.legacy)}${list('Room to grow', a.weaknesses, 'bad')}${list('Next steps', a.fix)}${list('How to grow', a.grow, 'wide')}</div>
-      <p class="fine">${a.fixed ? 'Written from the numbers directly' : a.fallback ? 'Written from the numbers directly · press ↻ for the AI version' : 'AI analysis'}${a.teams != null ? ` · ${num(a.teams)} teams` : ''}${aiWhen(a)}</p>`;
+      <p class="fine">${a.fixed ? 'Written from the numbers directly' : a.fallback ? 'Written from the numbers directly · press ↻ for the AI version' : 'AI analysis'}${a.teams != null ? ` · ${num(a.teams)} ${p.flex ? p.flex.who : 'teams'}` : ''}${aiWhen(a)}</p>`;
   }
   function fillAnalysis(fresh = false) {
     const box = root.querySelector('#ai-body');
