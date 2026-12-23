@@ -9,7 +9,7 @@ import { statusOf, targetOf } from '../lib/status.js';
 import { getSettings, setSettings } from '../lib/store.js';
 import {
   getProject, peekProject, forget, getMe, peekMe, markKit, getReport, confirmMatch, makePdf,
-  visibleProjects, saveKitPlan, savePipeline, saveInterested, createFiltrationSheet, setGov,
+  visibleProjects, saveKitPlan, savePipeline, saveInterested, createFiltrationSheet, endFilter, openFilter, filState, setGov,
   saveProjectSettings, getAnalysis, peekAnalysis, emitSync, exportSheet
 } from '../lib/api.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num, loader } from './ui.js';
@@ -114,6 +114,7 @@ function filterRules(p, af) {
     `Test registrations removed (team names with “test” or “GIE”, GIE emails).${n(c.tests)}`,
     'Duplicates removed — the latest submission is kept (same team + email, same supervisor + first member, or same team + phone).',
   ];
+  if (p.flex?.group !== 'stage') r.push('A participant cannot be the supervisor: a team with the same name in both goes to “Supervisor is a member” and is not counted. If only the supervisor’s email or mobile is a member’s, the team stays, marked in “MARSAD check”.');
   if (p.flex) r.push('The same people under another team name: the latest registration is kept, the older one goes to “Same people”.', 'One or two people of an older team who joined a newer team: they are taken out of the older team only, and kept in “Removed people”.');
   if (p.id === 'iot-ae') r.push('All universities (any year) and all schools are accepted.', 'Someone who registered alone stays, marked “1 person only”.', 'A team from outside the UAE stays, marked for a check.');
   if (p.flex?.group === 'stage') {
@@ -143,6 +144,7 @@ export function renderProject(root, id) {
   const p = byId(id);
   if (!p) { location.hash = '/home'; return; }
   const st = statusOf(p);
+  let filSt; // the filtration sheet: open or closed (undefined = not asked yet)
   let tab = 'overview', alive = true, data = {}, me = peekMe() || { viewer: true }, aiCache = null, renderedSig = '';
   // AI analysis for new numbers: the saved one stays on screen while the new one is made in the background.
   let aiPending = null, aiLine = false, aiTriedFor = null;
@@ -653,20 +655,28 @@ export function renderProject(root, id) {
     const req = aiPending = getAnalysis(id, false, true).then(done, () => done(null));
   }
 
+  // The filtration sheet: open, update, end the filter (codes), generate. NASA: one sheet with everybody from the four cities.
+  function sheetCard() {
+    const sFil = getSettings(p.id).filSheet || '', nasa = p.id === 'nasa', cl = filSt?.closed;
+    const day = t => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return qcard({ q: nasa ? 'Everybody in one Google Sheet' : 'Filtration Sheet on Google Drive', cls: 'wide',
+      desc: nasa ? 'Sharjah, Al Ain, Muscat and Dubai together: season, city, team, name, email, age and project. People in a team first, then “Without a team”. New people are added by themselves every 6 hours.'
+        : p.flex ? 'One Google Sheet: the Summary page first (English + Arabic), After filtration, then a tab for each group of removed teams with the reason. New registrations are added by themselves every 15 minutes.' : 'One Google Sheet: the Summary page first (English + Arabic), After filtration - GP and - STEM, then a tab for each group of removed teams with the reason. New registrations are added by themselves every 15 minutes.',
+      body: `${cl ? `<p class="fil-closed"><b>Filter closed</b> · ${num(cl.teams)} teams have their code · ${esc(day(cl.at))} · ${esc(cl.by)}</p>` : ''}<div class="fil-actions">
+          ${sFil ? `<a class="primary" href="${esc(sFil)}" target="_blank" rel="noopener">${nasa ? 'Open sheet' : 'Open sheet after filtration'}</a>` : ''}
+          ${cl ? '<button class="ghost" type="button" id="fil-reopen">Open the filter again</button>' : `<button class="${sFil ? 'ghost' : 'primary'}" type="button" id="gen-fil">${sFil ? 'Update same sheet' : nasa ? 'Generate sheet on Drive' : 'Generate Filtration Sheet on Drive'}</button>
+          ${sFil ? '<button class="ghost" type="button" id="fil-end">End filter</button><button class="ghost" type="button" id="gen-fil-new">Generate new sheet</button>' : ''}`}
+          <span id="fil-st" class="updated" role="status"></span>
+        </div>
+        <p class="desk-only-note"><b>Open sheet · Update · End filter · Generate</b> are on the desktop app (Mac / Windows) only.</p><div id="fil-res"></div>`,
+      info: 'Creates one clean sheet for your GIE account. Update adds new registrations only: rows and tabs the coordinator deleted never come back. End filter gives every team left its own code and closes the sheet: nothing new is added after it.' });
+  }
+
   // After filtration: 1) Full Overview cards read from filtered/approved teams, 2) What changed after filtration below, 3) Drive sheet export.
   function filtration() {
     const PK = p.flex ? 'country' : 'governorate', PW = p.flex ? p.flex.place[0] : 'governorate', PWS = p.flex ? p.flex.place[1] : 'governorates', PM = (p.flex ? data.byCountry : data.byGovernorate) || {};
     const m = metrics(p, data), af = data.autoFiltration, sFil = getSettings(p.id).filSheet || '';
-    const genCard = hasAutoFil && !me.viewer ? qcard({ q: 'Filtration Sheet on Google Drive', cls: 'wide',
-      desc: p.flex ? 'One Google Sheet: the Summary page first (English + Arabic), After filtration, then a tab for each group of removed teams with the reason. New registrations are added by themselves every 15 minutes.' : 'One Google Sheet: the Summary page first (English + Arabic), After filtration - GP and - STEM, then a tab for each group of removed teams with the reason. New registrations are added by themselves every 15 minutes.',
-      body: `<div class="fil-actions">
-          ${sFil ? `<a class="primary" href="${esc(sFil)}" target="_blank" rel="noopener">Open sheet after filtration</a>` : ''}
-          <button class="${sFil ? 'ghost' : 'primary'}" type="button" id="gen-fil">${sFil ? 'Update same sheet' : 'Generate Filtration Sheet on Drive'}</button>
-          ${sFil ? `<button class="ghost" type="button" id="gen-fil-new">Generate new sheet</button>` : ''}
-          <span id="fil-st" class="updated" role="status"></span>
-        </div>
-        <p class="desk-only-note"><b>Open sheet · Update · Generate</b> are on the desktop app (Mac / Windows) only.</p><div id="fil-res"></div>`,
-      info: 'Creates a single clean sheet owned by your GIE account and removes duplicates keeping the latest. Update adds new registrations only: rows and tabs the coordinator deleted never come back.' }) : '';
+    const genCard = hasAutoFil && !me.viewer ? sheetCard() : '';
 
     if (m.approved == null && !af) {
       return `<div class="grid q-grid">${qcard({ q: 'What changed after filtration?', desc: p.flex ? `For every block, how many are left after filtration, out of how many registered: teams, girls and boys, ${PWS}, duplicates removed.` : 'For every block, how many are left after filtration, out of how many registered: teams, girls and boys, governorates, GP and STEM, duplicates removed.', cls: 'wide',
@@ -770,6 +780,7 @@ export function renderProject(root, id) {
 
   function details() {
     const s = getSettings(p.id), parts = [], ks = data.kitShipping;
+    if (p.id === 'nasa') parts.push(sheetCard());
     // 1. Teams pipeline & Teams interested first
     if (p.pipeline) {
       const pl = data.pipeline || [], waiting = pl.filter(x => !x.registered);
@@ -981,8 +992,8 @@ export function renderProject(root, id) {
         const r = await createFiltrationSheet(id, { update: !!update, url: sFil, force: !!force });
         setSettings(id, { filSheet: r.url });
         if (r.exists) { showExists(r.url); return; }
-        stEl.textContent = r.updated ? `✓ Updated same sheet · ${num(r.added || 0)} new ${r.added === 1 ? 'team' : 'teams'} added` : '✓ Created on your Drive';
-        const sumTxt = r.dual
+        stEl.textContent = r.updated ? `✓ Updated same sheet · ${num(r.added || 0)} new ${id === 'nasa' ? (r.added === 1 ? 'person' : 'people') : r.added === 1 ? 'team' : 'teams'} added` : '✓ Created on your Drive';
+        const sumTxt = r.people != null ? `${num(r.people)} people in ${num(r.counts.ready)} teams${r.failed?.length ? `. Not updated: ${esc(r.failed.join(' · '))}` : ''}` : r.dual
           ? `GP ${num(r.counts.gpReady)} ready (${num(r.counts.gpDups)} dup) · STEM ${num(r.counts.stemReady)} ready (${num(r.counts.stemDups)} dup)`
           : `${num(r.counts.ready)} ready of ${num(r.counts.total)} (${num(r.counts.duplicatesRemoved)} duplicates removed)`;
         resEl.innerHTML = `<div class="fil-box"><p><b>${esc(r.title)}</b> — ${sumTxt}.</p>
@@ -994,6 +1005,26 @@ export function renderProject(root, id) {
         stEl.textContent = '✕ ' + err.message;
       } finally { if (btn) btn.disabled = false; }
     };
+    // End filter: ask first, then codes for every team left; the sheet closes until somebody opens it again.
+    const filAct = async (fn, wait) => {
+      const stEl = view.querySelector('#fil-st'); view.querySelectorAll('.fil-actions button, .fil-box button').forEach(b => { b.disabled = true; }); stEl.textContent = wait;
+      try { filSt = await fn(id); forget(id); draw(); view.querySelector('#fil-st').textContent = filSt.closed ? `✓ Closed · ${num(filSt.closed.teams)} teams have their code` : '✓ Open again'; }
+      catch (e) { stEl.textContent = '✕ ' + e.message; view.querySelectorAll('.fil-actions button, .fil-box button').forEach(b => { b.disabled = false; }); }
+    };
+    const endBtn = view.querySelector('#fil-end');
+    if (endBtn) endBtn.onclick = () => {
+      const box = view.querySelector('#fil-res');
+      box.innerHTML = `<div class="fil-box fil-warn" role="alert"><p><b>End the filter now?</b></p>
+        <p>Every team still in After filtration gets its own code in the first column, and the sheet closes: new registrations are not added any more. Finish deleting the teams that do not qualify first.</p>
+        <p class="fil-btns"><button class="primary" type="button" id="fil-yes">End filter and give codes</button><button class="ghost" type="button" id="fil-no">Not yet</button></p></div>`;
+      box.querySelector('#fil-no').onclick = () => { box.innerHTML = ''; };
+      box.querySelector('#fil-yes').onclick = () => filAct(endFilter, 'Adding the last registrations, then the codes…');
+    };
+    const reBtn = view.querySelector('#fil-reopen'); if (reBtn) reBtn.onclick = () => filAct(openFilter, 'Opening…');
+    if (view.querySelector('.fil-actions') && filSt === undefined) {
+      filSt = null;
+      filState(id).then(x => { filSt = x; if (x.url && x.url !== getSettings(id).filSheet) setSettings(id, { filSheet: x.url }); if (alive && view.querySelector('.fil-actions') && !view.querySelector('#fil-res')?.innerHTML && (x.closed || !view.querySelector('.fil-actions a') && x.url)) draw(); }).catch(() => {}); // an older server: the buttons stay as they were
+    }
     const genBtn = view.querySelector('#gen-fil');
     if (genBtn) genBtn.onclick = () => runGen(!!getSettings(id).filSheet);
     const genNewBtn = view.querySelector('#gen-fil-new');

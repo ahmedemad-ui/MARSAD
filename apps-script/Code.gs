@@ -1972,6 +1972,7 @@ function writeSummaryTab_(ss, title, stats, isDual, userEmail, c) {
     add('School Review (STEM)', 0, stats.STEM.schoolReview);
     add('Non-STEM school (STEM)', 0, stats.STEM.nonStem);
     add('Not 2027 GP', stats.GP.not2027, 0);
+    add('Supervisor is a member', stats.GP.selfSup, stats.STEM.selfSup);
     add('After filtration', stats.GP.ready, stats.STEM.ready);
     add('…of them, idea to check', stats.GP.ideaCheck, stats.STEM.ideaCheck);
   } else {
@@ -1983,6 +1984,7 @@ function writeSummaryTab_(ss, title, stats, isDual, userEmail, c) {
     if (st.schoolReview) rows.push([TN.schoolReview || 'School Review', st.schoolReview]);
     if (st.nonStem) rows.push([TN.nonStem || 'Non-STEM school', st.nonStem]);
     if (st.not2027) rows.push(['Not 2027 GP', st.not2027]);
+    if (st.selfSup) rows.push(['Supervisor is a member', st.selfSup]);
     rows.push(['After filtration', st.ready]); rows.push(['…of them, idea to check', st.ideaCheck]);
   }
   sh.getRange(head, 1, rows.length, nCols).setValues(rows).setFontSize(10).setVerticalAlignment('middle')
@@ -2040,6 +2042,7 @@ function processTrackForExport_(sheetUrl, tabName, srcLevel, baseCfg) {
       schoolReview: classified.filter(function (x) { return x.bucket === 'school_review'; }).length,
       nonStem: classified.filter(function (x) { return x.bucket === 'non_stem'; }).length,
       not2027: classified.filter(function (x) { return x.bucket === 'not_2027'; }).length,
+      selfSup: classified.filter(function (x) { return x.bucket === 'self_sup'; }).length, // Filter.gs
       ready: classified.filter(function (x) { return x.ok; }).length,
       ideaCheck: classified.filter(function (x) { return x.ok && x.ideaFlag; }).length
     },
@@ -2047,7 +2050,8 @@ function processTrackForExport_(sheetUrl, tabName, srcLevel, baseCfg) {
     dups: dd.dupRows,
     schoolReview: classified.filter(function (x) { return x.bucket === 'school_review'; }),
     nonStem: classified.filter(function (x) { return x.bucket === 'non_stem'; }),
-    not2027: classified.filter(function (x) { return x.bucket === 'not_2027'; })
+    not2027: classified.filter(function (x) { return x.bucket === 'not_2027'; }),
+    selfSup: classified.filter(function (x) { return x.bucket === 'self_sup'; })
   };
 }
 
@@ -2187,12 +2191,12 @@ function createFiltrationSheet_(user, id, req) {
       var split = function (lv) {
         var isLv = function (item) { return levelOf_(item.row || item, allRes.c) === lv; };
         var ready = allRes.ready.filter(isLv), dups = allRes.dups.filter(isLv);
-        var sr = allRes.schoolReview.filter(isLv), ns = allRes.nonStem.filter(isLv), n27 = allRes.not2027.filter(isLv);
-        var uniq = ready.length + sr.length + ns.length + n27.length;
+        var sr = allRes.schoolReview.filter(isLv), ns = allRes.nonStem.filter(isLv), n27 = allRes.not2027.filter(isLv), ssp = allRes.selfSup.filter(isLv);
+        var uniq = ready.length + sr.length + ns.length + n27.length + ssp.length;
         return {
           c: allRes.c, heads: allRes.heads,
-          stat: { raw: uniq + dups.length, tests: 0, dups: dups.length, unique: uniq, schoolReview: sr.length, nonStem: ns.length, not2027: n27.length, ready: ready.length, ideaCheck: ready.filter(function (x) { return x.ideaFlag; }).length },
-          ready: ready, dups: dups, schoolReview: sr, nonStem: ns, not2027: n27
+          stat: { raw: uniq + dups.length, tests: 0, dups: dups.length, unique: uniq, schoolReview: sr.length, nonStem: ns.length, not2027: n27.length, selfSup: ssp.length, ready: ready.length, ideaCheck: ready.filter(function (x) { return x.ideaFlag; }).length },
+          ready: ready, dups: dups, schoolReview: sr, nonStem: ns, not2027: n27, selfSup: ssp
         };
       };
       gpRes = split('GP');
@@ -2229,6 +2233,8 @@ function createFiltrationSheet_(user, id, req) {
     tab('School Review - STEM', stemRes, 'schoolReview', REV, 'STEM');
     tab('Non-STEM - STEM', stemRes, 'nonStem', OUT, 'STEM');
     tab('Not 2027 GP', gpRes, 'not2027', OUT, 'GP');
+    tab('Supervisor is a member - GP', gpRes, 'selfSup', DUP, 'GP');
+    tab('Supervisor is a member - STEM', stemRes, 'selfSup', DUP, 'STEM');
   } else {
     tab('After filtration', singleRes, 'ready', { isReady: true, always: true, tabColor: '#16A34A' }, '');
     tab('Duplicates', singleRes, 'dups', DUP, '');
@@ -2237,6 +2243,7 @@ function createFiltrationSheet_(user, id, req) {
     tab(TN.schoolReview || 'School Review', singleRes, 'schoolReview', REV, '');
     tab(TN.nonStem || 'Non-STEM', singleRes, 'nonStem', OUT, '');
     tab('Not 2027 GP', singleRes, 'not2027', OUT, '');
+    tab('Supervisor is a member', singleRes, 'selfSup', DUP, '');
   }
 
   var updateUrl = req.update && (req.url || existingUrl);
@@ -2276,7 +2283,7 @@ function createFiltrationSheet_(user, id, req) {
     if (isDual) { gpS = Object.assign({}, gpS, { ready: live('After filtration - GP') }); stS = Object.assign({}, stS, { ready: live('After filtration - STEM') }); sumStats = { GP: gpS, STEM: stS }; }
     else { sumStats = { SINGLE: Object.assign({}, singleRes.stat, { ready: live('After filtration') }) }; }
     // Summary is MARSAD's own page (instructions + numbers): rewrite it, and bring it back first if it was deleted.
-    if (added || !ss.getSheetByName('Summary') || !req.auto) {
+    if (added || req.moved || !ss.getSheetByName('Summary') || !req.auto) {
       var sumSh = writeSummaryTab_(ss, sumTitle, sumStats, isDual, user && user.email, c);
       try { ss.setActiveSheet(sumSh); ss.moveActiveSheet(1); } catch (e) {}
     }

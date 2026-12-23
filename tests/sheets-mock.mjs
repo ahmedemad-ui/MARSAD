@@ -8,8 +8,10 @@ class Sheet {
   getName() { return this.name; } getLastRow() { return this.rows.length; } getLastColumn() { return Math.max(0, ...this.rows.map(r => r.length)); }
   appendRow(r) { this.rows.push([...r]); return this; } clear() { this.rows = []; this.bg = {}; return this; }
   deleteRow(r) { this.rows.splice(r - 1, 1); }
+  insertColumnBefore(c) { this.rows.forEach(r => r.splice(c - 1, 0, '')); return this; }
+  protect() { const S = this, q = { setDescription(d) { q.d = d; return q; }, setWarningOnly() { return q; }, getDescription: () => q.d, remove() { S.pr = (S.pr || []).filter(x => x !== q); }, addEditor() {}, removeEditors() {}, getEditors: () => [], canDomainEdit: () => false }; (this.pr ||= []).push(q); return q; }
   getDataRange() { return this.getRange(1, 1, Math.max(1, this.rows.length), Math.max(1, this.getLastColumn())); }
-  getFilter() { return null; } getProtections() { return [1]; }
+  getFilter() { return null; } getProtections() { return this.pr || []; }
   getRange(r, c, h = 1, w = 1) {
     const S = this, cell = (i, j) => (S.rows[r - 1 + i] ||= [])[c - 1 + j];
     const o = { getValues: () => Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_, j) => cell(i, j) ?? '')), getDisplayValue: () => String(cell(0, 0) ?? ''),

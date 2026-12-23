@@ -190,6 +190,11 @@ export async function createFiltrationSheet(id, opts = {}) {
   return call('createFiltrationSheet', { id, ...opts });
 }
 
+// End filter: codes for every team left, then the sheet closes. { url, closed: { at, by, teams } | null }
+export const endFilter = id => call('endFilter', { id });
+export const openFilter = id => call('openFilter', { id });
+export const filState = id => (isDemo() ? Promise.resolve({ url: '', closed: null }) : call('filState', { id }));
+
 // National ID correction: a private link per person, then "these were sent".
 export async function idfixPrepare(id, keys) {
   if (isDemo()) return keys.map(key => ({ key, team: 'Sample team 1', who: 'Member 3', name: 'Sample Student', to: 'student@example.com', cc: 'supervisor@example.com', url: 'https://example.com/?k=preview' }));

@@ -108,14 +108,15 @@ function trackTab_(sh) {
 function trackRows_(rows, track) {
   if (!rows.length) return [];
   var h = Object.keys(rows[0]), t = { flex: { one: 'team', place: /^emirate/i } }; flexCols_(h, t);
-  var web = flexPick_(h, [/^website/i]), stage = flexPick_(h, [/stage of development/i]), nid = flexPick_(h, [/number of (team )?members/i]);
+  var web = flexPick_(h, [/^website/i]), stage = flexPick_(h, [/stage of development/i]), nid = flexPick_(h, [/number of (team )?members/i]), supMail = flexPick_(h, [/^supervisor.*e-?mail/i]), supTel = flexPick_(h, [/^supervisor.*(phone|mobile)/i]);
   return rows.map(function (r) {
     var o = { 'Team Name': r[t.team] || '', 'Track': track, 'Emirate': emirateOf_(r[t.country] || r[t.city]), 'Date': r[t.date] || '', 'University / School': r[t.org] || '', 'Leader name': r[t.supervisor] || '',
-      'Email': r[t.email[0]] || '', 'Phone': r[t.phone] || '', 'Idea': r[t.idea] || '', 'Stage': startupStage_(r[stage]), 'Website': r[web] || '', 'Number of Team Members': r[nid] || '' };
+      'Email': r[t.email[0]] || '', 'Phone': r[t.phone] || '', 'Supervisor Email': r[supMail] || '', 'Supervisor Phone': r[supTel] || '', 'Idea': r[t.idea] || '', 'Stage': startupStage_(r[stage]), 'Website': r[web] || '', 'Number of Team Members': r[nid] || '' };
     for (var i = 1; i <= 6; i++) {
       var col = function (re) { return r[flexPick_(h, [new RegExp('^member\\s*' + i + '\\b.*' + re, 'i')])] || ''; };
       o['Member ' + i + ' Name'] = col('name.*english') || col('name'); o['Member ' + i + ' Email'] = col('e-?mail'); o['Member ' + i + ' Phone'] = col('(phone|mobile)'); o['Member ' + i + ' Gender'] = col('gender');
     }
+    if (typeof supCheck_ === 'function') Object.defineProperty(o, '_sup', { value: supCheck_(r), enumerable: false }); // Filter.gs: read from the whole form row (names in both languages)
     return o;
   }).filter(function (o) { return o['Team Name'] || o['Email']; });
 }
@@ -226,16 +227,17 @@ function samePeopleUpdate_(url, res) {
   var c = res.c, email = c.email && c.email[0], before = {}, done = {};
   var t0 = ss.getSheetByName('Same people'); if (t0) t0.getDataRange().getValues().slice(1).forEach(function (r) { before[normName_(r[0])] = true; });
   removedRows_(ss).forEach(function (k) { done[k] = true; });
+  var once = movedKeys_(ss), newly = [];
   var v = af.getDataRange().getValues(), h = v[0].map(function (x) { return String(x || '').trim(); }), ti = h.indexOf(c.team), mi = h.indexOf(email), ci = h.indexOf('MARSAD check'), ni = c.membersCount ? h.indexOf(c.membersCount) : -1;
   if (ti < 0) return;
   for (var i = v.length - 1; i > 0; i--) {
     var team = normName_(v[i][ti]), mail = mi < 0 ? '' : normEmail_(v[i][mi]); if (!team) continue;
     var mine = function (key) { return key === team + '|' + mail || (!mail && key.indexOf(team + '|') === 0); };
-    var old = before[team] ? null : res.same.filter(function (x) { return mine(normName_(x.row[c.team]) + '|' + (email ? normEmail_(x.row[email]) : '')); })[0];
+    var old = before[team] || once['#moved|same|' + team + '|' + mail] ? null : res.same.filter(function (x) { return mine(normName_(x.row[c.team]) + '|' + (email ? normEmail_(x.row[email]) : '')); })[0];
     if (old) {
       var sh = ss.getSheetByName('Same people');
       if (sh) appendFilRows_(sh, [old], { withReason: true, issueTint: '#FEE2E2' }); else writeCleanTab_(ss, 'Same people', res.heads, [old], { withReason: true, issueTint: '#FEE2E2', tabColor: '#DC2626' }, c, null);
-      af.deleteRow(i + 1); continue;
+      af.deleteRow(i + 1); newly.push('#moved|same|' + team + '|' + mail); continue;
     }
     var o = {}; h.forEach(function (k, j) { o[k] = v[i][j]; });
     var byTeam = {}, n = 0;
@@ -248,6 +250,7 @@ function samePeopleUpdate_(url, res) {
     if (ci >= 0) af.getRange(i + 1, ci + 1).setValue([String(v[i][ci] || '').trim()].concat(Object.keys(byTeam).map(function (t) { return removedNote_(byTeam[t], t); })).filter(String).join(' · '));
     af.getRange(i + 1, 1, 1, h.length).setBackground('#FEF3C7');
   }
+  movedAdd_(ss, newly);
 }
 var REMOVED_HEADS = ['Team', 'Person', 'Email', 'Mobile', 'Now in team', 'Removed details'];
 function removedRows_(ss) {

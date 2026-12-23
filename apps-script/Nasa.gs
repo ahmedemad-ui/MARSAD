@@ -49,15 +49,15 @@ function nasaRow_(n, year, city) {
   return [year, city, none(n.teamName) ? 'N/A' : String(n.teamName).trim(), none(n.parentalEmail) ? '18 or older' : 'Under 18', sub === 'true' ? 'Yes' : sub === 'false' ? 'No' : 'N/A',
     n.level || '', n.participation || '', (n.userDetails || {}).country || '', isNaN(d.getTime()) ? '' : Utilities.formatDate(d, 'Africa/Cairo', 'dd/MM/yyyy HH:mm:ss')];
 }
-function nasaCity_(a) {
+function nasaCity_(a, query, toRow) {
   var places = nasaPlaces_(a.city); if (!places.length) throw new Error('This city has no page on NASA\'s site.');
   var cookie = nasaCookie_(nasaAsk_('loginUser', NASA_LOGIN, { input: { usernameOrEmail: a.u, password: a.p } }).res);
   if (!cookie) throw new Error('NASA did not open a session.');
   for (var i = 0; i < Math.min(places.length, 2); i++) { // before a new season's first registration, the last season stays
     var rows = [], after = '', page, total = 0;
     do {
-      page = nasaAsk_('LocalEventRegistrations', NASA_PEOPLE, { first: 500, after: after, filtering: [{ field: 'location', value: places[i].id, compare: 'eq' }, { field: 'user', value: 'all', compare: 'eq' }] }, cookie).data.localEventRegistrations;
-      total = page.totalCount; page.edges.forEach(function (e) { rows.push(nasaRow_(e.node, places[i].year, a.city)); });
+      page = nasaAsk_('LocalEventRegistrations', query || NASA_PEOPLE, { first: 500, after: after, filtering: [{ field: 'location', value: places[i].id, compare: 'eq' }, { field: 'user', value: 'all', compare: 'eq' }] }, cookie).data.localEventRegistrations;
+      total = page.totalCount; page.edges.forEach(function (e) { rows.push((toRow || nasaRow_)(e.node, places[i].year, a.city)); });
       after = page.pageInfo.endCursor || '';
     } while (page.pageInfo.hasNextPage && after && page.edges.length && rows.length < 20000);
     if (total != null && rows.length < total) throw new Error('NASA sent ' + rows.length + ' of ' + total + ' people. The old numbers stay.');

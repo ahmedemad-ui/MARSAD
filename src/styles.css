@@ -747,3 +747,5 @@ main.page{padding-bottom:120px}
 .closed-note{margin:14px 0 18px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:rgba(142,116,255,.1);color:var(--mute)}.closed-note b{color:var(--ink)}
 .pcard.small.off{opacity:.6;cursor:default}.pcard.small.off:hover{transform:none}
 .duo+.hbars{margin-top:16px}
+
+.fil-closed{margin:0 0 12px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(52,211,153,.08);font-size:.95rem}.fil-closed b{color:#34D399}
