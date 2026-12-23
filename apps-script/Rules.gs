@@ -310,31 +310,35 @@ function goneTeams_(url, c, track) {
   meta.getDataRange().getValues().forEach(function (r) { var k = String(r[0]); if (k.indexOf(track + '|') === 0 && !here[k] && !bare[k.replace(/[^|]*$/, '')]) out[k] = true; });
   return out;
 }
-// A member taken out of an older team leaves an empty email in After filtration, and that email can be the one the team is known by.
-// For those marked rows only: the registration with the same team name that shares another email or mobile lends the missing one.
+// The email a team is known by can be empty: its first member moved to a newer team, or the form has no supervisor's email.
+// Such a row is still sure when the team name agrees AND another email or mobile in the row agrees too, with one registration only.
+// An email that differs, or two registrations that fit equally, stays for a person to check, as before.
 var matchFiltrationMainRules_ = matchFiltration_;
 matchFiltration_ = function (regRows, filRows, c, confirmed) {
-  if (!oneTeamRule_(c)) return matchFiltrationMainRules_(regRows, filRows, c, confirmed);
-  var keys = matchKeys_(c), contacts = function (r) {
+  var out = matchFiltrationMainRules_(regRows, filRows, c, confirmed); if (!oneTeamRule_(c) || !out.review.length) return out;
+  var keys = matchKeys_(c), val = function (r, k, col) { return k.kind === 'email' ? normEmail_(r[col]) : normName_(r[col]); };
+  var contacts = function (r) {
     var o = {}; Object.keys(r).forEach(function (k) {
       var v = String(r[k] || '').trim(); if (!v) return;
       if (/e-?mail/i.test(k)) o[normEmail_(v)] = true; else if (/phone|mobile/i.test(k)) { var t = v.replace(/\D+/g, '').slice(-9); if (t.length > 6) o[t] = true; }
     }); return o;
   };
-  var fil = filRows.map(function (f) {
-    var gone = Object.keys(f).some(function (k) { return /^(marsad check|review flag)$/i.test(k) && /removed: now in team/.test(String(f[k])); });
-    if (!gone || !keys.some(function (k) { return k.kind === 'email' && !String(f[k.fil] || '').trim(); })) return f;
-    var mine = contacts(f), name = normName_(f[c.filTeam || c.team]), best = null, top = 0, tie = false;
-    regRows.forEach(function (r) {
-      if (normName_(r[c.team]) !== name) return;
+  var used = Object.keys(out.byReg).map(function (i) { return out.byReg[i]; });
+  filRows.forEach(function (f) {
+    if (used.indexOf(f) >= 0) return;
+    var id = keys.map(function (k) { return val(f, k, k.fil); }).join('|'), at = out.review.map(function (x) { return x.id; }).indexOf(id), name = normName_(f[c.filTeam || c.team]);
+    if (at < 0 || !name) return;
+    var mine = contacts(f), best = -1, top = 0, tie = false;
+    regRows.forEach(function (r, i) {
+      if (out.byReg[i] || normName_(r[c.team]) !== name) return;
+      if (keys.some(function (k) { var a = val(r, k, k.reg), b = val(f, k, k.fil); return a && b && a !== b; })) return;
       var n = Object.keys(contacts(r)).filter(function (x) { return mine[x]; }).length;
-      if (n > top) { best = r; top = n; tie = false; } else if (n && n === top) tie = true;
+      if (n > top) { best = i; top = n; tie = false; } else if (n && n === top) tie = true;
     });
-    if (!best || tie) return f;
-    var o = Object.assign({}, f); keys.forEach(function (k) { if (k.kind === 'email' && !String(o[k.fil] || '').trim()) o[k.fil] = best[k.reg] || ''; });
-    return o;
+    if (best < 0 || tie) return;
+    out.byReg[best] = f; out.sure++; out.review.splice(at, 1);
   });
-  return matchFiltrationMainRules_(regRows, fil, c, confirmed);
+  return out;
 };
 function removedRows_(ss, sfx) {
   var sh = ss.getSheetByName(REMOVED_TAB + sfx); if (!sh) return [];
