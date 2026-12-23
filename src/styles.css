@@ -777,3 +777,11 @@ main.page{padding-bottom:120px}
 .pin .ed{display:none}
 .pin.last .ed{display:block;position:absolute;left:50%;bottom:-16px;transform:translateX(-50%);white-space:nowrap;font:700 10px/1 var(--body,inherit);font-style:normal;color:#1b1330;background:#ffd48a;border-radius:99px;padding:4px 8px}
 .pin.last.dim{filter:none}
+
+/* Home: projects by country */
+.country .live-grid,.country .shut{grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}
+.country .sec{font-size:14px;margin-top:48px}.country .sec b{font:400 24px Manrope,sans-serif;letter-spacing:0;text-transform:none}
+.country .shut{margin-top:16px}
+.sec b{font-weight:700;color:var(--text,inherit)}
+.edition.on{color:var(--ok)}.edition.soon{color:var(--accent2,#a9b4ff)}
+.pcard .when{font:300 30px/1.25 Manrope,sans-serif}

@@ -42,3 +42,14 @@ export function lastEdition(p, s) {
   const y = Object.keys(s.byDay || {}).filter(k => s.byDay[k]).sort().pop()?.slice(0, 4);
   return `Last edition${y ? ` (${y})` : ''}`;
 }
+
+// One order everywhere (Home, the project menu, the overview email; Ahmed, Dec 23): by country; in each country the open
+// projects first, then the ones opening soon, then the last editions, then the closed ones; most registrations first.
+export const REGIONS = [['EG', 'Egypt'], ['AE', 'UAE & Oman'], ['ARAB', 'Arab region']];
+const RANK = { live: 0, soon: 1 };
+export function rankOf(p, s) { return RANK[statusOf(p).key] ?? (s?.teams ? 2 : 3); }
+export function sortProjects(list, sum = {}) {
+  const reg = p => { const i = REGIONS.findIndex(r => r[0] === p.region); return i < 0 ? 9 : i; };
+  return [...list].sort((a, b) => reg(a) - reg(b) || rankOf(a, sum[a.id]) - rankOf(b, sum[b.id]) || (sum[b.id]?.teams || 0) - (sum[a.id]?.teams || 0)
+    || String(statusOf(a).opens || '').localeCompare(String(statusOf(b).opens || '')) || a.name.localeCompare(b.name));
+}

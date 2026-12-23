@@ -5,12 +5,12 @@
 // AI Analysis = dedicated executive analysis tab.
 // More details = balanced 2-col layout: pipeline, interested, kits (moved up), sleek income, messages, calls, checks.
 import { byId } from '../data/projects.js';
-import { lastEdition, statusOf, targetOf } from '../lib/status.js';
+import { lastEdition, sortProjects, statusOf, targetOf } from '../lib/status.js';
 import { getSettings, setSettings } from '../lib/store.js';
 import {
   getProject, peekProject, forget, getMe, peekMe, markKit, getReport, confirmMatch, makePdf,
   visibleProjects, saveKitPlan, savePipeline, saveInterested, createFiltrationSheet, endFilter, openFilter, filState, teamsData, teamsTravel, feedback, setGov,
-  saveProjectSettings, getAnalysis, peekAnalysis, emitSync, exportSheet
+  saveProjectSettings, getAnalysis, peekAnalysis, peekSummary, emitSync, exportSheet
 } from '../lib/api.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num, loader } from './ui.js';
 import { bucketDays, endedSeason, withAllTracks, placesOf, realPlaces, cap, metrics, NOTES, beforeAfter, daysSinceOpen, todayIso, approvedOf, LEVEL_NAMES, speedOf, afterData, govRows, kitPlanRows, pct, genderPcts } from '../lib/insight.js';
@@ -202,7 +202,7 @@ export function renderProject(root, id) {
     e.stopPropagation();
     const open = !swMenu.hidden;
     if (open) return closeMenu();
-    const list = visibleProjects(me);
+    const list = sortProjects(visibleProjects(me), peekSummary() || {});
     swMenu.innerHTML = list.map(x => `<a role="menuitem" href="#/p/${x.id}" class="${x.id === id ? 'cur' : ''}">${logoImg(x).slice(0, -1)}><span>${esc(x.name)}</span></a>`).join('');
     swMenu.hidden = false;
     // Phones: the menu spans the screen width just under the button, so no project name is cut off.

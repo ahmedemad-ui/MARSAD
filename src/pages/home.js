@@ -1,6 +1,6 @@
-// Home: Live now (big cards) · Coming soon · Completed, then the four management questions.
+// Home: the projects by country (open, opening, last edition, closed; most registrations first), then the four management questions.
 // No money on Home.
-import { lastEdition, statusOf, targetOf } from '../lib/status.js';
+import { REGIONS, lastEdition, sortProjects, statusOf, targetOf } from '../lib/status.js';
 import { getSummary, getReport, getMe, peekSummary, peekMe, visibleProjects, warm, emitSync } from '../lib/api.js';
 import { openCompose } from './mail.js';
 import { reportMessage } from '../lib/report.js';
@@ -19,7 +19,7 @@ export function renderHome(root) {
     const sig = JSON.stringify([m?.view, sum]);
     if (sig === renderedSig && !staleErr) return;
     renderedSig = sig;
-    const rows = visibleProjects(m).map(p => {
+    const rows = sortProjects(visibleProjects(m), sum).map(p => {
       const st = statusOf(p), s = sum[p.id] || {}, target = targetOf(p), v = s.teams || 0;
       // A project with no sheet yet has no entry in the summary: it is "not connected", never "0 teams".
       return { p, st, s, v, target, linked: !!sum[p.id], pct: target && sum[p.id] ? v / target : null, sd: sum[p.id] ? sameDay(p, s) : null };
@@ -28,10 +28,6 @@ export function renderHome(root) {
     // Projects this person cannot open: named, with a plain reason, never a dead link.
     const rest = PROJECTS.filter(p => !rows.some(r => r.p.id === p.id));
     const restLine = p => (statusOf(p).key === 'soon' ? 'Registration is not open yet' : statusOf(p).key === 'live' ? 'Not shown right now' : 'Closed · nothing to show right now');
-    const soon = rows.filter(r => r.st.key === 'soon').sort((a, b) => a.st.opens.localeCompare(b.st.opens))
-      .concat(rows.filter(r => r.st.key === 'unknown'));
-    const last = rows.filter(r => lastEdition(r.p, r.s)); // closed, with numbers: right under the open ones, and named as the last edition
-    const done = rows.filter(r => ['done', 'closed'].includes(r.st.key) && !last.includes(r));
 
     const season = live.reduce((n, r) => n + r.v, 0);
     const behind = live.filter(r => r.linked && r.pct !== null && r.pct < .5).sort((a, b) => a.pct - b.pct);
@@ -44,6 +40,7 @@ export function renderHome(root) {
     const liveCard = r => `<a class="pcard live th-${r.p.theme}" href="#/p/${r.p.id}">
         <span class="logo">${logoImg(r.p)}</span>
         <span class="nm">${esc(r.p.name)}</span>
+        <span class="edition on">Open now</span>
         ${r.linked ? `<span class="big">${num(r.v)}</span>
         <span class="of">${r.p.kind === 'robotics' ? 'paid teams' : 'teams registered'}${r.target ? ` · ${pct(r.v, r.target)}% of the target (${num(r.target)} ${r.p.kind === 'robotics' ? 'paid teams' : 'teams'})` : ''}</span>
         ${r.target ? bar(r.v, r.target, null) : ''}
@@ -60,24 +57,34 @@ export function renderHome(root) {
         <span class="of">${esc(r.p.flex?.who || 'teams')} registered</span>
         <span class="of ex">These are the numbers of the last edition. Registration is closed.</span>
       </a>`;
-    const smallCard = (r, line) => `<a class="pcard small" href="#/p/${r.p.id}">
+    const longDate = d => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const soonCard = r => `<a class="pcard live th-${r.p.theme}" href="#/p/${r.p.id}">
         <span class="logo">${logoImg(r.p)}</span>
-        <span><span class="nm">${esc(r.p.short)}</span><span class="of">${esc(line)}</span></span></a>`;
+        <span class="nm">${esc(r.p.name)}</span>
+        <span class="edition soon">Not open yet</span>
+        ${r.st.opens ? `<span class="when">${esc(longDate(r.st.opens))}</span><span class="of">Registration opens on this day${r.target ? ` · target ${num(r.target)} teams` : ''}</span>` : ''}
+      </a>`;
+    // Nothing to open: a small card with the reason. For the super admin it still opens.
+    const offCard = (p, open) => { const inner = `<span class="logo">${logoImg(p)}</span><span><span class="nm">${esc(p.short)}</span><span class="of">${esc(open ? (statusOf(p).key === 'unknown' ? 'Dates not set yet' : 'Closed') : restLine(p))}</span></span>`;
+      return open ? `<a class="pcard small" href="#/p/${p.id}">${inner}</a>` : `<div class="pcard small off">${inner}</div>`; };
+    const country = ([key, label]) => {
+      const mine = rows.filter(r => r.p.region === key), off = sortProjects(rest.filter(p => p.region === key));
+      const main = mine.filter(r => ['live', 'soon'].includes(r.st.key) || lastEdition(r.p, r.s)), shut = mine.filter(r => !main.includes(r));
+      if (!main.length && !shut.length && !off.length) return '';
+      const n = main.filter(r => r.st.key === 'live').length;
+      return `<section class="country"><h2 class="sec"><b>${esc(label)}</b> · ${n ? `${n} open now` : 'none open now'}</h2>
+        ${main.length ? `<div class="grid live-grid">${main.map(r => (r.st.key === 'live' ? liveCard(r) : lastEdition(r.p, r.s) ? lastCard(r) : soonCard(r))).join('')}</div>` : ''}
+        ${shut.length || off.length ? `<div class="grid small-grid shut">${shut.map(r => offCard(r.p, true)).join('')}${off.map(p => offCard(p, false)).join('')}</div>` : ''}</section>`;
+    };
 
     root.querySelector('main').innerHTML = `
       ${staleErr ? `<p class="loaderr" role="alert"><b>Could not refresh live numbers.</b> Showing last saved data (${esc(staleErr)}).</p>` : ''}
       <section class="hero"><div><h1>Good to see you.</h1><p>${live.length} project${live.length === 1 ? ' is' : 's are'} open now.</p></div>
         <button class="primary" type="button" id="send-all">Send overview by email</button></section>
 
-      <h2 class="sec">Live now</h2>
-      <div class="grid live-grid">${live.map(liveCard).join('') || '<p class="empty">No project is open right now.</p>'}</div>
+      ${REGIONS.map(country).join('')}
 
-      ${soon.length ? `<h2 class="sec">Coming soon</h2>
-      <div class="grid small-grid">${soon.map(r => smallCard(r, `${r.st.opens ? `Registration opens on ${new Date(r.st.opens).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}` : r.st.label} · target ${num(r.target)} teams`)).join('')}</div>` : ''}
-
-      ${last.length ? `<h2 class="sec">Last edition · registration closed</h2>
-      <div class="grid live-grid">${last.map(lastCard).join('')}</div>` : ''}
-
+      <h2 class="sec"><b>All projects together</b></h2>
       <div class="grid q-grid">
         ${qcard({ q: 'This week\'s focus', desc: 'The 3 most urgent things to do now, picked from today\'s numbers.', body: decisions.length ? `<ol class="decisions">${decisions.map(d => `<li><a href="#/p/${d.id}">${esc(d.short)}</a> — ${esc(d.text)}</li>`).join('')}</ol>` : '<p class="ok">✓ Nothing urgent this week.</p>',
           info: 'Picked from the live numbers of the open projects, most urgent first: unanswered website messages, teams that have not paid, ideas to check, teams to check by hand, a track with room to grow, a quieter week, a sheet not connected, then the girls / boys balance.', cls: 'wide' })}
@@ -95,12 +102,6 @@ export function renderHome(root) {
           body: (() => { const ms = live.filter(r => r.s.questions); return ms.length ? `<ul class="list msgs">${ms.map(r => { const q = r.s.questions; return `<li><a href="#/p/${r.p.id}">${esc(r.p.short)}</a><span>${num(q.week)} ${q.week === 1 ? 'message' : 'messages'} this week · ${num(q.total)} ${q.total === 1 ? 'message' : 'messages'} in total</span><b class="${q.waiting ? 'warnt' : ''}">${num(q.waiting ?? 0)} waiting for a reply</b><span class="okt">${num(q.replied ?? 0)} answered${q.auto ? ` (${num(q.auto)} auto)` : ''}</span></li>`; }).join('')}</ul>` : '<p class="ph">No website messages yet.</p>'; })(),
           info: 'Counted from the day MARSAD first saw each message (the form has no date). Answered = replied from MARSAD, by hand or automatically.' })}
       </div>
-
-      ${rest.length ? `<h2 class="sec">Closed</h2>
-      <div class="grid small-grid">${rest.map(p => `<div class="pcard small off"><span class="logo">${logoImg(p)}</span><span><span class="nm">${esc(p.short)}</span><span class="of">${esc(restLine(p))}</span></span></div>`).join('')}</div>` : ''}
-
-      ${done.length ? `<h2 class="sec">Completed</h2>
-      <div class="grid small-grid">${done.map(r => smallCard(r, `Registration is closed${r.linked ? ', you can still see the numbers' : ''}${r.p.lastYear?.total || (r.p.flex && r.v) ? ' · final ' + num(r.s.teams || r.p.lastYear.total) + ' ' + (r.p.flex?.who || 'teams') : ''}`)).join('')}</div>` : ''}
     `;
     root.querySelector('#send-all').onclick = () => {
       const ids = rows.filter(r => r.v || r.st.key === 'live').map(r => r.p.id);
