@@ -352,8 +352,9 @@ function project_(id, rebuild) {
       teams.forEach(function (r) { r._srcLevel = 'STEM'; });
       var gpRows = readTab_(c.gpSheet, c.gpTab);
       gpRows.forEach(function (r) { r._srcLevel = 'GP'; });
-      teams = teams.concat(gpRows);
+      teams = teams.concat(c.stTab ? startupTab_(c) : [], gpRows); // Rules.gs: Deep Tech's startups
     }
+    if (c.stTab && !teams.length) return null; // the new season's sheet is still empty: nothing to show yet
     var headMap = {};
     teams.slice(0, 2).concat(teams.slice(-1)).forEach(function (r) { Object.keys(r || {}).forEach(function (k) { if (k !== '_srcLevel') headMap[k] = true; }); });
     autoCols_(Object.keys(headMap), c);
@@ -365,6 +366,7 @@ function project_(id, rebuild) {
     if (c.filSheetGp) {
       try { var fGp = readTab_(c.filSheetGp, c.filTabGp || c.filTab); filtered = (filtered || []).concat(fGp); } catch (e) { /* optional */ }
     }
+    if (c.stTab && filtered) { try { filtered = filtered.concat(readTab_(c.filSheetGp || c.filSheet, 'After filtration - Startups')); } catch (e) { /* no startups */ } }
     out = summarize_(teams, members, c, new Date(), contacts, filtered);
     try { out.lastYearLive = lastYearLive_(id, c); } catch (e) { out.lastYearLive = null; }
     if (out.lastYearLive) out.lastYear = out.lastYearLive.total; // read from last year's tab, not typed
@@ -1912,6 +1914,7 @@ function filterRulesOf_(c, isDual) {
   if (c.filterMode === 'egypt') {
     r.push(['STEM: STEM schools only. Other schools go to "Non-STEM"; school names that are not clear go to "School Review".', 'STEM: مدارس STEM فقط. المدارس الأخرى تذهب إلى "Non-STEM"، وأسماء المدارس غير الواضحة تذهب إلى "School Review".']);
     r.push(['GP: graduation projects of 2027 only. Other years go to "Not 2027 GP".', 'GP: مشروعات تخرج 2027 فقط. السنوات الأخرى تذهب إلى "Not 2027 GP".']);
+    if (c.stTab) r.push(['Startups: any kind of project is accepted. The other rules apply to them too.', 'الشركات الناشئة: يُقبل أي نوع مشروع، وتُطبق عليها باقي القواعد.']);
   }
   r.push(['Ideas that may not be about ' + (c.ideaLabel || 'the competition topic') + ' stay in After filtration, marked in "MARSAD check" so you can review them.', 'الأفكار التي قد لا تكون عن ' + (c.ideaLabel || 'موضوع المسابقة') + ' تبقى في After filtration مع علامة في عمود "MARSAD check" للمراجعة.']);
   r.push(['Then your review: delete the row of every team that does not qualify.', 'بعدها مراجعتك: احذف صف أي فريق غير مؤهل.']);
@@ -1975,6 +1978,10 @@ function writeSummaryTab_(ss, title, stats, isDual, userEmail, c) {
     add('Supervisor is a member', stats.GP.selfSup, stats.STEM.selfSup);
     add('After filtration', stats.GP.ready, stats.STEM.ready);
     add('…of them, idea to check', stats.GP.ideaCheck, stats.STEM.ideaCheck);
+    if (stats.Startups) { // Deep Tech, only when startups registered: their own lines
+      var sp = stats.Startups, one = function (label, n) { rows.push([label, '', '', n || 0]); };
+      one('Startups: registered', sp.raw); one('Startups: duplicates removed', sp.dups); one('Startups: supervisor is a member', sp.selfSup); one('Startups: after filtration', sp.ready);
+    }
   } else {
     var st = stats.SINGLE;
     rows.push(['Numbers', 'Count']);
@@ -2179,11 +2186,12 @@ function createFiltrationSheet_(user, id, req) {
   req = req || {};
 
   var isDual = !!(c.levels || c.gpSheet);
-  var gpRes = null, stemRes = null, singleRes = null;
+  var gpRes = null, stemRes = null, singleRes = null, stRes = null;
 
   if (c.gpSheet) {
     if (c.sheet) stemRes = processTrackForExport_(c.sheet, c.teamsTab, 'STEM', c);
     gpRes = processTrackForExport_(c.gpSheet, c.gpTab, 'GP', c);
+    if (c.stTab) stRes = processTrackForExport_(c.gpSheet, c.stTab, 'Startups', c);
   } else if (c.levels) {
     // Single sheet containing both GP and STEM
     var allRes = processTrackForExport_(c.sheet, c.teamsTab, '', c);
@@ -2206,7 +2214,7 @@ function createFiltrationSheet_(user, id, req) {
     singleRes = processTrackForExport_(c.sheet, c.teamsTab, '', c);
   }
 
-  if (!gpRes && !stemRes && !singleRes) throw new Error('No registrations found in the sheet(s).');
+  if (!gpRes && !stemRes && !singleRes && !stRes) throw new Error('No registrations found in the sheet(s).');
 
   var title = (NAMES[id] || id) + ' — Filtration';
 
@@ -2228,13 +2236,16 @@ function createFiltrationSheet_(user, id, req) {
   if (isDual) {
     tab('After filtration - GP', gpRes, 'ready', READY, 'GP');
     tab('After filtration - STEM', stemRes, 'ready', READY, 'STEM');
+    tab('After filtration - Startups', stRes, 'ready', READY, 'Startups');
     tab('Duplicates - GP', gpRes, 'dups', DUP, 'GP');
     tab('Duplicates - STEM', stemRes, 'dups', DUP, 'STEM');
+    tab('Duplicates - Startups', stRes, 'dups', DUP, 'Startups');
     tab('School Review - STEM', stemRes, 'schoolReview', REV, 'STEM');
     tab('Non-STEM - STEM', stemRes, 'nonStem', OUT, 'STEM');
     tab('Not 2027 GP', gpRes, 'not2027', OUT, 'GP');
     tab('Supervisor is a member - GP', gpRes, 'selfSup', DUP, 'GP');
     tab('Supervisor is a member - STEM', stemRes, 'selfSup', DUP, 'STEM');
+    tab('Supervisor is a member - Startups', stRes, 'selfSup', DUP, 'Startups');
   } else {
     tab('After filtration', singleRes, 'ready', { isReady: true, always: true, tabColor: '#16A34A' }, '');
     tab('Duplicates', singleRes, 'dups', DUP, '');
@@ -2256,7 +2267,8 @@ function createFiltrationSheet_(user, id, req) {
   var emptyStat = { raw: 0, tests: 0, dups: 0, unique: 0, schoolReview: 0, nonStem: 0, not2027: 0, ready: 0, ideaCheck: 0 };
   var gpS = gpRes ? gpRes.stat : emptyStat, stS = stemRes ? stemRes.stat : emptyStat;
   var sumTitle = isDual ? title + ' (GP + STEM)' : title;
-  var sumStats = isDual ? { GP: gpS, STEM: stS } : { SINGLE: singleRes.stat };
+  var upS = stRes ? stRes.stat : null;
+  var sumStats = isDual ? { GP: gpS, STEM: stS, Startups: upS } : { SINGLE: singleRes.stat };
   var added = 0, meta = null;
 
   if (!ss) {
@@ -2280,7 +2292,7 @@ function createFiltrationSheet_(user, id, req) {
     });
     // Summary: "After filtration (Ready)" is read from the tabs as the coordinator left them.
     var live = function (name) { var sh = ss.getSheetByName(name); return sh ? Math.max(0, sh.getLastRow() - 1) : 0; };
-    if (isDual) { gpS = Object.assign({}, gpS, { ready: live('After filtration - GP') }); stS = Object.assign({}, stS, { ready: live('After filtration - STEM') }); sumStats = { GP: gpS, STEM: stS }; }
+    if (isDual) { gpS = Object.assign({}, gpS, { ready: live('After filtration - GP') }); stS = Object.assign({}, stS, { ready: live('After filtration - STEM') }); if (upS) upS = Object.assign({}, upS, { ready: live('After filtration - Startups') }); sumStats = { GP: gpS, STEM: stS, Startups: upS }; }
     else { sumStats = { SINGLE: Object.assign({}, singleRes.stat, { ready: live('After filtration') }) }; }
     // Summary is MARSAD's own page (instructions + numbers): rewrite it, and bring it back first if it was deleted.
     if (added || req.moved || !ss.getSheetByName('Summary') || !req.auto) {
@@ -2313,10 +2325,11 @@ function createFiltrationSheet_(user, id, req) {
     pStore.setProperty('settings:' + id, JSON.stringify(rawCfg));
   }
 
-  var counts = isDual ? {
-    total: gpS.unique + stS.unique,
-    duplicatesRemoved: gpS.dups + stS.dups,
-    ready: gpS.ready + stS.ready,
+  var up = upS || emptyStat, counts = isDual ? {
+    total: gpS.unique + stS.unique + up.unique,
+    duplicatesRemoved: gpS.dups + stS.dups + up.dups,
+    ready: gpS.ready + stS.ready + up.ready,
+    startupsReady: up.ready,
     gpReady: gpS.ready,
     stemReady: stS.ready,
     gpDups: gpS.dups,

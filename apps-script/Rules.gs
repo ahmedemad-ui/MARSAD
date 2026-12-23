@@ -17,6 +17,12 @@ PRESETS['iot-ae'] = Object.assign({}, PRESETS['iot-ae'], { stages: ['Registered'
   teamsTab: { tracks: [[/graduat|\bGP\b|universit/i, 'Grad Projects'], [/school|\bHS\b/i, 'High Schools'], [/start\s*-?up|compan/i, 'Startups']] },
   flex: { who: 'teams', one: 'team', place: /^emirate/i, places: ['emirate', 'emirates'], group: /^track$/i, groupWord: 'track' } });
 NAMES['nasa'] = 'NASA Space Apps UAE & Oman';
+// Deep Tech Egypt 2027 (Ahmed, Dec 23): the same rules as Egypt AI & IoT, but one workbook with a tab per track. While the tabs are empty the
+// project shows nothing; it starts by itself with the first team. Startups are not filtered by the kind of project, the other rules apply.
+PRESETS['deeptech'] = (function () {
+  var url = 'https://docs.google.com/spreadsheets/d/1Auv73FdDqKp13palnzXNktTHUbblzU_Iucp7nPTgmeY';
+  return Object.assign({}, PRESETS['deeptech'], { sheet: url, gpSheet: url, teamsTab: { track: /school|\bHS\b|\bSTEM\b/i, what: 'High Schools' }, gpTab: { track: /graduat|universit|\bGP\b/i, what: 'Graduation Projects' }, stTab: { track: /start\s*-?up/i, startup: true } });
+})();
 
 // UAE AI & IoT: a team from outside the UAE is marked for a check, never removed.
 var classifyMainRules_ = classifyRow_;
@@ -25,6 +31,15 @@ classifyRow_ = function (r, c, aiVerdict) {
   if (c.flex && c.filterMode === 'uae' && r['Emirate'] === 'Outside the UAE') { x.ideaFlag = x.yellow = true; (x.notes = x.notes || []).push('Check: the city is outside the UAE'); }
   return x;
 };
+
+var configBeforeDeep_ = config_;
+config_ = function (id) { // one new link in Settings is enough for all three tracks
+  var c = configBeforeDeep_(id), s = c.stTab ? getSettings_(id) : {};
+  if (c.stTab && sheetId_(s.regSheet) && !sheetId_(s.regSheetGp)) c.gpSheet = c.sheet; else if (c.stTab && sheetId_(s.regSheetGp) && !sheetId_(s.regSheet)) c.sheet = c.gpSheet;
+  return c;
+};
+var classifyBeforeDeep_ = classifyRow_;
+classifyRow_ = function (r, c, aiVerdict) { return classifyBeforeDeep_(r, c, r._srcLevel === 'Startups' ? true : aiVerdict); }; // startups: any kind of project
 
 // ---------- finding tabs and columns ----------
 function flexPick_(heads, res) {
@@ -85,6 +100,7 @@ function flexSheet_(url) {
 var FLEX_NOTE_ = {};   // what the reader found that is not a team (people with no team)
 var readTabMainRules_ = readTab_;
 readTab_ = function (url, tab) {
+  if (tab && tab.track) return deepTab_(url, tab);
   if (!tab || !(tab.find || tab.tracks)) return readTabMainRules_(url, tab);
   var sheets = flexSheet_(url).getSheets();
   if (tab.tracks) {
@@ -97,6 +113,23 @@ readTab_ = function (url, tab) {
   var sh = sheets.filter(function (s) { return tab.find.test(s.getName()); })[0] || sheets[0], rows = readTabMainRules_(url, sh.getName());
   return tab.people ? peopleRows_(rows, url) : rows;
 };
+// Deep Tech: one track's tab, found by its name. A tab the form has not filled yet is empty, not an error.
+function deepTab_(url, tab) {
+  var sh = flexSheet_(url).getSheets().filter(function (s) { return tab.track.test(s.getName()); })[0];
+  if (!sh) { if (tab.startup) return []; throw new Error('Tab not found: ' + tab.what); }
+  var rows = trackTab_(sh).map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { var n = k.replace(/\s+/g, ' ').trim(); if (n) o[n] = r[k]; }); return o; })
+    .filter(function (r) { return Object.keys(r).some(function (k) { return r[k].trim() !== ''; }); });
+  if (!tab.startup || !rows.length) return rows;
+  // A startup form may ask for a startup name and a leader instead of a team and a supervisor: the same headings as the other two tabs.
+  var h = Object.keys(rows[0]), t = { flex: { one: 'startup', place: /^governorate/i } }; flexCols_(h, t);
+  var fill = [[/^team\s*name/i, 'Team Name', t.team], [/^supervisor.*name/i, 'Supervisor Name', t.supervisor], [/^supervisor.*e-?mail/i, 'Supervisor Email Address', t.email[0]], [/^supervisor.*(phone|mobile)/i, 'Supervisor Mobile Phone', t.phone]]
+    .filter(function (f) { return f[2] && !flexPick_(h, [f[0]]); });
+  return rows.map(function (r) {
+    if (fill.length && typeof supCheck_ === 'function') Object.defineProperty(r, '_sup', { value: supCheck_(r), enumerable: false }); // the leader is a member: that is not the supervisor rule
+    var o = {}; fill.forEach(function (f) { o[f[1]] = r[f[2]]; }); return Object.defineProperty(Object.assign(o, r), '_sup', { value: r._sup, enumerable: false });
+  });
+}
+function startupTab_(c) { return readTab_(c.gpSheet, c.stTab).map(function (r) { r._srcLevel = 'Startups'; return r; }); }
 // Reads a track tab. In the schools form the fifth member's email is headed "Member 4": a repeated heading takes the number of the column before it.
 function trackTab_(sh) {
   var v = sh.getDataRange().getValues(); if (!v.length) return [];

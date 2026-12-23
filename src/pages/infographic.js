@@ -271,10 +271,10 @@ export function infographic(p, data, who = '') {
 
   out.push(`<div class="hd"><div class="hd-l"><div><span class="mk">M A R S A D · VISUAL ANALYTICS</span><h2>${esc(p.name)}</h2></div>${infoBtn(countDesc)}</div><div class="dt">${esc(m.phase)}<br>${esc(when)}</div></div>`);
 
-  const gpN = m.byLevel?.GP || 0, stN = m.byLevel?.STEM || 0, restN = Math.max(0, m.v - gpN - stN);
+  const gpN = m.byLevel?.GP || 0, stN = m.byLevel?.STEM || 0, restN = Math.max(0, m.v - gpN - stN), suN = m.byLevel?.Startups || 0;
   const kpi1Visual = (gpN || stN)
     ? `<div class="mbar">${gpN ? `<i style="width:${pct(gpN, Math.max(1, m.v))}%;background:${C.gp}"></i>` : ''}${stN ? `<i style="width:${pct(stN, Math.max(1, m.v))}%;background:${C.stem}"></i>` : ''}${restN ? `<i style="width:${pct(restN, Math.max(1, m.v))}%;background:${C.all2}"></i>` : ''}</div>
-       <div class="mleg"><span>GP ${num(gpN)}</span><span>STEM ${num(stN)}</span></div>`
+       <div class="mleg"><span>GP ${num(gpN)}</span><span>STEM ${num(stN)}</span>${suN ? `<span>Startups ${num(suN)}</span>` : ''}</div>`
     : `<small class="ks">${esc(m.unit)} registered</small>`;
 
   const tgtPct = m.target ? pct(m.v, m.target) : 0;
@@ -316,7 +316,7 @@ export function infographic(p, data, who = '') {
   const vs = (v, a, b) => `${num(v)} / ${range(a, b)} (${pct(v, a)}%)`;
   const scaleOf = (...x) => Math.max(1, ...x.filter(y => y != null)) * 1.05;
   const marks = (ly) => `<p class="lg"><span><em class="lo"></em>Minimum target</span><span><em class="hi"></em>Maximum target</span>${ly ? '<span><em class="ly"></em>Last year\'s final count</span>' : ''}</p>`;
-  const segLegend = (gpN || stN) ? `<p class="lg"><span><i style="background:${C.gp}"></i>${esc(LEVEL_NAMES.GP)}</span><span><i style="background:${C.stem}"></i>${esc(LEVEL_NAMES.STEM)}</span>${restN ? `<span><i style="background:${C.all}"></i>No track yet (${num(restN)})</span>` : ''}</p>` : '';
+  const segLegend = (gpN || stN) ? `<p class="lg"><span><i style="background:${C.gp}"></i>${esc(LEVEL_NAMES.GP)}</span><span><i style="background:${C.stem}"></i>${esc(LEVEL_NAMES.STEM)}</span>${restN ? `<span><i style="background:${C.all}"></i>${suN && suN === restN ? 'Startups' : suN ? 'Startups and teams with no track' : 'No track yet'} (${num(restN)})</span>` : ''}</p>` : '';
   const anyLy = m.last != null || m.lastByLevel?.GP != null || m.lastByLevel?.STEM != null;
   const S = m.range ? scaleOf(m.range.high, m.v, m.last) : 1;
   const targetBars = m.range

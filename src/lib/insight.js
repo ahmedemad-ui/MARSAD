@@ -19,7 +19,7 @@ export function split100(values) {
 /** Girls and boys shares as whole numbers that add up to 100. */
 export const genderPcts = (g, b) => { const [gp, bp] = split100([g || 0, b || 0]); return g + b ? { girlsPct: gp, boysPct: bp } : { girlsPct: null, boysPct: null }; };
 export const unitOf = p => (p.kind === 'robotics' ? 'paid teams' : 'teams');
-export const LEVEL_NAMES = { GP: 'GP (university)', STEM: 'STEM (school)' };
+export const LEVEL_NAMES = { GP: 'GP (university)', STEM: 'STEM (school)', Startups: 'Startups' };
 export const todayIso = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
 /** Counted teams: robotics = paid (numeric order ID); idea competitions = every registered team (no payment). */

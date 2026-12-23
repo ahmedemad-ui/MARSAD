@@ -145,7 +145,7 @@ export function projectsDoc(list, part = 'overview') {
   const body = list.map(({ p, d, logo }) => {
     const robo = p.kind === 'robotics', unit = robo ? 'paid teams' : 'teams', k = (v, l) => `<div class="k"><b>${esc(v ?? '—')}</b><span>${esc(l)}</span></div>`;
     const tgt = d.target || targetOf(p);
-    const n = v => Number(v || 0).toLocaleString('en'), lvl = d.byLevel ? `GP ${n(d.byLevel.GP)} · STEM ${n(d.byLevel.STEM)}` : '';
+    const n = v => Number(v || 0).toLocaleString('en'), lvl = d.byLevel ? `GP ${n(d.byLevel.GP)} · STEM ${n(d.byLevel.STEM)}${d.byLevel.Startups ? ` · Startups ${n(d.byLevel.Startups)}` : ''}` : '';
     let h = `<div class="pl"><span>${logo ? `<img src="${esc(logo)}" alt="">` : ''}<span class="nm">${esc(p.name)}</span></span><span class="lv">${esc(lvl)}</span></div>`;
     if (part !== 'details') {
       const approved = d.matching ? d.matching.sure : d.autoFiltration?.counts?.passed;

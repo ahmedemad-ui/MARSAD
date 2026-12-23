@@ -62,7 +62,7 @@ function sheetRows_(sh) {
   var v = sh.getDataRange().getValues(), h = v[0].map(function (x) { return String(x || '').trim(); });
   return { h: h, rows: v.slice(1).map(function (r, i) { var o = {}; h.forEach(function (k, j) { o[k] = r[j] == null ? '' : r[j]; }); return { at: i + 2, row: o }; }) };
 }
-// Teams already sitting in After filtration follow the supervisor rule too, once each.
+// Teams already sitting in After filtration follow the supervisor rule too, once each. (Deep Tech's startups are checked when they enter: their form may have a leader, not a supervisor.)
 function supUpdate_(ss, c) {
   var done = movedKeys_(ss), n = 0;
   ss.getSheets().forEach(function (sh) {
@@ -80,7 +80,7 @@ function supUpdate_(ss, c) {
 
 // ---------- 2. End filter ----------
 var CODE_COL = 'Team Code', CODES_TAB = '_MARSAD codes';
-var CODE_PREFIX = { 'iot-eg': { GP: 'IGP', STEM: 'ISTEM' }, 'deeptech': { GP: 'DTGP', STEM: 'DTSTEM' }, 'iot-ae': { 'Grad Projects': 'UAEGP', 'High Schools': 'UAEHS', 'Startups': 'UAEST' }, 'fintech': { '': 'AFC' }, 'nasa': { '': 'NASA' } };
+var CODE_PREFIX = { 'iot-eg': { GP: 'IGP', STEM: 'ISTEM' }, 'deeptech': { GP: 'DTGP', STEM: 'DTSTEM', Startups: 'DTST' }, 'iot-ae': { 'Grad Projects': 'UAEGP', 'High Schools': 'UAEHS', 'Startups': 'UAEST' }, 'fintech': { '': 'AFC' }, 'nasa': { '': 'NASA' } };
 function filUrl_(id) { return id === 'nasa' ? getSettings_('nasa').filSheet || '' : (function (c) { return c.filSheet || c.filSheetGp || ''; })(config_(id)); }
 // { by, at, teams } when the filter of this project is closed, otherwise null. A new sheet starts open. Settlement starts from here.
 function filClosed_(id) {
@@ -100,12 +100,12 @@ function endFilter_(user, id) {
   if (!filUrl_(id)) throw new Error('Generate the filtration sheet first.');
   if (filClosed_(id)) throw new Error('The filter is already closed.');
   createFiltrationSheet_(user, id, { update: true }); // the last registrations come in before it closes
-  var ss = openSheet_(filUrl_(id)), c = config_(id), tabs = ss.getSheets().filter(function (s) { return /^After filtration( - (GP|STEM))?$/.test(s.getName()); });
+  var ss = openSheet_(filUrl_(id)), c = config_(id), tabs = ss.getSheets().filter(function (s) { return /^After filtration( - (GP|STEM|Startups))?$/.test(s.getName()); });
   var cs = ss.getSheetByName(CODES_TAB), old = cs ? cs.getDataRange().getValues().slice(1) : [], byKey = {}, last = {}, year = '';
   old.forEach(function (r) { byKey[r[1]] = r[0]; var m = String(r[0]).match(/^(.+?)(\d\d)_(\d+)$/); if (m) { last[m[1]] = Math.max(last[m[1]] || 0, +m[3]); year = m[2]; } });
   var made = [], total = 0;
   tabs.forEach(function (sh) {
-    var d = sheetRows_(sh), cc = Object.assign({}, c), lv = (sh.getName().match(/(GP|STEM)$/) || [''])[0]; if (id !== 'nasa') autoCols_(d.h, cc);
+    var d = sheetRows_(sh), cc = Object.assign({}, c), lv = (sh.getName().match(/(GP|STEM|Startups)$/) || [''])[0]; if (id !== 'nasa') autoCols_(d.h, cc);
     year = year || codeYear_(id, d.rows, cc);
     var used = {}, col = d.rows.map(function (x) {
       var r = x.row; if (!Object.keys(r).some(function (k) { return k !== CODE_COL && String(r[k]).trim(); })) return [''];

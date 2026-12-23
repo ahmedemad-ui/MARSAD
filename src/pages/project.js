@@ -126,6 +126,7 @@ function filterRules(p, af) {
   if (af?.mode === 'egypt' || ['iot-eg', 'deeptech'].includes(p.id)) {
     r.push(`STEM: STEM schools only. Unclear school names go to “School Review”${n(c.schoolReview)}; other schools to “Non-STEM”${n(c.nonStem)}.`);
     r.push(`GP: graduation projects of 2027 only. Other years go to “Not 2027 GP”${n(c.notGrad2027)}.`);
+    if (p.id === 'deeptech') r.push('Startups: any kind of project is accepted. The other rules apply to them too.');
   }
   if (p.flex?.group !== 'stage') r.push(`Ideas that may not be about ${topic} stay in, marked in “MARSAD check” for review.${n(c.ideaCheck ?? c.unrelated)}`);
   r.push('Then the coordinator deletes the row of every team that does not qualify. Numbers here = rows left in the After filtration tabs.');
@@ -475,6 +476,8 @@ export function renderProject(root, id) {
           info: `Teams whose track is ${k}. Target: ${r[0]} to ${r[1]} teams. % = ${k} teams ÷ ${r[0]} teams.${ly && last ? ` Grey line = last year's final ${k} count (${num(ly)} teams).` : ''}`,
           note: NOTES.level(m, k) }));
       });
+      const su = m.byLevel?.Startups || 0;
+      if (su) cards.push(qcard({ q: filtered ? 'How many startups are approved?' : 'How many startups registered?', desc: `${filtered ? 'Startups that passed filtration' : 'Registered startups'}. They count in the total and have no target of their own.`, body: `${big(num(su), 'level', '', 'Startups')}<span class="of">${su === 1 ? 'startup' : 'startups'}</span>`, info: 'Startups are not filtered by the kind of project. The other rules apply.' }));
     } else if (p.flex && !m.target) {
       const F = p.flex;
       cards.push(qcard({ q: filtered ? `How many ${F.who} passed?` : `How many ${F.who} registered?`, desc: filtered ? `${cap(F.who)} that passed filtration.` : `Every ${F.one} counted once.`,
@@ -844,8 +847,8 @@ export function renderProject(root, id) {
 
     const nm = paid().filter(t => !t.members).length, np = teams().filter(t => !t.paid).length;
     if (data.funnel) {
-      const split = data.funnel.slice(1).map(x => { const ts = paid().filter(t => t.stage === x.stage), gp = ts.filter(t => t.level === 'GP').length, stm = ts.filter(t => t.level === 'STEM').length;
-        return gp + stm ? `<p class="ex-line">${esc(x.stage)}: ${num(x.n)} teams = ${num(gp)} ${esc(LEVEL_NAMES.GP)} teams + ${num(stm)} ${esc(LEVEL_NAMES.STEM)} teams${x.n - gp - stm > 0 ? ` + ${num(x.n - gp - stm)} teams with no track` : ''}.</p>` : ''; }).join('');
+      const split = data.funnel.slice(1).map(x => { const ts = paid().filter(t => t.stage === x.stage), gp = ts.filter(t => t.level === 'GP').length, stm = ts.filter(t => t.level === 'STEM').length, su = ts.filter(t => t.level === 'Startups').length;
+        return gp + stm ? `<p class="ex-line">${esc(x.stage)}: ${num(x.n)} teams = ${num(gp)} ${esc(LEVEL_NAMES.GP)} teams + ${num(stm)} ${esc(LEVEL_NAMES.STEM)} teams${su ? ` + ${num(su)} startups` : ''}${x.n - gp - stm - su > 0 ? ` + ${num(x.n - gp - stm - su)} teams with no track` : ''}.</p>` : ''; }).join('');
       parts.push(qcard({ q: 'Selected teams', desc: 'Teams that passed review. Tap a stage to see names, mobiles and emails.', body: rows(Object.fromEntries(data.funnel.slice(1).map(x => [x.stage, x.n])), { drill: 'stage', sort: false }) + split }));
     }
 
@@ -998,7 +1001,7 @@ export function renderProject(root, id) {
         if (r.exists) { showExists(r.url); return; }
         stEl.textContent = r.updated ? `✓ Updated same sheet · ${num(r.added || 0)} new ${id === 'nasa' ? (r.added === 1 ? 'person' : 'people') : r.added === 1 ? 'team' : 'teams'} added` : '✓ Created on your Drive';
         const sumTxt = r.people != null ? `${num(r.people)} people in ${num(r.counts.ready)} teams${r.failed?.length ? `. Not updated: ${esc(r.failed.join(' · '))}` : ''}` : r.dual
-          ? `GP ${num(r.counts.gpReady)} ready (${num(r.counts.gpDups)} dup) · STEM ${num(r.counts.stemReady)} ready (${num(r.counts.stemDups)} dup)`
+          ? `GP ${num(r.counts.gpReady)} ready (${num(r.counts.gpDups)} dup) · STEM ${num(r.counts.stemReady)} ready (${num(r.counts.stemDups)} dup)${r.counts.startupsReady ? ` · Startups ${num(r.counts.startupsReady)} ready` : ''}`
           : `${num(r.counts.ready)} ready of ${num(r.counts.total)} (${num(r.counts.duplicatesRemoved)} duplicates removed)`;
         resEl.innerHTML = `<div class="fil-box"><p><b>${esc(r.title)}</b> — ${sumTxt}.</p>
           <p class="fil-btns"><a class="primary" href="${esc(r.url)}" target="_blank" rel="noopener">Open sheet after filtration</a></p></div>`;
