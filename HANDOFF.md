@@ -6,6 +6,7 @@
 
 ## 0. READ FIRST — where we stopped (Dec 12, 2026, ~23:30 Cairo)
 
+- **Apps Script backend now: Version 40** (25 Dec 00:01 Cairo, rollback = **Version 39**): warmRun_ locks only around each filtration write; teamKey_ (Order ID 0 = voucher is not a key); members form counted once per team (latest); matching cleans values once (same results, all tests pass); hidden RTL/zero-width marks stripped before ID checks; IdFix never writes over a right number when matched by team name only; management (viewer) gets its own analysis copy without income (warmRun warms both). Same small edits made in live Code.gs, IdFix.gs and the minified live Analysis.gs.
 ### 0.1 Ahmed's rule for every change (his words, Dec 12)
 > «تعليمات عدم تغير اي شي تاني ابدا او المساس بشيء واحنا بنغير التعديلات دي»
 
