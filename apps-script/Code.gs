@@ -89,7 +89,7 @@ function doPost(e) {
       case 'draftReply': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = { ok: true, draft: draftReply_(req.id, req.msg || {}) }; break;
       case 'sendReply': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); out = sendReply_(user, req.id, req.msg || {}, req.subject, req.body, false); break;
       case 'markReplied': canSee_(user, req.id); if (user.viewer) throw new Error('Team only.'); markMsg_(req.id, req.mid, user.email, 'by hand'); out = { ok: true }; break;
-      case 'analysis': canSee_(user, req.id); out = { ok: true, analysis: analysis_(req.id, !!req.fresh) }; break;
+      case 'analysis': canSee_(user, req.id); out = { ok: true, analysis: analysis_(req.id, !!req.fresh, !!user.viewer) }; break; // management gets its own copy, made without money
       case 'markKit': canSee_(user, req.id); out = markKit_(user, req.id, req.key, req.shipped, req.note); break;
       case 'confirmMatch': canSee_(user, req.id); out = confirmMatch_(user, req.id, req.filId, req.regKey); break;
       case 'report': out = report_(user, req.ids || [], req.part || 'overview'); break;
@@ -483,22 +483,24 @@ function warmAll() {
 function warmRun_() {
   var P = PropertiesService.getScriptProperties(), t0 = Date.now(), old = P.getProperties(), done = 0;
   var ids = openIds_().sort(function (a, b) { return Number(old['WARM_AT_' + a] || 0) - Number(old['WARM_AT_' + b] || 0); });
-  var lock = LockService.getScriptLock(), locked = lock.tryLock(5000); // the Refresh data button may be filtering right now: then this round only rereads the sheets
-  try {
-    var owner = { email: Session.getEffectiveUser().getEmail(), owner: true, admin: true };
-    ids.forEach(function (id) {
-      if (Date.now() - t0 > 240000) return; // left for the next run
-      try {
-        var c = config_(id), rows = warmRows_(c), was = String(old['WARM_FIL_' + id] || '|0').split('|');
-        if (locked && c.filterMode && (c.filSheet || c.filSheetGp) && (rows !== was[0] || t0 - Number(was[1]) > 3600000)) {
+  // The lock is held only while one project's filtration sheet is written (not while numbers and the analysis are made),
+  // so a National ID correction or a kit save waits seconds at most, not the whole round.
+  var lock = LockService.getScriptLock();
+  var owner = { email: Session.getEffectiveUser().getEmail(), owner: true, admin: true };
+  ids.forEach(function (id) {
+    if (Date.now() - t0 > 240000) return; // left for the next run
+    try {
+      var c = config_(id), rows = warmRows_(c), was = String(old['WARM_FIL_' + id] || '|0').split('|');
+      if (c.filterMode && (c.filSheet || c.filSheetGp) && (rows !== was[0] || t0 - Number(was[1]) > 3600000) && lock.tryLock(5000)) { // the Refresh data button may be filtering right now: then this round only rereads the sheets
+        try {
           createFiltrationSheet_(owner, id, { update: true, auto: true });
           P.setProperty('WARM_FIL_' + id, rows + '|' + Date.now());
-        }
-      } catch (e) {}
-      try { project_(id, true); analysis_(id, false); } catch (e) {}
-      P.setProperty('WARM_AT_' + id, String(Date.now())); done++;
-    });
-  } finally { if (locked) lock.releaseLock(); }
+        } finally { lock.releaseLock(); }
+      }
+    } catch (e) {}
+    try { project_(id, true); analysis_(id, false); analysis_(id, false, true); } catch (e) {}
+    P.setProperty('WARM_AT_' + id, String(Date.now())); done++;
+  });
   summary_(true);
   try { P.setProperties({ LAST_REFRESH: new Date().toISOString(), LAST_REFRESH_BY: 'auto' }); } catch (e) {}
   return done;
@@ -1106,7 +1108,7 @@ function levelOf_(r, c) {
 // Egyptian national ID: 14 digits = century (2 = 1900s, 3 = 2000s) + YYMMDD + governorate code + 4 digits + check digit.
 var NID_GOV = { '01': 1, '02': 1, '03': 1, '04': 1, '11': 1, '12': 1, '13': 1, '14': 1, '15': 1, '16': 1, '17': 1, '18': 1, '19': 1,
   '21': 1, '22': 1, '23': 1, '24': 1, '25': 1, '26': 1, '27': 1, '28': 1, '29': 1, '31': 1, '32': 1, '33': 1, '34': 1, '35': 1, '88': 1 };
-function toLatinDigits_(v) { return String(v == null ? '' : v).replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x660); }).replace(/[۰-۹]/g, function (d) { return String(d.charCodeAt(0) - 0x6F0); }); }
+function toLatinDigits_(v) { return String(v == null ? '' : v).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x660); }).replace(/[۰-۹]/g, function (d) { return String(d.charCodeAt(0) - 0x6F0); }); }
 function nidProblem_(v) {
   var raw = toLatinDigits_(v).trim();
   if (!raw) return 'National ID empty';
@@ -1330,9 +1332,11 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
     keys.forEach(function (k) { var g = String(m[k] || '').toLowerCase(); if (!g) return; gendered++; if (/female|girl|أنثى|انثى|بنت|^f$/.test(g)) { girls++; t.girls++; own.girls++; } else if (/male|boy|ذكر|ولد|^m$/.test(g)) { boys++; t.boys++; own.boys++; } });
     return own;
   };
-  (memberRows || []).forEach(function (m) {
+  var lastMembers = {}; // a team that filled the members form twice is counted once, from its latest answer
+  (memberRows || []).forEach(function (m, i) { lastMembers[String(m[c.membersTeam] || '').trim().toLowerCase()] = i; });
+  (memberRows || []).forEach(function (m, i) {
     var nm = String(m[c.membersTeam] || '').trim().toLowerCase();
-    if (!paidNames[nm]) return;
+    if (!paidNames[nm] || lastMembers[nm] !== i) return;
     withMembers[nm] = true;
     countRow(m, nm);
   });
@@ -1364,7 +1368,8 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
   // (see matchFiltration_: at least two details must agree; anything less goes to the team for review).
   var match = filteredRows ? matchFiltration_(rows, filteredRows, c, c.confirmed || {}) : null;
   var autoFil = !filteredRows && c.filterMode ? autoFilter_(rows, c) : null;
-  var filOf = function (r) { return match ? match.byReg[rows.indexOf(r)] || null : null; };
+  var rowAt = new Map(); rows.forEach(function (r, i) { rowAt.set(r, i); }); // looked up once, not searched every time
+  var filOf = function (r) { return match ? match.byReg[rowAt.has(r) ? rowAt.get(r) : -1] || null : null; };
   var stageOf = function (r) {
     if (!c.stages) return '';
     var f = filOf(r);
@@ -1395,7 +1400,7 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
     var lv = c.levels ? levelOf_(r, c) : '';
     var orgN = c.levels && (lv === 'GP' || lv === 'STEM') ? normOrgRule_(orgRaw, lv) : null;
     return {
-      key: String(r[c.paidId] || r['Submission ID'] || r[c.team] || ''), paid: isP,
+      key: teamKey_(r, c), paid: isP,
       team: r[c.team] || '', track: lv || cleanTrack_(r[c.track]), date: iso_(parseDate_(r[c.date])),
       country: String(r[c.country] || '').trim(), governorate: c.place && egypt(r) ? govOf(r) : '',
       rawGov: c.place ? String(r[c.place] || r[c.city] || '').trim() : '',
@@ -1457,6 +1462,8 @@ function summarize_(teamRows, memberRows, c, now, contactRows, filteredRows) {
 // (team name, supervisor email, first member's email — whichever both sheets have), and no other team fits as well.
 // One detail only, two teams fitting equally, or nothing at all → listed for the team to check ("Same team" / "Not this team").
 function normEmail_(v) { return String(v || '').trim().toLowerCase(); }
+// One key per team. A voucher payment has Order ID 0 on every team, so 0 is not a key: the submission ID (or the team name) is used instead.
+function teamKey_(r, c) { var o = String(r[c.paidId] == null ? '' : r[c.paidId]).trim(); return String((o && !/^0+$/.test(o) ? o : '') || r['Submission ID'] || r[c.team] || ''); }
 function normName_(v) {
   return String(v || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064B-\u0652\u0640]/g, '')
     .replace(/\bteam\b|فريق/g, '').replace(/[^a-z0-9\u0600-\u06FF]+/g, '').trim();
@@ -1470,18 +1477,21 @@ function matchKeys_(c) {
 function matchFiltration_(regRows, filRows, c, confirmed) {
   var keys = matchKeys_(c);
   var val = function (row, k, side) { var v = row[side === 'reg' ? k.reg : k.fil]; return k.kind === 'email' ? normEmail_(v) : normName_(v); };
-  var regKey = function (r) { return String(r[c.paidId] || r['Submission ID'] || r[c.team] || ''); };
+  var regKey = function (r) { return teamKey_(r, c); };
   var filId = function (f) { return keys.map(function (k) { return val(f, k, 'fil'); }).join('|'); };
   var brief = function (row, side) { var o = {}; keys.forEach(function (k) { o[k.label] = row[side === 'reg' ? k.reg : k.fil] || ''; }); return o; };
   var regByKey = {}; regRows.forEach(function (r, i) { regByKey[regKey(r)] = i; });
+  var regVals = regRows.map(function (r) { return keys.map(function (k) { return val(r, k, 'reg'); }); }); // cleaned once, not once per filtration row
   var byReg = {}, review = [], notFound = [], sure = 0, taken = {};
   filRows.forEach(function (f) {
     var id = filId(f); if (!id.replace(/\|/g, '')) return;
     var dec = confirmed[id];
     if (dec && dec !== 'none' && regByKey[dec] != null) { byReg[regByKey[dec]] = f; taken[regByKey[dec]] = true; sure++; return; }
+    var fv = keys.map(function (k) { return val(f, k, 'fil'); });
     var scored = regRows.map(function (r, i) {
-      var same = keys.filter(function (k) { var a = val(r, k, 'reg'), b = val(f, k, 'fil'); return a && b && a === b; }).map(function (k) { return k.label; });
-      var differ = keys.filter(function (k) { var a = val(r, k, 'reg'), b = val(f, k, 'fil'); return a && b && a !== b; }).map(function (k) { return k.label; });
+      var rv = regVals[i];
+      var same = keys.filter(function (k, j) { var a = rv[j], b = fv[j]; return a && b && a === b; }).map(function (k) { return k.label; });
+      var differ = keys.filter(function (k, j) { var a = rv[j], b = fv[j]; return a && b && a !== b; }).map(function (k) { return k.label; });
       return { i: i, n: same.length, same: same, differ: differ };
     }).filter(function (x) { return x.n > 0; }).sort(function (a, b) { return b.n - a.n || a.differ.length - b.differ.length; });
     var top = scored[0], second = scored[1];

@@ -138,15 +138,17 @@ function emptyAnalysis_(id, c, why) {
     fallback: true, empty: true, at: new Date().toISOString(), teams: 0 };
 }
 
-function analysis_(id, fresh) {
+function analysis_(id, fresh, mgmt) {
   // The saved analysis belongs to the numbers it was made from: when the numbers change, a new one is made.
   var cache = CacheService.getScriptCache(), c = config_(id), p = null;
   try { p = project_(id); } catch (e) {}
   if (!p) return emptyAnalysis_(id, c, c.sheet ? 'no data could be read from the registration sheet' : 'registration sheet not connected yet');
   if (!p.teams && !p.pending) return emptyAnalysis_(id, c, 'no teams registered yet');
-  var key = 'ai12:' + id + ':' + [p.teams, p.pending, p.weekNew, p.funnel && p.funnel[1] ? p.funnel[1].n : '', p.people].join('-');
+  var key = 'ai12:' + id + ':' + [p.teams, p.pending, p.weekNew, p.funnel && p.funnel[1] ? p.funnel[1].n : '', p.people].join('-') + (mgmt ? ':m' : ''); // management copy: no money in it
   if (!fresh) { var hit = cache.get(key); if (hit) return JSON.parse(hit); }
-  var facts = analysisFacts_(id, p, c), base = pmpFallbackAnalysis_(facts);
+  var facts = analysisFacts_(id, p, c);
+  if (mgmt) { delete facts.income; delete facts.currency; } // money is hidden from management everywhere else too
+  var base = pmpFallbackAnalysis_(facts);
   // Under 10 registrations there is nothing to analyse beyond the plain numbers: the data engine says it exactly.
   if ((p.teams || 0) + (p.pending || 0) < 10) { base.teams = p.teams; cache.put(key, JSON.stringify(base), 43200); return base; }
   delete facts.lastYearPctOfTarget;

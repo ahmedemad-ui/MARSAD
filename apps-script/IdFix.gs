@@ -38,6 +38,9 @@ function idfixRows_(values, teamCol, rec) {
     if (normName_(values[i][ti]) !== k[1]) continue;
     var e = cols.supEmail >= 0 ? normEmail_(values[i][cols.supEmail]) : '';
     if (e && k[2] && e !== k[2]) continue;
+    // matched by team name only (no supervisor email to compare): never write over a number that is already right,
+    // it belongs to someone else (another team with a similar name, or members in another order)
+    if (!(e && k[2]) && !nidProblem_(values[i][nid])) continue;
     out.push({ row: i + 1, col: nid + 1 });
   }
   return out;
