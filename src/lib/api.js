@@ -143,14 +143,26 @@ export function setViewAs(v) {
   dispatchEvent(new Event('marsad:view'));
 }
 
-// Refresh: the backend drops its copy and reads every sheet again; the page then loads the new numbers.
+// Refresh: the backend reads every sheet again in the background; the page keeps the saved numbers and then loads the new ones.
 export async function refreshAll() {
   emitSync('syncing', 'Reading sheets…');
   try {
     let res = null;
     if (!isDemo()) res = await call('refresh');
-    memo.clear();
-    try { Object.keys(localStorage).filter(k => k.startsWith(SWR_PRE)).forEach(k => localStorage.removeItem(k)); } catch {}
+    if (res && res.queued) {
+      // The backend answers at once and reads the sheets in the background; the saved numbers stay on screen.
+      // Ask every 5 seconds (up to 3 minutes) until that background run has finished, then show the new numbers.
+      const pressed = Date.parse(res.at) || Date.now(), until = Date.now() + 180000;
+      while (Date.now() < until) {
+        await new Promise(r => setTimeout(r, 5000));
+        let d = null; try { d = await call('summary', { fresh: false }); } catch { continue; }
+        if (d && d.lastRefresh && Date.parse(d.lastRefresh) > pressed) { noteRefresh(d.lastRefresh, d.lastRefreshBy); res.at = d.lastRefresh; break; }
+      }
+      memo.clear();
+    } else {
+      memo.clear();
+      try { Object.keys(localStorage).filter(k => k.startsWith(SWR_PRE)).forEach(k => localStorage.removeItem(k)); } catch {}
+    }
     await new Promise(r => { const done = () => { removeEventListener('marsad:loaded', done); r(); }; addEventListener('marsad:loaded', done); setTimeout(done, 25000); dispatchEvent(new Event('marsad:reload')); });
     emitSync('ok');
     return { at: (res && res.at) || new Date().toISOString(), by: 'button' };

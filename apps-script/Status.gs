@@ -39,3 +39,39 @@ onlyOpen_ = function (map, user) {
   });
   return out;
 };
+
+// ---------- Refresh data, fast (Ahmed, Dec 25) ----------
+// The button used to redo the filtration of every open project and then drop every saved copy, so the phone waited
+// one to two minutes and often gave up ("Load failed"). Now the button answers at once and the page keeps showing the
+// saved numbers; a background run a moment later does the same work (filtration, then reading every open project's
+// sheets again) and overwrites the saved copies, never emptying them first. The page asks every few seconds and shows
+// the new numbers as soon as that run has finished. The automatic refresh every 15 minutes is unchanged.
+refreshAll_ = function (user) {
+  var queued = false;
+  try {
+    if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'refreshFilterBg'; })) {
+      ScriptApp.newTrigger('refreshFilterBg').timeBased().after(1000).create();
+    }
+    queued = true;
+  } catch (e) {}
+  if (!queued) { // no background run possible: drop the saved copies, as before, so the next load reads again
+    openIds_().forEach(function (id) { cacheDel_('proj:' + id); }); cacheDel_('summary');
+  }
+  return { ok: true, filtered: 0, busy: false, queued: queued, at: new Date().toISOString(), by: 'button' };
+};
+function refreshFilterBg() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'refreshFilterBg') ScriptApp.deleteTrigger(t); });
+  var ids = openIds_(), lock = LockService.getScriptLock();
+  if (lock.tryLock(30000)) { // the automatic refresh may be filtering right now: then it does the filtration and this run only rereads
+    try {
+      var owner = { email: Session.getEffectiveUser().getEmail(), owner: true, admin: true };
+      ids.forEach(function (id) {
+        try { var c = config_(id); if (c.filterMode && (c.filSheet || c.filSheetGp)) createFiltrationSheet_(owner, id, { update: true, auto: true }); } catch (e) {}
+      });
+    } finally { lock.releaseLock(); }
+  }
+  ids.forEach(function (id) { try { project_(id, true); } catch (e) {} });
+  summary_(true);
+  try { PropertiesService.getScriptProperties().setProperties({ LAST_REFRESH: new Date().toISOString(), LAST_REFRESH_BY: 'button' }); } catch (e) {}
+  return ids.length;
+}
