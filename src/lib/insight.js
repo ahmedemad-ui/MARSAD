@@ -242,7 +242,7 @@ export const NOTES = {
   },
   filtration(m) {
     if (m.approved == null) return { miss: 'The after-filtration sheet is not linked.', means: 'We cannot compare before and after.', todo: 'Add its link in Settings.' };
-    return { miss: `${n(m.v - m.approved)} teams did not pass or are still under review.`, means: `${m.passRate}% of registered teams passed filtration.`, todo: 'Tell the teams that did not pass, and keep them for next year.' };
+    return { miss: `${n(m.v - m.approved)} ${m.v - m.approved === 1 ? 'team did not pass or is' : 'teams did not pass or are'} still under review.`, means: `${m.passRate}% of registered teams passed filtration.`, todo: 'Tell the teams that did not pass, and keep them for next year.' };
   }
 };
 
