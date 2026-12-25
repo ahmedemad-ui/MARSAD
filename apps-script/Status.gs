@@ -42,9 +42,10 @@ onlyOpen_ = function (map, user) {
 
 // ---------- Refresh data, fast (Ahmed, Dec 25) ----------
 // The button used to redo the filtration and then drop every saved copy, so the next page load had to read every
-// project's sheets again (one to two minutes) and phones often gave up with "Load failed". Now the button does the
+// project's sheets again, the closed ones too (one to two minutes) and phones often gave up with "Load failed". Now the button does the
 // filtration and rereads only the open projects, overwriting the saved copies (never emptying them first), so any page
-// opened meanwhile still loads at once. If the automatic refresh is filtering right now, this press only rereads.
+// opened meanwhile still loads at once. It filters only a project that has new or removed registrations, and if the
+// automatic refresh is filtering right now, this press only rereads.
 // The page never waits for an error: if this answer is late or lost, it keeps the numbers on screen and shows the new
 // ones as soon as they are saved.
 refreshAll_ = function (user) { return refreshRun_('button'); };
@@ -53,16 +54,37 @@ function refreshRun_(by) {
   if (lock.tryLock(5000)) {
     try {
       var owner = { email: Session.getEffectiveUser().getEmail(), owner: true, admin: true };
+      var P = PropertiesService.getScriptProperties();
       ids.forEach(function (id) {
-        try { var c = config_(id); if (c.filterMode && (c.filSheet || c.filSheetGp)) createFiltrationSheet_(owner, id, { update: true, auto: true }); } catch (e) {}
+        try {
+          var c = config_(id);
+          if (!(c.filterMode && (c.filSheet || c.filSheetGp))) return;
+          // Filter only when a team registered or a row was removed since the last filtration (the same check as the
+          // automatic refresh), because filtering takes most of the time and changes nothing otherwise.
+          var rows = warmRows_(c), was = String(P.getProperty('WARM_FIL_' + id) || '|0').split('|');
+          if (rows === was[0]) return;
+          createFiltrationSheet_(owner, id, { update: true, auto: true });
+          P.setProperty('WARM_FIL_' + id, rows + '|' + Date.now());
+        } catch (e) {}
       });
     } finally { lock.releaseLock(); }
   }
-  ids.forEach(function (id) { try { project_(id, true); } catch (e) {} });
-  try { summary_(true); } catch (e) {}
+  // Read each open project again and put its line on Home's saved copy straight away (the same fields as summary_),
+  // keeping every other line as it is: no second pass over the projects, closed ones included.
+  var home = cacheGet_('summary') || {};
+  ids.forEach(function (id) {
+    try { var c = config_(id); if (!c.sheet) return; var p = project_(id, true); if (p) home[id] = homeLine_(p); }
+    catch (e) { if (!home[id]) home[id] = { error: 'Could not read the sheet.' }; }
+  });
+  try { cachePut_('summary', home, 2100); } catch (e) {}
   var at = new Date().toISOString();
   try { PropertiesService.getScriptProperties().setProperties({ LAST_REFRESH: at, LAST_REFRESH_BY: by }); } catch (e) {}
   return { ok: true, filtered: ids.length, busy: false, at: at, by: by };
+}
+// One project's line on Home: the same fields that summary_ (Code.gs) puts there.
+function homeLine_(p) {
+  return { teams: p.teams, people: p.people, girlsPct: p.girlsPct, boysPct: p.boysPct, byTrack: p.byTrack, byLevel: p.byLevel, weekNew: p.weekNew, prevWeekNew: p.prevWeekNew, pending: p.pending, promised: p.promised, questions: p.questions || null, updated: p.updated, lastYearLive: p.lastYearLive || null, byDay: p.byDay,
+    approved: p.matching ? p.matching.sure : null, toCheck: p.matching ? p.matching.review + p.matching.notFound : 0, ideaToCheck: p.ideaToCheck || 0, linked: true };
 }
 // Left from an earlier version of the button: a background run that may still be queued.
 function refreshFilterBg() {

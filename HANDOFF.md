@@ -495,10 +495,13 @@ Live: web + Windows from f5d7b9a (Actions 15:10 UTC+0), Mac by hand the same day
 - Version 42 (12:52) had the link in the preset for one minute; 43 removed it.
 - Web (main 085496f): reading actions (summary, project, analysis, me, logos) are asked again twice (after 5 s and 15 s) when the connection drops, because Refresh data can take ~1 minute while the server reads every sheet.
 
-## Dec 25 — fast Refresh data (backend Version 47, rollback 43)
-- Before: the button filtered, then emptied every saved copy, so the next load reread every project (1–2 min) and phones showed "Load failed".
-- Backend `refreshAll_` → `refreshRun_('button')` (Status.gs): filtration for each open project (skipped if the auto refresh
-  holds the lock), then `project_(id, true)` for open projects only, `summary_(true)`, LAST_REFRESH. Copies are overwritten, never emptied.
-  `refreshFilterBg` only exists for a trigger queued by the short-lived Version 46.
+## Dec 25 — fast Refresh data (backend Version 49, rollback 43)
+- Before: the button filtered every open project, then emptied every saved copy, so the next load reread every project,
+  closed ones included (1–2 min); phones showed "Load failed".
+- Backend `refreshAll_` → `refreshRun_('button')` (Status.gs): filtration only for a project whose registration row counts
+  changed since its last filtration (same WARM_FIL_ property as warmRun_; skipped if the auto refresh holds the lock), then
+  `project_(id, true)` for open projects, and each one's line is written straight into the saved Home copy (`homeLine_`,
+  same fields as summary_), other lines untouched. Measured 27.8 s from the editor (was 58–78 s). Nothing is emptied.
 - Web `refreshAll()` (src/lib/api.js): numbers stay on screen; waits up to 40 s for the answer; if late or lost, no error:
   asks `summary` every 5 s (up to 3 min) until `lastRefresh` is newer than the press, then redraws.
+- Versions 44–48 were steps on the way (fingerprints, background trigger); `refreshFilterBg` only remains for a stray trigger.
