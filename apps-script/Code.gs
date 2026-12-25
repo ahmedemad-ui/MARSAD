@@ -402,6 +402,10 @@ function lastYearLive_(id, c) {
   if (c.gpSheet && !hasTab(c.gpSheet)) c = Object.assign({}, c, { gpSheet: null });
   if (c.sheet) { try { rows = rows.concat(readTab_(c.sheet, c.lastTab).map(function (r) { r._srcLevel = 'STEM'; return r; })); } catch (e) { /* no tab */ } }
   if (c.gpSheet) { try { rows = rows.concat(readTab_(c.gpSheet, c.lastTab).map(function (r) { r._srcLevel = 'GP'; return r; })); } catch (e) { /* no tab */ } }
+  return lastYearCount_(rows, c, key);
+}
+// Last season's rows (each with _srcLevel) -> days since its first registration, kept 6 hours under key.
+function lastYearCount_(rows, c, key) {
   if (!rows.length) return null;
   var tests = 0;
   rows = rows.filter(function (r) { if (isTest_(r, c)) { tests++; return false; } return true; });

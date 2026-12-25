@@ -23,6 +23,22 @@ PRESETS['deeptech'] = (function () {
   var url = 'https://docs.google.com/spreadsheets/d/1Auv73FdDqKp13palnzXNktTHUbblzU_Iucp7nPTgmeY';
   return Object.assign({}, PRESETS['deeptech'], { sheet: url, gpSheet: url, teamsTab: { track: /school|\bHS\b|\bSTEM\b/i, what: 'High Schools' }, gpTab: { track: /graduat|universit|\bGP\b/i, what: 'Graduation Projects' }, stTab: { track: /start\s*-?up/i, startup: true } });
 })();
+// Last season in a workbook of its own (Settings → "Last-year sheet link", or a project's lastSheet): one tab per level,
+// found by its name (graduation projects = GP, schools = STEM). Other tabs (Contact Us) are skipped. Counted like the "2025-2026" tabs.
+var lastYearLiveMainRules_ = lastYearLive_;
+lastYearLive_ = function (id, c) {
+  var url = sheetId_(c.lastSheet) ? c.lastSheet : '';
+  if (!url) return lastYearLiveMainRules_(id, c);
+  var key = 'ly2:' + id + ':' + sheetId_(url), hit = cacheGet_(key);
+  if (hit) return hit;
+  var rows = [];
+  flexSheet_(url).getSheets().forEach(function (s) {
+    var n = s.getName(), lv = /graduat|universit|\bGP\b/i.test(n) ? 'GP' : (/school|\bHS\b|\bSTEM\b/i.test(n) ? 'STEM' : '');
+    if (!lv) return;
+    try { rows = rows.concat(readTabMainRules_(url, n).map(function (r) { r._srcLevel = lv; return r; })); } catch (e) { /* empty tab */ }
+  });
+  return lastYearCount_(rows, c, key);
+};
 
 // UAE AI & IoT: a team from outside the UAE is marked for a check, never removed.
 var classifyMainRules_ = classifyRow_;
