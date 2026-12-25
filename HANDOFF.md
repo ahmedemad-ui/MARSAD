@@ -482,3 +482,9 @@ Live: web + Windows from f5d7b9a (Actions 15:10 UTC+0), Mac by hand the same day
 3. **Governorate Overrides (`setGov_`, `applyGovOverrides_`):** Persists manual governorate fixes in `MARSAD — Data → GovOverrides`.
 4. **Live Backend (`apps-script/Code.gs`):** Deployed live as **Version 12** in `MARSAD Backend` (Dec 9, 2026) — includes `iot-eg` `2026-2027` tab filter (`32cd0af`), `hideTests` default (`2539003`), unified filtration sheet export, `setGov_`, and `deeptech` parity (`verify_()` and `CLIENT_ID` intact).
 5. **Published Releases (`v0.2.9`):** Both `MARSAD-Setup.exe` (Windows) and `MARSAD-mac.dmg` (Mac) are live on `ahmedemad-ui/MARSAD-downloads` under tag `v0.2.9`.
+
+## Dec 25 — backend Version 41 (rollback 40)
+- New file `apps-script/Status.gs` (wraps `onlyOpen_`, used only by `summary`): each project in the summary answer has `status` (live / soon / closed / done) and `opens`, same rules as `src/lib/status.js`; defaults copy `src/data/projects.js` (keep both in step). For GIE Pulse's numbers page.
+- New file `apps-script/Hidden.gs` (wraps `isTest_`): rows hidden in MARSAD only (Ahmed: hide, never delete from the sheet). The real list is only in the live file (it holds registrants' details; this repo is public): Deep Tech's 15 trial rows of 23-24 Dec. Checked live: Deep Tech 12 → 2 real GP teams, "Test registrations hidden 15".
+- Deep Tech filtration sheet generated from the app (After filtration tab): 2 of 2 passed.
+- Live file order must stay: Code, Session, Analysis, Orgs, IdFix, Startup, Rules, Nasa, Filter, TeamsData, Status, Hidden. Never press the A-Z sort in the editor (it reorders and saves; Rules must load after Code).
