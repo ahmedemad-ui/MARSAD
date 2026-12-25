@@ -82,14 +82,26 @@ export const VIEW_NAMES = { admin: 'Super admin', management: 'Management', team
 
 export const isDemo = () => !CONFIG.API_URL;
 
-async function call(action, body = {}) {
+// Reading actions are asked again when the connection drops (Dec 25): after Refresh data the server can take about a minute
+// to read every sheet, and a phone may give up first ("Load failed"). The server keeps what it read, so the second ask is quick.
+const READS = new Set(['summary', 'project', 'analysis', 'me', 'logos']);
+async function call(action, body = {}, again = 0) {
   // text/plain avoids the CORS pre-flight Apps Script cannot answer.
-  const res = await fetch(CONFIG.API_URL, {
-    redirect: 'follow',
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action, idToken: await idToken(), viewAs: viewAs() || undefined, ...body })
-  });
+  let res;
+  try {
+    res = await fetch(CONFIG.API_URL, {
+      redirect: 'follow',
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action, idToken: await idToken(), viewAs: viewAs() || undefined, ...body })
+    });
+  } catch (e) {
+    if (READS.has(action) && again < 2 && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+      await new Promise(r => setTimeout(r, again ? 15000 : 5000));
+      return call(action, body, again + 1);
+    }
+    throw e;
+  }
   const data = await res.json();
   if (!data.ok) throw new Error(data.error || 'Request failed');
   return data;
