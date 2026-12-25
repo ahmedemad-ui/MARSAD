@@ -102,3 +102,20 @@ config_ = function (id) {
   if (c && c.filSheet && !c.filSheetGp && c.filTabGp && c.filTabGp !== c.filTab) c.filSheetGp = c.filSheet;
   return c;
 };
+
+// ---------- One name for one university (Dec 25) ----------
+// A university typed two ways ("alryada university ..." and "Al-Ryada University ...") showed as two universities when
+// one spelling had no saved name yet. A team whose name has no governorate takes the name and governorate of another
+// team whose name is the same once spaces, dashes and "Al" are ignored. Egypt AI & IoT and Deep Tech only, as Orgs.gs.
+function orgCompact_(s) { return String(s || '').toLowerCase().replace(/\bal[\s\-]+/g, 'al').replace(/[^a-z0-9\u0621-\u064a]/g, ''); }
+function sameOrgName_(teams) {
+  var best = {};
+  teams.forEach(function (t) { if (t.orgName && t.orgGov) { var k = t.level + '|' + orgCompact_(t.orgName); if (!best[k]) best[k] = { name: t.orgName, gov: t.orgGov }; } });
+  teams.forEach(function (t) { if (t.orgName && !t.orgGov) { var b = best[t.level + '|' + orgCompact_(t.orgName)]; if (b) { t.orgName = b.name; t.orgGov = b.gov; } } });
+}
+var projectMainSameOrg_ = project_;
+project_ = function (id, rebuild) {
+  var out = projectMainSameOrg_(id, rebuild);
+  if (out && out.lists && out.lists.teams && (id === 'iot-eg' || id === 'deeptech')) { try { sameOrgName_(out.lists.teams); } catch (e) {} }
+  return out;
+};

@@ -512,3 +512,7 @@ Live: web + Windows from f5d7b9a (Actions 15:10 UTC+0), Mac by hand the same day
   after-filtration numbers empty. Status.gs now wraps `config_`: if `filSheet` is set, `filSheetGp` is empty and `filTabGp` differs
   from `filTab`, the GP tab is read from the same sheet (as Egypt AI & IoT, where both point to one sheet). Checked: Deep Tech
   matching sure 5 of 6 teams, ideaToCheck 1.
+- Same night (web, commit below): Deep Tech `labels` = Egypt AI & IoT list (note: no card uses `labels` yet, in either project);
+  "1 team / N teams" wording in the first-N-days sentences (home, project, infographic, last-year chart, insight);
+  "STEM pass rate" says "No school teams yet" instead of "—%". Backend Status.gs `sameOrgName_` (one university typed two
+  ways) is saved in HEAD only; deploy a new version to make the web app use it.

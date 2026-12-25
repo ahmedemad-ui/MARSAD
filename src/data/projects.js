@@ -26,7 +26,7 @@ export const PROJECTS = [
     tracks: ['Graduation Projects', 'STEM'], levels: true, kitPlan: true,
     target: { range: { GP: [250, 300], STEM: [200, 250] } },
     lastYear: { total: 473, byLevel: { GP: 245, STEM: 228 } },
-    labels: null // fixed list still to agree (merge duplicates)
+    labels: ['HealthTech', 'AgriTech', 'Smart Cities & Transport', 'Energy & Environment', 'EdTech', 'Industrial & Safety', 'FinTech', 'Networks & Communications'] // same as Egypt AI & IoT (Ahmed, Dec 25)
   },
   {
     id: 'fanni', name: 'Fanni Mobtaker', short: 'Fanni Mobtaker', logo: 'fanni.png', kind: 'ideas', region: 'EG',

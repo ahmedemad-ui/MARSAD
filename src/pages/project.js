@@ -546,7 +546,7 @@ export function renderProject(root, id) {
         body: `<table class="lyt"><thead><tr><th></th><th>This year (teams)</th><th>Last year (teams)</th><th>Difference</th></tr></thead><tbody>
           ${row('All teams', v, sd.at.all)}${m.byLevel ? row(LEVEL_NAMES.GP, gp, sd.at.GP) + row(LEVEL_NAMES.STEM, st, sd.at.STEM) : ''}</tbody></table>
           `,
-        take: `Our first ${num(sd.day)} days of registration brought ${num(v)} teams in total; last year's first ${num(sd.day)} days brought ${num(sd.at.all)} teams.`,
+        take: `Our first ${num(sd.day)} days of registration brought ${num(v)} ${v === 1 ? 'team' : 'teams'} in total; last year's first ${num(sd.day)} days brought ${num(sd.at.all)} ${sd.at.all === 1 ? 'team' : 'teams'}.`,
         info: `Day 1 = the day registration opened (Settings, or the first registration). Last year = the 2025-2026 tab of the same sheets, from its first registration (${sd.openedText}) to its last (${sd.closedText}), with test rows and repeated teams removed the same way as this year.${sd.laterRows ? ` ${num(sd.laterRows)} rows sent on last year's form this season are not counted.` : ''}`,
         note: NOTES.vsLast(m) }));
     }
@@ -780,7 +780,7 @@ export function renderProject(root, id) {
     const best = govRate[0], worst = govRate[govRate.length - 1];
     const summary = qcard({ q: p.flex ? 'Filtration in short' : 'What changed after filtration?', cls: 'wide', desc: p.flex ? `Summary of filtration impact across ${p.flex.who} and ${PWS}.` : 'Summary of filtration impact across teams, levels, and governorates.',
       body: `<ul class="list"><li><span>Passed filtration</span><b>${num(a.teams)} of ${num(b.teams)} · ${m.passRate}%</b></li>
-        ${lvRate('GP') != null ? `<li><span>GP pass rate</span><b>${lvRate('GP')}%</b></li><li><span>STEM pass rate</span><b>${lvRate('STEM') ?? '—'}%</b></li>` : ''}
+        ${lvRate('GP') != null ? `<li><span>GP pass rate</span><b>${lvRate('GP')}%</b></li><li><span>STEM pass rate</span><b>${lvRate('STEM') == null ? 'No school teams yet' : lvRate('STEM') + '%'}</b></li>` : ''}
         ${best ? `<li><span>${cap(PW)} with the highest pass rate (3+ ${W})</span><b>${esc(best[0])} · ${best[1]}%</b></li>` : ''}
         ${worst && worst !== best ? `<li><span>${cap(PW)} with the lowest pass rate (3+ ${W})</span><b>${esc(worst[0])} · ${worst[1]}%</b></li>` : ''}</ul>`,
       info: af && !data.matching ? 'Computed live by MARSAD automated filtration rules directly on the registration sheet.' : 'Registered = unique registrations. Left after filtration = matched in the after-filtration sheet.',

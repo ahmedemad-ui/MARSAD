@@ -237,7 +237,7 @@ export const NOTES = {
     const sd = m.sd; if (!sd) return null;
     const d = m.v - sd.at.all;
     return { miss: d >= 0 ? `No gap with last year: ${n(m.v)} teams in our first ${n(sd.day)} days of registration, ${n(d)} teams more than the ${n(sd.at.all)} teams of last year's first ${n(sd.day)} days.` : `${n(m.v)} teams in our first ${n(sd.day)} days of registration vs ${n(sd.at.all)} teams in last year's first ${n(sd.day)} days: ${n(-d)} teams to catch up.`,
-      means: `Last year's first ${n(sd.day)} days brought ${n(sd.at.all)} teams and most teams registered later, so keep the weekly outreach going to reach the target.`,
+      means: `Last year's first ${n(sd.day)} days brought ${n(sd.at.all)} ${sd.at.all === 1 ? 'team' : 'teams'} and most teams registered later, so keep the weekly outreach going to reach the target.`,
       todo: 'Keep contacting schools and universities every week; last year most teams registered in the late weeks.' };
   },
   filtration(m) {

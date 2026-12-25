@@ -44,7 +44,7 @@ export function renderHome(root) {
         ${r.linked ? `<span class="big">${num(r.v)}</span>
         <span class="of">${r.p.kind === 'robotics' ? 'paid teams' : 'teams registered'}${r.target ? ` · ${pct(r.v, r.target)}% of the target (${num(r.target)} ${r.p.kind === 'robotics' ? 'paid teams' : 'teams'})` : ''}</span>
         ${r.target ? bar(r.v, r.target, null) : ''}
-        ${r.sd ? `<span class="of ex">${num(r.v)} teams registered in the first ${num(r.sd.day)} days of registration. Last year's first ${num(r.sd.day)} days: ${num(r.sd.at.all)} teams${r.v - r.sd.at.all > 0 ? `, so ${num(r.v - r.sd.at.all)} more teams this year` : ''}. The bar is full at the minimum target (${num(r.target)} teams).</span>` : ''}
+        ${r.sd ? `<span class="of ex">${num(r.v)} ${r.v === 1 ? 'team' : 'teams'} registered in the first ${num(r.sd.day)} days of registration. Last year's first ${num(r.sd.day)} days: ${num(r.sd.at.all)} ${r.sd.at.all === 1 ? 'team' : 'teams'}${r.v - r.sd.at.all > 0 ? `, so ${num(r.v - r.sd.at.all)} more ${r.v - r.sd.at.all === 1 ? 'team' : 'teams'} this year` : ''}. The bar is full at the minimum target (${num(r.target)} teams).</span>` : ''}
         ${r.p.kind === 'robotics' && r.s.pending ? `<span class="wk warnt">+${num(r.s.pending)} ${r.s.pending === 1 ? 'team' : 'teams'} registered but not paid yet</span>` : ''}` : `<span class="big dim">—</span>
         <span class="of">${r.p.autoSheet ? 'Registration is open. No teams yet.' : 'Registration sheet not connected yet'}</span>`}
         ${(w => w ? `<span class="wk">+${num(w)} ${w === 1 ? 'team' : 'teams'} in the last 7 days, today included</span>` : '')(r.s.byDay ? daysSinceOpen(r.p, r.s).slice(-7).reduce((t, d) => t + d[1], 0) : (r.s.weekNew || 0))}

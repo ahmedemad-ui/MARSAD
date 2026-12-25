@@ -364,7 +364,7 @@ export function infographic(p, data, who = '', month = '') {
     const P = m.range.parts;
     const take = m.v >= m.range.low
       ? `Reached the minimum target (${num(m.v)} teams) in the first ${dd} days — ${dly >= 0 ? `+${num(dly)}` : num(dly)} vs last year's first ${dd} days.`
-      : `${num(m.v)} teams in the first ${dd} days (${pct(m.v, m.range.low)}% of minimum target); last year had ${num(sd.at.all)} in its first ${dd} days.`;
+      : `${num(m.v)} teams in the first ${dd} days (${pct(m.v, m.range.low)}% of minimum target); last year had ${num(sd.at.all)} ${sd.at.all === 1 ? 'team' : 'teams'} in its first ${dd} days.`;
     out.push(chart('How close are we to the target?',
       `A full bar = each row's minimum target. Coloured bar = this year's first ${dd} days; grey bar = last year's first ${dd} days on the same scale.`,
       row('All teams', m.v, m.range.low, m.range.high, sd.at.all, C.all) + row(LEVEL_NAMES.GP, gpN, P.GP[0], P.GP[1], sd.at.GP, C.gp) + row(LEVEL_NAMES.STEM, stN, P.STEM[0], P.STEM[1], sd.at.STEM, C.stem),

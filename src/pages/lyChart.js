@@ -42,5 +42,5 @@ export function lyLines(sd, { word = 'teams' } = {}) {
 export function lyLinesText(sd, v) {
   if (!sd) return '';
   const d = v - sd.at.all, open = sd.days[0] ? new Date(sd.days[0][0] + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-  return `Day 1 is the day registration opened (this year ${open}; last year ${sd.openedText}, its first registration). Our first ${num(sd.day)} days of registration brought ${num(v)} teams in total; last year's first ${num(sd.day)} days brought ${num(sd.at.all)} teams, so ${d >= 0 ? `${num(d)} teams more this year` : `${num(-d)} teams fewer this year`}. Test rows and repeated teams are removed in both years.`;
+  return `Day 1 is the day registration opened (this year ${open}; last year ${sd.openedText}, its first registration). Our first ${num(sd.day)} days of registration brought ${num(v)} ${v === 1 ? 'team' : 'teams'} in total; last year's first ${num(sd.day)} days brought ${num(sd.at.all)} ${sd.at.all === 1 ? 'team' : 'teams'}, so ${d >= 0 ? `${num(d)} ${d === 1 ? 'team' : 'teams'} more this year` : `${num(-d)} ${d === -1 ? 'team' : 'teams'} fewer this year`}. Test rows and repeated teams are removed in both years.`;
 }
