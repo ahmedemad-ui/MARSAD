@@ -143,33 +143,29 @@ export function setViewAs(v) {
   dispatchEvent(new Event('marsad:view'));
 }
 
-// Refresh: the backend reads every sheet again in the background; the page keeps the saved numbers and then loads the new ones.
+// Refresh: the backend filters and rereads the open projects; the page keeps the saved numbers and then loads the new ones.
 export async function refreshAll() {
   emitSync('syncing', 'Reading sheets…');
-  try {
-    let res = null;
-    if (!isDemo()) res = await call('refresh');
-    if (res && res.queued) {
-      // The backend answers at once and reads the sheets in the background; the saved numbers stay on screen.
-      // Ask every 5 seconds (up to 3 minutes) until that background run has finished, then show the new numbers.
-      const pressed = Date.parse(res.at) || Date.now(), until = Date.now() + 180000;
+  const pressed = Date.now();
+  let res = null;
+  if (!isDemo()) {
+    // The backend filters and rereads the open projects (usually 10 to 20 seconds) and overwrites its saved copy.
+    // The numbers on screen stay. If the answer is late or lost (a phone on a weak network), no error is shown:
+    // the page asks every 5 seconds (up to 3 minutes) until the new numbers are saved, then shows them.
+    try { res = await Promise.race([call('refresh'), new Promise(r => setTimeout(() => r(null), 40000))]); } catch { res = null; }
+    if (!res || !res.at) {
+      const until = Date.now() + 180000;
       while (Date.now() < until) {
         await new Promise(r => setTimeout(r, 5000));
         let d = null; try { d = await call('summary', { fresh: false }); } catch { continue; }
-        if (d && d.lastRefresh && Date.parse(d.lastRefresh) > pressed) { noteRefresh(d.lastRefresh, d.lastRefreshBy); res.at = d.lastRefresh; break; }
+        if (d && d.lastRefresh && Date.parse(d.lastRefresh) > pressed) { res = { at: d.lastRefresh, by: d.lastRefreshBy }; break; }
       }
-      memo.clear();
-    } else {
-      memo.clear();
-      try { Object.keys(localStorage).filter(k => k.startsWith(SWR_PRE)).forEach(k => localStorage.removeItem(k)); } catch {}
     }
-    await new Promise(r => { const done = () => { removeEventListener('marsad:loaded', done); r(); }; addEventListener('marsad:loaded', done); setTimeout(done, 25000); dispatchEvent(new Event('marsad:reload')); });
-    emitSync('ok');
-    return { at: (res && res.at) || new Date().toISOString(), by: 'button' };
-  } catch (e) {
-    emitSync('error', e.message || 'Refresh failed');
-    throw e;
   }
+  memo.clear(); // the saved copy in this browser stays, so the page redraws at once and then takes the new numbers
+  await new Promise(r => { const done = () => { removeEventListener('marsad:loaded', done); r(); }; addEventListener('marsad:loaded', done); setTimeout(done, 25000); dispatchEvent(new Event('marsad:reload')); });
+  emitSync('ok');
+  return { at: (res && res.at) || new Date().toISOString(), by: (res && res.by) || 'button' };
 }
 export async function draftReply(id, msg) { if (isDemo()) return { sure: false, why: 'Preview', subject: 'Re: your message', body: 'Hi,\n\nThank you for your message.\n\nBest regards' }; return (await call('draftReply', { id, msg })).draft; }
 export async function sendReply(id, msg, subject, body) { if (isDemo()) return { ok: true }; return call('sendReply', { id, msg, subject, body }); }

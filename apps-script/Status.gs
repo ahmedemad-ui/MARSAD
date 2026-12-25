@@ -41,28 +41,16 @@ onlyOpen_ = function (map, user) {
 };
 
 // ---------- Refresh data, fast (Ahmed, Dec 25) ----------
-// The button used to redo the filtration of every open project and then drop every saved copy, so the phone waited
-// one to two minutes and often gave up ("Load failed"). Now the button answers at once and the page keeps showing the
-// saved numbers; a background run a moment later does the same work (filtration, then reading every open project's
-// sheets again) and overwrites the saved copies, never emptying them first. The page asks every few seconds and shows
-// the new numbers as soon as that run has finished. The automatic refresh every 15 minutes is unchanged.
-refreshAll_ = function (user) {
-  var queued = false;
-  try {
-    if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'refreshFilterBg'; })) {
-      ScriptApp.newTrigger('refreshFilterBg').timeBased().after(1000).create();
-    }
-    queued = true;
-  } catch (e) {}
-  if (!queued) { // no background run possible: drop the saved copies, as before, so the next load reads again
-    openIds_().forEach(function (id) { cacheDel_('proj:' + id); }); cacheDel_('summary');
-  }
-  return { ok: true, filtered: 0, busy: false, queued: queued, at: new Date().toISOString(), by: 'button' };
-};
-function refreshFilterBg() {
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'refreshFilterBg') ScriptApp.deleteTrigger(t); });
+// The button used to redo the filtration and then drop every saved copy, so the next page load had to read every
+// project's sheets again (one to two minutes) and phones often gave up with "Load failed". Now the button does the
+// filtration and rereads only the open projects, overwriting the saved copies (never emptying them first), so any page
+// opened meanwhile still loads at once. If the automatic refresh is filtering right now, this press only rereads.
+// The page never waits for an error: if this answer is late or lost, it keeps the numbers on screen and shows the new
+// ones as soon as they are saved.
+refreshAll_ = function (user) { return refreshRun_('button'); };
+function refreshRun_(by) {
   var ids = openIds_(), lock = LockService.getScriptLock();
-  if (lock.tryLock(30000)) { // the automatic refresh may be filtering right now: then it does the filtration and this run only rereads
+  if (lock.tryLock(5000)) {
     try {
       var owner = { email: Session.getEffectiveUser().getEmail(), owner: true, admin: true };
       ids.forEach(function (id) {
@@ -71,7 +59,13 @@ function refreshFilterBg() {
     } finally { lock.releaseLock(); }
   }
   ids.forEach(function (id) { try { project_(id, true); } catch (e) {} });
-  summary_(true);
-  try { PropertiesService.getScriptProperties().setProperties({ LAST_REFRESH: new Date().toISOString(), LAST_REFRESH_BY: 'button' }); } catch (e) {}
-  return ids.length;
+  try { summary_(true); } catch (e) {}
+  var at = new Date().toISOString();
+  try { PropertiesService.getScriptProperties().setProperties({ LAST_REFRESH: at, LAST_REFRESH_BY: by }); } catch (e) {}
+  return { ok: true, filtered: ids.length, busy: false, at: at, by: by };
+}
+// Left from an earlier version of the button: a background run that may still be queued.
+function refreshFilterBg() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'refreshFilterBg') ScriptApp.deleteTrigger(t); });
+  return refreshRun_('button');
 }

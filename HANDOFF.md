@@ -495,10 +495,10 @@ Live: web + Windows from f5d7b9a (Actions 15:10 UTC+0), Mac by hand the same day
 - Version 42 (12:52) had the link in the preset for one minute; 43 removed it.
 - Web (main 085496f): reading actions (summary, project, analysis, me, logos) are asked again twice (after 5 s and 15 s) when the connection drops, because Refresh data can take ~1 minute while the server reads every sheet.
 
-## Dec 25 — fast Refresh data (backend Version 46, rollback 43)
-- The button no longer filters and rereads while the page waits (was 50 s–2 min, phones showed "Load failed").
-- Backend `refreshAll_` (Status.gs) only queues `refreshFilterBg` (time trigger, ~1 s–1 min later) and answers at once.
-  `refreshFilterBg`: filtration for every open project (skipped if the auto refresh holds the lock), then `project_(id, true)`
-  for each open project, `summary_(true)`, then LAST_REFRESH (by: button). Saved copies are overwritten, never emptied.
-- Web `refreshAll()` (src/lib/api.js): if the answer says `queued`, keeps the numbers on screen, asks `summary` every 5 s
-  (up to 3 min) until `lastRefresh` is newer than the press, then reloads from the backend copy.
+## Dec 25 — fast Refresh data (backend Version 47, rollback 43)
+- Before: the button filtered, then emptied every saved copy, so the next load reread every project (1–2 min) and phones showed "Load failed".
+- Backend `refreshAll_` → `refreshRun_('button')` (Status.gs): filtration for each open project (skipped if the auto refresh
+  holds the lock), then `project_(id, true)` for open projects only, `summary_(true)`, LAST_REFRESH. Copies are overwritten, never emptied.
+  `refreshFilterBg` only exists for a trigger queued by the short-lived Version 46.
+- Web `refreshAll()` (src/lib/api.js): numbers stay on screen; waits up to 40 s for the answer; if late or lost, no error:
+  asks `summary` every 5 s (up to 3 min) until `lastRefresh` is newer than the press, then redraws.
