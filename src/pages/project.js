@@ -742,8 +742,8 @@ export function renderProject(root, id) {
     const m = metrics(p, data), af = data.autoFiltration, sFil = getSettings(p.id).filSheet || '';
     const genCard = hasAutoFil && !me.viewer ? sheetCard() : '';
 
-    // The rules open with a tap (Ahmed, Dec 23). Egypt AI & IoT keeps its card; Deep Tech opens with a tap too (Ahmed, Dec 25).
-    const rulesBody = () => (p.target?.range && p.id !== 'deeptech' ? filterRules(p, af) : `<details class="fil-how"${rulesOpen ? ' open' : ''}><summary>Show the rules</summary>${filterRules(p, af)}</details>`);
+    // The rules open with a tap in every project (Ahmed, Dec 23; Egypt AI & IoT and Deep Tech too, Dec 25).
+    const rulesBody = () => (`<details class="fil-how"${rulesOpen ? ' open' : ''}><summary>Show the rules</summary>${filterRules(p, af)}</details>`);
     if (m.approved == null && !af) {
       return `<div class="grid q-grid">${qcard({ q: 'What changed after filtration?', desc: p.flex ? `For every block, how many are left after filtration, out of how many registered: ${p.flex.who}, girls and boys, ${PWS}, duplicates removed.` : 'For every block, how many are left after filtration, out of how many registered: teams, girls and boys, governorates, GP and STEM, duplicates removed.', cls: 'wide',
         body: '<p class="ph">Add the after-filtration sheet link in Settings, or generate the filtration sheet below.</p>', note: NOTES.filtration(m) })}${hasAutoFil ? qcard({ q: 'How we filter', cls: 'wide', desc: 'The rules MARSAD uses for this project.', body: rulesBody() }) : ''}${genCard}</div>`;
