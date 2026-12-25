@@ -91,3 +91,14 @@ function refreshFilterBg() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'refreshFilterBg') ScriptApp.deleteTrigger(t); });
   return refreshRun_('button');
 }
+
+// ---------- One filtration sheet for both levels (Dec 25) ----------
+// A filtration sheet made for GP and STEM has both tabs in one sheet. Settings can end up holding its link only as the
+// STEM sheet (Deep Tech: no school had registered yet, so the STEM tab was not there and nothing after filtration showed).
+// Then the GP tab is read from that same sheet, as in Egypt AI & IoT.
+var configMainOneSheet_ = config_;
+config_ = function (id) {
+  var c = configMainOneSheet_(id);
+  if (c && c.filSheet && !c.filSheetGp && c.filTabGp && c.filTabGp !== c.filTab) c.filSheetGp = c.filSheet;
+  return c;
+};

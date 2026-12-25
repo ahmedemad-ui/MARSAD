@@ -505,3 +505,10 @@ Live: web + Windows from f5d7b9a (Actions 15:10 UTC+0), Mac by hand the same day
 - Web `refreshAll()` (src/lib/api.js): numbers stay on screen; waits up to 40 s for the answer; if late or lost, no error:
   asks `summary` every 5 s (up to 3 min) until `lastRefresh` is newer than the press, then redraws.
 - Versions 44–48 were steps on the way (fingerprints, background trigger); `refreshFilterBg` only remains for a stray trigger.
+
+## Dec 25 night — Deep Tech after filtration (backend Version 50, rollback 49)
+- Deep Tech's Settings held the filtration sheet only as `filSheet` (STEM) with `filTab` "After filtration - STEM", which does not
+  exist yet (no school registered), and no `filSheetGp` → `filtered` null → "What changed after filtration?", infographic and
+  after-filtration numbers empty. Status.gs now wraps `config_`: if `filSheet` is set, `filSheetGp` is empty and `filTabGp` differs
+  from `filTab`, the GP tab is read from the same sheet (as Egypt AI & IoT, where both point to one sheet). Checked: Deep Tech
+  matching sure 5 of 6 teams, ideaToCheck 1.
