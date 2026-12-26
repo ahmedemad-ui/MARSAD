@@ -77,7 +77,7 @@ button:hover{background:#4A31BD}button:focus-visible{outline:3px solid #CFC5FF;o
   function el(tag, text, cls) { var e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; return e; }
   function end(k) { var x = END[k] || END.unknown; m.textContent = ''; var d = el('div', '', 'end'), h = el('h1', x[0]), p = el('p', x[1]); h.appendChild(el('span', x[2], 'en')); p.appendChild(el('span', x[3], 'en')); d.appendChild(h); d.appendChild(p); m.appendChild(d); }
   function call(b) { return fetch(API, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(b) }).then(function (r) { return r.json(); }).then(function (r) { if (!r.ok) throw new Error(r.error); return r; }); }
-  function digits(v) { return v.replace(/[\u0660-\u0669]/g, function (d) { return d.charCodeAt(0) - 0x660; }).replace(/[\u06F0-\u06F9]/g, function (d) { return d.charCodeAt(0) - 0x6F0; }).replace(/[\s.\-]/g, ''); }
+  function digits(v) { return v.replace(/[\u0660-\u0669]/g, function (d) { return d.charCodeAt(0) - 0x660; }).replace(/[\u06F0-\u06F9]/g, function (d) { return d.charCodeAt(0) - 0x6F0; }).replace(/[\s.\-\u200B-\u200F\u202A-\u202E\u2066-\u2069\u061C\uFEFF]/g, ''); }
   function open_(r) {
     m.textContent = ''; m.appendChild(document.getElementById('form').content.cloneNode(true));
     var $ = function (i) { return document.getElementById(i); }, f = m.querySelector('form'), btn = m.querySelector('button');
