@@ -8,7 +8,7 @@ import { session } from '../lib/auth.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num, loader } from './ui.js';
 import { PROJECTS } from '../data/projects.js';
 import { logoImg } from '../lib/logos.js';
-import { homeName, decisionsOf, sameDay, pct, daysSinceOpen } from '../lib/insight.js';
+import { homeName, decisionsOf, highlightsOf, sameDay, pct, daysSinceOpen } from '../lib/insight.js';
 
 export function renderHome(root) {
   root.innerHTML = topbar('home') + `<main class="page home">${loader()}</main>`;
@@ -34,7 +34,7 @@ export function renderHome(root) {
     const unlinked = live.filter(r => !r.linked);
     // "0 of 160 paid teams so far" / "57 of 450 teams registered": what the % counts, out of what.
     const regLine = r => `${num(r.v)} of ${num(r.target)} ${r.p.kind === 'robotics' ? 'paid teams so far' : 'teams registered'}`;
-    const decisions = decisionsOf(live);
+    const mgmt = !!m?.viewer, decisions = mgmt ? highlightsOf(live) : decisionsOf(live);
     const closing = live.filter(r => r.st.closes).sort((a, b) => a.st.closes.localeCompare(b.st.closes));
 
     const liveCard = r => `<a class="pcard live th-${r.p.theme}" href="#/p/${r.p.id}">
@@ -86,7 +86,8 @@ export function renderHome(root) {
 
       <h2 class="sec"><b>All projects together</b></h2>
       <div class="grid q-grid">
-        ${qcard({ q: 'This week\'s focus', desc: 'The 3 most urgent things to do now, picked from today\'s numbers.', body: decisions.length ? `<ol class="decisions">${decisions.map(d => `<li><a href="#/p/${d.id}">${esc(d.short)}</a> — ${esc(d.text)}</li>`).join('')}</ol>` : '<p class="ok">✓ Nothing urgent this week.</p>',
+        ${mgmt ? qcard({ q: 'This week\'s focus', desc: 'Where the open projects stand, compared with last year\'s first days of registration where last season\'s sheet is connected. Strongest results first.', body: decisions.length ? `<ol class="decisions">${decisions.map(d => `<li><a href="#/p/${d.id}">${esc(d.short)}</a> — ${esc(d.text)}</li>`).join('')}</ol>` : '<p class="ok">No open project with numbers yet.</p>',
+          info: 'This year vs last year = teams registered in the first N days since registration opened this year, against the first N days of last season (robotics: paid teams). Projects with no last-season sheet show their progress only.', cls: 'wide' }) : qcard({ q: 'This week\'s focus', desc: 'The 3 most urgent things to do now, picked from today\'s numbers.', body: decisions.length ? `<ol class="decisions">${decisions.map(d => `<li><a href="#/p/${d.id}">${esc(d.short)}</a> — ${esc(d.text)}</li>`).join('')}</ol>` : '<p class="ok">✓ Nothing urgent this week.</p>',
           info: 'Picked from the live numbers of the open projects, most urgent first: unanswered website messages, teams that have not paid, ideas to check, teams to check by hand, a track with room to grow, a quieter week, a sheet not connected, then the girls / boys balance.', cls: 'wide' })}
       </div>
       <div class="grid home-kpis">

@@ -101,6 +101,8 @@ export function wireTopbar(root) {
 // q: question title · desc: always-visible line · take: takeaway · info: how it is calculated (behind ⓘ) · body: the number/chart
 // note: { miss, means, todo } — a small sheet under the chart: what we're missing · what it means · what to do.
 export function qcard({ q, desc, take, info, body, note, cls = '' }) {
+  // Dec 26 (Ahmed): every card with horizontal bars takes the full width, one under the other.
+  if (/class="hbars/.test(body || '') && !/\bwide\b/.test(cls)) cls = (cls + ' wide').trim();
   return `<section class="qcard ${cls}">
     <header><h3>${esc(q)}</h3>${info ? `<button class="info" type="button" aria-label="How this is calculated" aria-expanded="false" data-info="${esc(info)}">i</button>` : ''}</header>
     <p class="desc">${esc(desc)}</p>

@@ -35,14 +35,30 @@ function groups(list, keyOf, labelOf = keyOf) {
 export const HIGH_DAY = { 'safe-ai': 10, deeptech: 10, 'iot-eg': 10, 'iot-ae': 10, 'seaperch-na': 3, 'seaperch-wa': 3, minesweepers: 3, 'metal-monsters': 3 };
 export const highDayOf = p => HIGH_DAY[p.id] || (/seaperch.*west\s*asia/i.test(p.name || '') ? 3 : null);
 
+// Dec 26 (Ahmed): one fixed number (10) is unfair; each competition gets its own, from its own last season.
+// The busiest 10% of last season's registration days: a high day = at least the smallest of them.
+export function lastYearHigh(p, data) {
+  const cum = data?.lastYearLive?.cum?.all;
+  if (!Array.isArray(cum) || cum.length < 7) return null;
+  const daily = cum.map((v, i) => Math.max(0, (+v || 0) - (i ? +cum[i - 1] || 0 : 0)));
+  if (!daily.some(Boolean)) return null;
+  const sorted = [...daily].sort((a, b) => b - a), top = Math.max(1, Math.ceil(sorted.length * 0.1));
+  return { need: Math.max(p.kind === 'robotics' ? 2 : 3, sorted[top - 1]), top, days: sorted.length };
+}
+
 export function highDays(p, data, days, m = {}, setNum = null) {
   const robo = p.kind === 'robotics';
   const floor = robo ? 2 : 3; // never call a 1-team day busy
-  if (!(+setNum > 0)) setNum = highDayOf(p);
+  // Order: a number written in Settings, then last season's busiest days, then Ahmed's Dec 13 number, then double the average.
+  const ly = +setNum > 0 ? null : lastYearHigh(p, data);
+  const basis = +setNum > 0 ? 'settings' : ly ? 'lastYear' : highDayOf(p) ? 'fixed' : 'avg';
+  if (!(+setNum > 0)) setNum = ly ? ly.need : highDayOf(p);
   const fromSettings = +setNum > 0;
   const total = days.reduce((s, d) => s + d[1], 0);
   const avg = days.length ? total / days.length : 0;
   const need = fromSettings ? Math.round(+setNum) : Math.max(floor, Math.ceil(2 * avg));
+  const unitW = robo ? 'paid teams' : 'teams';
+  const basisText = basis === 'lastYear' ? `last season's ${ly.top} busiest days (out of ${ly.days}) each had ${need} or more ${unitW}` : '';
   let teams = (data.lists?.teams || []).filter(t => t.paid !== false && t.date);
   if (p.id === 'iot-ae') teams = teams.map(t => ({ ...t, org: placeOrgName(t)?.name || '' }));
   const inWindow = new Set(days.map(d => d[0]));
@@ -109,5 +125,5 @@ export function highDays(p, data, days, m = {}, setNum = null) {
   const list = sorted.filter(([, v]) => v >= need).map(day);
   const busiest = !list.length && sorted[0] && sorted[0][1] >= floor ? day(sorted[0]) : null;
   const count = Object.fromEntries(days);
-  return { why: date => reasonsOf(date, count[date] || 0), isHigh: date => (count[date] || 0) >= need, list, busiest, avg: Math.round(avg * 10) / 10, need, fromSettings, hasDetails: teams.some(t => t.org || t.supervisor || t.governorate || (p.flex && t.country)) };
+  return { why: date => reasonsOf(date, count[date] || 0), isHigh: date => (count[date] || 0) >= need, list, busiest, avg: Math.round(avg * 10) / 10, need, fromSettings, basis, basisText, hasDetails: teams.some(t => t.org || t.supervisor || t.governorate || (p.flex && t.country)) };
 }

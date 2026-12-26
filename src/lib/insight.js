@@ -351,6 +351,37 @@ export function decisionsOf(live) {
   return out.sort((a, b) => b.score - a.score).slice(0, 3);
 }
 
+// "This week's focus" for the management view (Ahmed, Dec 26): no to-dos. One line per open project: where it
+// stands and what the team is working on, and above all this year against last year, so success shows on the
+// first page. The comparison is always the total over the first N days since registration opened, each year.
+// Strongest results first; projects with no last-season sheet show their progress only. Never "behind" or "late".
+export function highlightsOf(live) {
+  const out = [], pl = (x, a, b) => fmt(x) + ' ' + (x === 1 ? a : b);
+  for (const r of live) {
+    const { p, s } = r, short = homeName(p), id = p.id;
+    if (!r.linked) continue;
+    const robo = p.kind === 'robotics', U = robo ? ['paid team', 'paid teams'] : ['team', 'teams'], tot = r.v || 0;
+    const work = s.ideaToCheck ? `the team is reviewing ${pl(s.ideaToCheck, 'idea', 'ideas')} in filtration`
+      : robo && s.pending ? `the team is following up on payment with ${pl(s.pending, 'team', 'teams')} that registered`
+      : s.toCheck ? `the team is checking ${pl(s.toCheck, 'team', 'teams')} in the filtration sheet`
+      : s.weekNew ? `${pl(s.weekNew, 'new ' + U[0], 'new ' + U[1])} joined in the last 7 days` : 'registration is open';
+    const sd = r.sd;
+    // Last season's sheet counts every registration, so robotics (paid teams this year) shows progress only.
+    if (sd && !robo && sd.day >= 1) {
+      const ly = sd.at.all, d = sd.day, days = d === 1 ? 'first day' : `first ${fmt(d)} days`;
+      const diff = tot - ly, up = ly ? Math.round(diff / ly * 100) : null;
+      const lead = diff > 0 ? (up != null && up >= 10 ? ` (+${fmt(up)}%)` : '') : '';
+      const text = diff >= 0
+        ? `${pl(tot, U[0], U[1])} in the ${days} of registration, vs ${pl(ly, U[0], U[1])} in last year's ${days}${lead}; ${work}.`
+        : `${pl(tot, U[0], U[1])} in the ${days} of registration; last year's ${days} brought ${pl(ly, U[0], U[1])}, and ${work}.`;
+      out.push({ id, short, text, score: 200 + (ly ? Math.min(diff / ly, 20) : diff > 0 ? 5 : 0) * 10 });
+    } else {
+      out.push({ id, short, text: `${pl(tot, U[0], U[1])} ${robo ? 'so far' : 'registered so far'}; ${work}.`, score: 100 + Math.min(tot, 999) / 10 });
+    }
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, 3);
+}
+
 /** Governorate rows (total, GP, STEM), biggest first; teams with no clear governorate come last as 'Needs review'. */
 export function govRows(list = [], limit = 30) {
   const by = {}, unk = { n: 0, GP: 0, STEM: 0 };
