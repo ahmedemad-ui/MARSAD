@@ -516,3 +516,10 @@ Live: web + Windows from f5d7b9a (Actions 15:10 UTC+0), Mac by hand the same day
   "1 team / N teams" wording in the first-N-days sentences (home, project, infographic, last-year chart, insight);
   "STEM pass rate" says "No school teams yet" instead of "—%". Backend Status.gs `sameOrgName_` (one university typed two
   ways) is saved in HEAD only; deploy a new version to make the web app use it.
+
+## Dec 26 — backend V51 + V52, infographic order and colours (rollback 50)
+- V51: `sameOrgName_` in Status.gs (one university written two ways counts once, Deep Tech + Egypt AI & IoT).
+- V52: new file `Wording.gs` (loads last): harsh-word filter adds only/fewer/slow/risk; data-engine analysis drops "% of the target" when a first-N-days comparison exists, drops "N more teams are needed", says "Last season brought N teams in total" instead of "Last year closed at".
+- Web: infographic in every project = round charts first, then the day chart, then the horizontal bars (top days, target, last year, places, universities/schools); one colour per bar chart (violet), Registered violet, last year light violet, no grey. Overview: universities and schools bars both violet.
+- Web: saved copy older than 20 min is faded with "Updating the numbers…"; unpaid line has no "+"; season total says robotics count paid teams; voice facts compare first N days, not half the target.
+- Live editing now works from the cloud browser (signed in as ahmed.emad@gie.xyz): typing into Monaco with browser_type (fill) keeps the code as typed.

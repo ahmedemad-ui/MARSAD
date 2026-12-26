@@ -6,7 +6,7 @@
 // filled from the data engine (pmpFallbackAnalysis_), which is built from the same numbers.
 var EG_GOVS_ = 27;
 // Harsh words management should never read; a line with one is dropped and the data engine tops the section up.
-var AI_HARSH_ = /\b(behind|lagging|late|falling|fell|dropped|weak\w*|poor\w*|fail\w*|scandal|disappoint\w*|alarming|critical\w*|only|fewer|slow\w*|risk\w*)\b/i;
+var AI_HARSH_ = /\b(behind|lagging|late|falling|fell|dropped|weak\w*|poor\w*|fail\w*|scandal|disappoint\w*|alarming|critical\w*)\b/i;
 var AI_FILLER_ = /responsiveness|synerg|robust|leverag|ecosystem|footprint|holistic|world[- ]class|best[- ]in[- ]class|best practice|impressive|excellent|outstanding|remarkable|strong foundation|solid foundation|baseline|s-curve|stakeholder engagement|brand (awareness|visibility)|thought leader|game[- ]chang|cutting[- ]edge|innovative spirit|vibrant|dynamic|commitment to|passion|social media|marketing campaign|influencer|ambassador|alumni|testimonial|media coverage|press|newsletter/i;
 function pct_(a, b) { return b ? Math.round(a / b * 100) : null; }
 function topOf_(obj, skip) {
@@ -99,17 +99,18 @@ function pmpFallbackAnalysis_(f) {
   var n = function (x) { return Number(x || 0).toLocaleString('en-US'); };
   var S = [], L = [], W = [], F = [], G = [], robo = f.kind !== 'ideas';
   var top = (f.tracks || [])[0], low = (f.levels || []).slice().sort(function (a, b) { return a.pctOfLow - b.pctOfLow; })[0];
-  if (f.target && f.teams && f.lastYearSameDay == null) S.push(n(f.teams) + ' teams so far, ' + f.pctOfTarget + '% of the ' + n(f.target) + ' target.');
+  if (f.target && f.teams) S.push(n(f.teams) + ' teams so far, ' + f.pctOfTarget + '% of the ' + n(f.target) + ' target.');
   if (f.newThisWeek && f.newWeekBefore != null) S.push(n(f.newThisWeek) + ' new teams in the last 7 days, against ' + n(f.newWeekBefore) + ' in the 7 days before.');
   if (top && f.tracks.length > 1) S.push('"' + top.name + '" leads with ' + n(top.teams) + ' teams (' + top.sharePct + '% of all teams).');
   (f.levels || []).forEach(function (l) { if (l.teams >= l.targetLow) S.push(l.level + ' has ' + n(l.teams) + ' teams and passed its minimum target of ' + n(l.targetLow) + '.'); });
   if (f.girlsPct != null) S.push('Girls are ' + f.girlsPct + '% of members (' + n(f.girls) + ' of ' + n(f.girls + f.boys) + ').');
   if (f.approved != null && f.approved > 0) S.push(n(f.approved) + ' of ' + n(f.teams) + ' teams are approved (' + f.approvalRatePct + '%).');
   if (f.lastYearSameDay != null) L.push('In the first ' + n(f.dayOfSeason) + ' days of registration: ' + n(f.teams) + ' teams this season, against ' + n(f.lastYearSameDay) + ' teams in the first ' + n(f.dayOfSeason) + ' days of last season.');
-  else if (f.lastYear) L.push('Last season brought ' + n(f.lastYear) + ' teams in total; this season has ' + n(f.teams) + ' teams so far.');
+  else if (f.lastYear) L.push('Last year closed at ' + n(f.lastYear) + ' teams; this season is at ' + n(f.teams) + ' (' + f.pctOfLastYear + '% of last year so far).');
   if (f.members) L.push(n(f.members) + ' student members registered so far, ' + f.membersPerTeam + ' per team on average.');
   if (f.governoratesWithTeams) L.push('Teams come from ' + f.governoratesWithTeams + ' of Egypt\'s ' + f.egyptGovernorates + ' governorates.');
   if (robo && f.registeredNotPaid) W.push(n(f.registeredNotPaid) + ' registered ' + (f.registeredNotPaid === 1 ? 'team has' : 'teams have') + ' not paid yet' + (f.teams ? '; ' + f.paidSharePct + '% of ' + n(f.registeredAll) + ' registrations are paid.' : ', so the paid count is still 0.'));
+  if (f.target && f.pctOfTarget < 50) W.push(n(f.teamsStillNeeded) + ' more teams are needed to reach the ' + n(f.target) + ' target.');
   if (low && low.teams < low.targetLow) W.push(low.level + ' has the most room to grow: ' + n(low.teams) + ' teams so far, toward a minimum target of ' + n(low.targetLow) + '.');
   if (f.weekChange < 0) W.push(n(f.newThisWeek) + ' new teams in the last 7 days, after ' + n(f.newWeekBefore) + ' in the 7 days before: a good week for reminders.');
   if (f.top3GovernoratesSharePct >= 60 && f.teams >= 10) W.push(f.top3GovernoratesSharePct + '% of teams come from 3 governorates, led by ' + f.topGovernorates[0].name + ' (' + n(f.topGovernorates[0].teams) + ').');
@@ -132,7 +133,7 @@ function pmpFallbackAnalysis_(f) {
 }
 function emptyAnalysis_(id, c, why) {
   var n = function (x) { return Number(x || 0).toLocaleString('en-US'); }, t = s_target_(c);
-  return { headline: (NAMES[id] || id) + ': ' + why, strengths: [], legacy: c.lastYear ? ['Last season brought ' + n(c.lastYear) + ' teams in total' + (t ? '; the target this season is ' + n(t) + ' teams.' : '.')] : [],
+  return { headline: (NAMES[id] || id) + ': ' + why, strengths: [], legacy: c.lastYear ? ['Last year closed at ' + n(c.lastYear) + ' teams' + (t ? '; the target this season is ' + n(t) + '.' : '.')] : [],
     weaknesses: [], fix: [why === 'registration sheet not connected yet' ? 'Add the registration sheet link in Settings; the analysis starts from its numbers.' : 'The analysis starts when the first team registers.'], grow: [],
     fallback: true, empty: true, at: new Date().toISOString(), teams: 0 };
 }
