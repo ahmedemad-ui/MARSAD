@@ -523,3 +523,9 @@ Live: web + Windows from f5d7b9a (Actions 15:10 UTC+0), Mac by hand the same day
 - Web: infographic in every project = round charts first, then the day chart, then the horizontal bars (top days, target, last year, places, universities/schools); one colour per bar chart (violet), Registered violet, last year light violet, no grey. Overview: universities and schools bars both violet.
 - Web: saved copy older than 20 min is faded with "Updating the numbers…"; unpaid line has no "+"; season total says robotics count paid teams; voice facts compare first N days, not half the target.
 - Live editing now works from the cloud browser (signed in as ahmed.emad@gie.xyz): typing into Monaco with browser_type (fill) keeps the code as typed.
+
+## Dec 26 (evening) — 0.2.36
+- Every card whose body is horizontal bars (`hbars`) is full width (ui.js qcard), and the infographic's universities/schools cards stack one under the other.
+- High day threshold per project (lib/highDays.js): Settings number → last season's busiest 10% of days (from `lastYearLive.cum.all`) → fixed HIGH_DAY → double the average. Legend says the basis.
+- Home "This week's focus": Management view = `highlightsOf()` (insight.js): one line per open project, this year's first N days vs last year's first N days (non-robotics only; last season's sheet counts all registrations), plus what the team is working on; strongest = most extra teams; no % when last year's base < 10. Team view unchanged (`decisionsOf`).
+- "Values one row lower" in his Mac photos = camera angle, not a layout bug (verified on the live page).
