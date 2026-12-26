@@ -529,3 +529,8 @@ Live: web + Windows from f5d7b9a (Actions 15:10 UTC+0), Mac by hand the same day
 - High day threshold per project (lib/highDays.js): Settings number → last season's busiest 10% of days (from `lastYearLive.cum.all`) → fixed HIGH_DAY → double the average. Legend says the basis.
 - Home "This week's focus": Management view = `highlightsOf()` (insight.js): one line per open project, this year's first N days vs last year's first N days (non-robotics only; last season's sheet counts all registrations), plus what the team is working on; strongest = most extra teams; no % when last year's base < 10. Team view unchanged (`decisionsOf`).
 - "Values one row lower" in his Mac photos = camera angle, not a layout bug (verified on the live page).
+
+## Dec 26 (evening) — Refresh data speed (backend Version 54)
+- Cause: Refresh reread the open projects one after another (plus filtration in the same call): 39 s on V52, near the web's 40 s wait, so phones stayed on "Reading sheets and filtering…".
+- apps-script/FastRefresh.gs (loads last): filtration of changed projects runs right after in a one-off background trigger (refreshFilterBg); open projects are reread at the same time with UrlFetchApp.fetchAll to the web app's own URL (doPost action "fastOne", guarded by script property FAST_KEY). Falls back to one-by-one by itself.
+- Measured on the live web at phone width, 3 presses in a row: 27 s, 16 s, 17 s (server). Rollback: Version 53 (background filtration only) or 52 (original).
