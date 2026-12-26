@@ -451,7 +451,7 @@ export function infographic(p, data, who = '', month = '') {
     const teamsList = data.lists?.teams || [];
     const gpCard = orgInfographicCard(orgRanking(teamsList, 'GP'), 'GP', 'universities', C.v);
     const stemCard = orgInfographicCard(orgRanking(teamsList, 'STEM'), 'STEM', 'schools', C.v);
-    orgs.push(`<div class="grid2">${gpCard}${stemCard}</div>`);
+    orgs.push(gpCard, stemCard); // horizontal bars: one under the other, full width (Ahmed, Dec 26)
   }
 
   const row4 = [];
@@ -466,7 +466,7 @@ export function infographic(p, data, who = '', month = '') {
     rounds.push(...duo);
     if (data.noTeam != null && data.people > data.noTeam) { const inTeam = data.people - data.noTeam, z = Object.entries(teamSizes(TL)), b3 = TL.filter(t => t.people >= 3).length;
       rounds.push(chart('How many people are in a team, and how many on their own?', 'On their own = no team name in the sheet.', donutChart([{ l: 'In a team', v: inTeam, c: C.v }, { l: 'On their own', v: data.noTeam, c: TRACK_COLORS.blu }]), `${num(inTeam)} of ${num(data.people)} people are in a team. A team has ${(inTeam / m.v).toFixed(1)} people on average.`), chart('How many people are in each team?', 'How many teams have 1 person, 2 people, 3 people and so on.', columns(z.sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ l: k, v, c: C.v }))), `${num(b3)} of ${num(m.v)} teams (${pct(b3, m.v)}%) have 3 people or more.`)); }
-    if (p.id === 'iot-ae') { const c = tracksOf(p).filter(x => x.one !== 'startup').map(x => orgInfographicCard(placeOrgRanking(TL, x.key), x.key, x.one === 'university' ? 'universities' : 'schools', C.v, true)); orgs.push(`<div class="grid2">${c.join('')}</div>`); }
+    if (p.id === 'iot-ae') { const c = tracksOf(p).filter(x => x.one !== 'startup').map(x => orgInfographicCard(placeOrgRanking(TL, x.key), x.key, x.one === 'university' ? 'universities' : 'schools', C.v, true)); orgs.push(...c); }
   } else if (m.govs.length) {
     const g = m.govs.slice(0, 8), max = g[0][1];
     const lv = {};
