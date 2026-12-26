@@ -10,7 +10,7 @@ import { getSettings, setSettings } from '../lib/store.js';
 import {
   getProject, peekProject, peekFeedback, forget, getMe, peekMe, markKit, getReport, confirmMatch, makePdf,
   visibleProjects, saveKitPlan, savePipeline, saveInterested, createFiltrationSheet, endFilter, openFilter, filState, nasaPeople, teamsData, teamsTravel, feedback, setGov,
-  saveProjectSettings, getAnalysis, peekAnalysis, peekSummary, emitSync, exportSheet
+  saveProjectSettings, getAnalysis, peekAnalysis, peekSummary, emitSync, exportSheet, savedAge, markStale
 } from '../lib/api.js';
 import { topbar, wireTopbar, wireInfo, qcard, bar, esc, num, loader } from './ui.js';
 import { teamSizes, tracksOf, placeRows, monthsOf, firstMonth, bucketDays, endedSeason, withAllTracks, placesOf, realPlaces, cap, metrics, NOTES, beforeAfter, daysSinceOpen, todayIso, approvedOf, LEVEL_NAMES, speedOf, afterData, govRows, kitPlanRows, pct, genderPcts } from '../lib/insight.js';
@@ -1147,7 +1147,7 @@ export function renderProject(root, id) {
     draw();
   };
 
-  if (shown) apply(me, JSON.parse(JSON.stringify(shown)), true);
+  if (shown) { apply(me, JSON.parse(JSON.stringify(shown)), true); markStale(savedAge('p', id) > 20); }
   else if (st.key === 'soon') { noSheet = true; apply(me, {}, true); } // the opening day at once; the first team replaces it by itself
   emitSync('syncing');
   let loadErr = '';
@@ -1155,7 +1155,7 @@ export function renderProject(root, id) {
     setTimeout(() => dispatchEvent(new Event('marsad:loaded')));
     if (!alive) return;
     if (!visibleProjects(m).some(x => x.id === id)) { location.hash = '/'; return; }
-    loaded = true;
+    loaded = true; markStale(false);
     if (d) {
       apply(m, JSON.parse(JSON.stringify(d)));
       emitSync('ok');
@@ -1176,7 +1176,7 @@ export function renderProject(root, id) {
     if (document.hidden || document.querySelector('.drawer, .compose, .mail') || root.querySelector('#fil-st')?.textContent.endsWith('…')) return;
     getProject(id, false).then(d => { if (alive && d) apply(me, JSON.parse(JSON.stringify(d))); }).catch(() => {});
   }, 60000);
-  return () => { alive = false; clearInterval(tick); removeEventListener('marsad:drill', onDrill); document.removeEventListener('click', onDocClick); };
+  return () => { alive = false; markStale(false); clearInterval(tick); removeEventListener('marsad:drill', onDrill); document.removeEventListener('click', onDocClick); };
 }
 
 function toast(msg) {

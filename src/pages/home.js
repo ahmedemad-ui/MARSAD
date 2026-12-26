@@ -1,7 +1,7 @@
 // Home: the projects by country (open, opening, last edition, closed; most registrations first), then the four management questions.
 // No money on Home.
 import { REGIONS, lastEdition, sortProjects, statusOf, targetOf } from '../lib/status.js';
-import { getSummary, getReport, getMe, peekSummary, peekMe, visibleProjects, warm, emitSync } from '../lib/api.js';
+import { getSummary, getReport, getMe, peekSummary, peekMe, visibleProjects, warm, emitSync, savedAge, markStale } from '../lib/api.js';
 import { openCompose } from './mail.js';
 import { reportMessage } from '../lib/report.js';
 import { session } from '../lib/auth.js';
@@ -45,7 +45,7 @@ export function renderHome(root) {
         <span class="of">${r.p.kind === 'robotics' ? 'paid teams' : 'teams registered'}${r.target ? ` · ${pct(r.v, r.target)}% of the target (${num(r.target)} ${r.p.kind === 'robotics' ? 'paid teams' : 'teams'})` : ''}</span>
         ${r.target ? bar(r.v, r.target, null) : ''}
         ${r.sd ? `<span class="of ex">${num(r.v)} ${r.v === 1 ? 'team' : 'teams'} registered in the first ${num(r.sd.day)} days of registration. Last year's first ${num(r.sd.day)} days: ${num(r.sd.at.all)} ${r.sd.at.all === 1 ? 'team' : 'teams'}${r.v - r.sd.at.all > 0 ? `, so ${num(r.v - r.sd.at.all)} more ${r.v - r.sd.at.all === 1 ? 'team' : 'teams'} this year` : ''}. The bar is full at the minimum target (${num(r.target)} teams).</span>` : ''}
-        ${r.p.kind === 'robotics' && r.s.pending ? `<span class="wk warnt">+${num(r.s.pending)} ${r.s.pending === 1 ? 'team' : 'teams'} registered but not paid yet</span>` : ''}` : `<span class="big dim">—</span>
+        ${r.p.kind === 'robotics' && r.s.pending ? `<span class="wk warnt">${num(r.s.pending)} ${r.s.pending === 1 ? 'team' : 'teams'} registered, not paid yet</span>` : ''}` : `<span class="big dim">—</span>
         <span class="of">${r.p.autoSheet ? 'Registration is open. No teams yet.' : 'Registration sheet not connected yet'}</span>`}
         ${(w => w ? `<span class="wk">+${num(w)} ${w === 1 ? 'team' : 'teams'} in the last 7 days, today included</span>` : '')(r.s.byDay ? daysSinceOpen(r.p, r.s).slice(-7).reduce((t, d) => t + d[1], 0) : (r.s.weekNew || 0))}
       </a>`;
@@ -90,7 +90,7 @@ export function renderHome(root) {
           info: 'Picked from the live numbers of the open projects, most urgent first: unanswered website messages, teams that have not paid, ideas to check, teams to check by hand, a track with room to grow, a quieter week, a sheet not connected, then the girls / boys balance.', cls: 'wide' })}
       </div>
       <div class="grid home-kpis">
-        ${qcard({ q: 'How many joined this season?', desc: 'Teams registered so far this season, in all the projects open now.', body: `<span class="big">${num(season)}</span><span class="of">teams</span>`, take: (() => { const lk = live.filter(r => r.linked && r.target), tg = lk.reduce((t, r) => t + r.target, 0), got = lk.reduce((t, r) => t + r.v, 0);
+        ${qcard({ q: 'How many joined this season?', desc: 'Teams registered so far this season, in all the projects open now. Robotics projects count paid teams only.', body: `<span class="big">${num(season)}</span><span class="of">teams</span>`, take: (() => { const lk = live.filter(r => r.linked && r.target), tg = lk.reduce((t, r) => t + r.target, 0), got = lk.reduce((t, r) => t + r.v, 0);
           const each = live.map(r => homeName(r.p) + ': ' + (r.linked ? `${num(r.v)} ${r.p.kind === 'robotics' ? 'paid teams' : 'teams'}` : r.p.autoSheet ? 'no teams yet' : 'sheet not connected')).join(' · ');
           return tg ? `${num(got)} teams of a combined target of ${num(tg)} teams (${pct(got, tg)}%). ${each}` : each; })(),
           info: 'Counts teams in projects that are open now. Closed projects are not included. Robotics projects (like SeaPerch) count paid teams only; the others count every registered team.' })}
@@ -114,13 +114,14 @@ export function renderHome(root) {
 
   // Instant 0ms render from cache when returning from a project, while syncing live numbers right away.
   const cachedSum = peekSummary(), cachedMe = peekMe();
-  if (cachedSum) paint(cachedMe || {}, cachedSum);
+  if (cachedSum) { paint(cachedMe || {}, cachedSum); markStale(savedAge('summary') > 20); }
 
   emitSync('syncing');
   let syncErr = '';
   Promise.all([getMe().catch(() => ({})), getSummary(false).catch(e => { syncErr = e.message; return null; })]).then(([m, sum]) => {
     setTimeout(() => dispatchEvent(new Event('marsad:loaded')));
     if (!alive) return;
+    markStale(false);
     if (sum) {
       paint(m, sum);
       emitSync('ok');
@@ -137,5 +138,5 @@ export function renderHome(root) {
     if (document.hidden) return;
     getSummary(false).then(sum => { if (alive && sum) paint(peekMe() || {}, sum); }).catch(() => {});
   }, 60000);
-  return () => { alive = false; clearInterval(tick); };
+  return () => { alive = false; clearInterval(tick); markStale(false); };
 }

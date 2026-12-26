@@ -57,6 +57,18 @@ export function peekSummary() {
   if (disk?.v) { memo.set(k, disk); return disk.v; }
   return null;
 }
+/** How old the saved copy is, in minutes (Infinity when there is none). */
+export function savedAge(kind, id) {
+  const k = mkey(kind === 'p' ? 'p:' + id : 'summary'), hit = memo.get(k) || swrRead(k);
+  return hit?.t ? (Date.now() - hit.t) / 60000 : Infinity;
+}
+/** A saved copy older than 20 minutes is shown faded with a clear "Updating the numbers…" line until the new one arrives. */
+export function markStale(on) {
+  document.body.classList.toggle('swr-old', !!on);
+  let n = document.getElementById('swr-note');
+  if (on && !n) { n = document.createElement('div'); n.id = 'swr-note'; n.setAttribute('role', 'status'); n.textContent = 'Updating the numbers… these are from your last visit.'; document.body.appendChild(n); }
+  if (!on && n) n.remove();
+}
 export const peekMe = () => me || swrRead(mkey('me'))?.v || null;
 export function peekAnalysis(id) {
   const k = mkey('ai6:' + id), m = memo.get(k)?.v;

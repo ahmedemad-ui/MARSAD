@@ -1,6 +1,6 @@
 // Every number MARSAD shows on screen, worked out with the same functions the screens use,
 // so the voice can answer about any of them and always say the same number.
-import { metrics, NOTES, beforeAfter, daysSinceOpen, todayIso, approvedOf, speedOf, afterData, govRows, decisionsOf, pct } from './insight.js';
+import { metrics, NOTES, beforeAfter, daysSinceOpen, todayIso, approvedOf, speedOf, afterData, govRows, decisionsOf, pct, sameDay } from './insight.js';
 import { statusOf, targetOf } from './status.js';
 
 const note = x => (x ? [x.miss, x.means].filter(s => s && s !== '—').join(' ') : undefined);
@@ -125,7 +125,7 @@ export function homeFacts(projects, sum) {
     open_now: live.length,
     live: live.map(r => ({ project: r.p.name, teams: r.linked ? r.v : 'sheet not connected', target: r.target || null, percent_of_target: r.target && r.linked ? pct(r.v, r.target) : null, new_this_week: r.s.weekNew || 0, closes: r.st.closes || null })),
     season_total_teams: live.reduce((n, r) => n + r.v, 0),
-    behind_half_target: live.filter(r => r.linked && r.pct !== null && r.pct < 0.5).sort((a, b) => a.pct - b.pct).map(r => ({ project: r.p.name, percent: Math.round(r.pct * 100) })),
+    first_days_vs_last_year: live.map(r => { const sd = r.linked ? sameDay(r.p, r.s) : null; return sd ? { project: r.p.name, days: sd.day, this_year: r.v, last_year_same_days: sd.at.all } : null; }).filter(Boolean),
     this_week_focus: decisionsOf(live).map(d => `${d.short}: ${d.text}`),
     website_messages: live.filter(r => r.s.questions).map(r => ({ project: r.p.name, this_week: r.s.questions.week, total: r.s.questions.total, waiting: r.s.questions.waiting || 0 })),
     coming_soon: rows.filter(r => r.st.key === 'soon' || r.st.key === 'unknown').map(r => ({ project: r.p.name, opens: r.st.opens || null, target: r.target || null })),
