@@ -39,7 +39,8 @@ export const highDayOf = p => HIGH_DAY[p.id] || (/seaperch.*west\s*asia/i.test(p
 // The busiest 10% of last season's registration days: a high day = at least the smallest of them.
 export function lastYearHigh(p, data) {
   const cum = data?.lastYearLive?.cum?.all;
-  if (!Array.isArray(cum) || cum.length < 7) return null;
+  // Last season's sheet counts every registration, so robotics (paid teams) keeps its own number.
+  if (p.kind === 'robotics' || !Array.isArray(cum) || cum.length < 7) return null;
   const daily = cum.map((v, i) => Math.max(0, (+v || 0) - (i ? +cum[i - 1] || 0 : 0)));
   if (!daily.some(Boolean)) return null;
   const sorted = [...daily].sort((a, b) => b - a), top = Math.max(1, Math.ceil(sorted.length * 0.1));
@@ -58,7 +59,7 @@ export function highDays(p, data, days, m = {}, setNum = null) {
   const avg = days.length ? total / days.length : 0;
   const need = fromSettings ? Math.round(+setNum) : Math.max(floor, Math.ceil(2 * avg));
   const unitW = robo ? 'paid teams' : 'teams';
-  const basisText = basis === 'lastYear' ? `last season's ${ly.top} busiest days (out of ${ly.days}) each had ${need} or more ${unitW}` : '';
+  const basisText = basis === 'lastYear' ? `last season's ${ly.top} busiest days (out of ${ly.days}) each had ${need} or more registered teams` : '';
   let teams = (data.lists?.teams || []).filter(t => t.paid !== false && t.date);
   if (p.id === 'iot-ae') teams = teams.map(t => ({ ...t, org: placeOrgName(t)?.name || '' }));
   const inWindow = new Set(days.map(d => d[0]));

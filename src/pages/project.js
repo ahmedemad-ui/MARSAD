@@ -48,10 +48,11 @@ function tbar(v, target, who) {
 const monName = (k, long) => new Date(k + '-01T00:00').toLocaleDateString('en-GB', long ? { month: 'long', year: 'numeric' } : { month: 'short' });
 const monthChips = (months, cur) => `<div class="mons" role="group" aria-label="Choose a month">${months.map(x => `<button type="button" data-mon="${x.key}" class="${x.key === cur ? 'on' : ''}"${x.n ? '' : ' disabled'} aria-pressed="${x.key === cur}">${monName(x.key)} <b>${num(x.n)}</b></button>`).join('')}</div>`;
 
-function daily(p, srcData, unit = 'teams', month = '') {
+function daily(p, srcData, unit = 'teams', month = '', lyData = null) {
   const all = daysSinceOpen(p, srcData), long = bucketDays(p, all).unit !== 'day', months = long ? monthsOf(all) : [], cur = long ? (months.some(x => x.key === month && x.n) ? month : firstMonth(p, months)) : '';
   const days = long ? months.find(x => x.key === cur).days : all, lastDay = all[all.length - 1][0];
-  const hd = highDays(p, srcData, all, {}, getSettings(p.id).highDay), hiN = hd.fromSettings ? hd.need : null; // high days: a dashed line at the project's number
+  // The approved view has no last-season record of its own: its high-day number comes from last season's registrations.
+  const hd = highDays(p, srcData.lastYearLive || !lyData ? srcData : { ...srcData, lastYearLive: lyData.lastYearLive }, all, {}, getSettings(p.id).highDay), hiN = hd.fromSettings ? hd.need : null; // high days: a dashed line at the project's number
   const m = Math.max(1, hiN || 0, ...days.map(d => d[1])); // room for the line even when no day reached it
   const peak = all.slice(0, -1).reduce((b, d) => (d[1] > b[1] ? d : b), ['', 0]);
   const every = days.length <= 10 ? 1 : Math.ceil(days.length / 8);
@@ -576,7 +577,7 @@ export function renderProject(root, id) {
     const hasDays = Object.keys(srcData.byDay || {}).length;
     if (!p.flex || hasDays || !endedSeason(p)) cards.push(qcard({ q: filtered ? `When did the approved ${W} register?` : endedSeason(p) ? `When did the ${p.flex.who} register?` : 'Are we speeding up?',
       desc: filtered ? `Approved ${W}, by the day they registered. Tap a bar to see the ${W}.` : robo ? 'Paid teams, by the day they registered. Tap a bar to see the teams.' : `${p.flex ? cap(p.flex.who) : 'Teams'} that registered each day since opening. Tap a bar to see the ${p.flex ? p.flex.who : 'teams'}.`,
-      body: daily(p, srcData, filtered ? `approved ${p.flex ? p.flex.who : 'teams'}` : p.flex ? p.flex.who : U, mon),
+      body: daily(p, srcData, filtered ? `approved ${p.flex ? p.flex.who : 'teams'}` : p.flex ? p.flex.who : U, mon, data),
       info: endedSeason(p) ? 'Days start from the first registration and end at the last one in the sheet.' : 'Compares the last full days with the same number of days just before them (up to 7 + 7). Today is left out of the comparison because it is still being counted. Days start from the opening date in Settings, or the first registration in the sheet.',
       note: endedSeason(p) ? null : NOTES.speed(m) }));
 
