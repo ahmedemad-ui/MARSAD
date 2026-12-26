@@ -89,7 +89,7 @@ const BASE_IG = `
 .ig .tgr .row{grid-template-columns:120px 1fr auto;margin:5px 0}
 .ig .tgr .trk{height:11px;overflow:hidden}
 .ig .tgr .tg2{height:8px}
-.ig .tgr .tg2 i{background:#7c84a8}
+.ig .tgr .tg2 i{background:${C.v2}}
 .ig .fil-vis{display:flex;align-items:center;gap:18px}
 .ig .fil-bars{flex:1;min-width:0}
 .ig .ft{font-size:10.5px;padding-top:10px;margin-top:8px;display:flex;justify-content:space-between}
@@ -313,12 +313,12 @@ export function infographic(p, data, who = '', month = '') {
     ? `<div class="kpi-top"><span class="kpi-lbl">Days 1–${num(sd.day)}: this year vs last year</span><b style="font-size:16px;color:${dly >= 0 ? C.stem : C.warn}">${dly >= 0 ? '+' : '−'}${num(Math.abs(dly))}</b></div>
        <div class="cmp-bars">
          <div class="cmp-r"><span>This year</span><div class="cmp-t"><i style="width:${(m.v / cmpMax * 100).toFixed(1)}%;background:${C.v}"></i></div><b>${num(m.v)}</b></div>
-         <div class="cmp-r"><span>Last year</span><div class="cmp-t"><i style="width:${(sd.at.all / cmpMax * 100).toFixed(1)}%;background:#7c84a8"></i></div><b>${num(sd.at.all)}</b></div>
+         <div class="cmp-r"><span>Last year</span><div class="cmp-t"><i style="width:${(sd.at.all / cmpMax * 100).toFixed(1)}%;background:${C.v2}"></i></div><b>${num(sd.at.all)}</b></div>
        </div>`
     : `<div class="kpi-top"><span class="kpi-lbl">${m.fullDays ? 'Last 7 full days' : 'Last 7 days'}</span><b class="kv">${num(m.weekNew)}</b></div>
        <div class="cmp-bars">
          <div class="cmp-r"><span>Last 7 days</span><div class="cmp-t"><i style="width:${((m.weekNew || 0) / cmpMax * 100).toFixed(1)}%;background:${C.v}"></i></div><b>${num(m.weekNew || 0)}</b></div>
-         ${m.daysOpen == null || m.daysOpen >= 14 ? `<div class="cmp-r"><span>7 days before</span><div class="cmp-t"><i style="width:${((m.prev || 0) / cmpMax * 100).toFixed(1)}%;background:${m.range ? '#7c84a8' : C.v2}"></i></div><b>${num(m.prev || 0)}</b></div>` : `<small class="ks">Opened ${num(m.daysOpen)} day${m.daysOpen === 1 ? '' : 's'} ago</small>`}
+         ${m.daysOpen == null || m.daysOpen >= 14 ? `<div class="cmp-r"><span>7 days before</span><div class="cmp-t"><i style="width:${((m.prev || 0) / cmpMax * 100).toFixed(1)}%;background:${C.v2}"></i></div><b>${num(m.prev || 0)}</b></div>` : `<small class="ks">Opened ${num(m.daysOpen)} day${m.daysOpen === 1 ? '' : 's'} ago</small>`}
        </div>`;
 
   const kpi4Body = m.girlsPct != null
@@ -334,7 +334,7 @@ export function infographic(p, data, who = '', month = '') {
     ${sd ? '' : `<div class="kpi">${kpi4Body}</div>`}
   </div>`);
 
-  const rounds = [], roundsAt = out.length; // the round charts come first, the bars after them (Ahmed, Dec 23)
+  const rounds = [], roundsAt = out.length, tgt = [], cols = [], topd = [], lyr = [], orgs = []; // the round charts come first, the bars after them (Ahmed, Dec 23)
   const split = [{ v: gpN, c: C.gp }, { v: stN, c: C.stem }, { v: restN, c: C.all }];
   const range = (a, b) => a === b ? num(a) : `${num(a)}–${num(b)}`;
   const vs = (v, a, b) => `${num(v)} / ${range(a, b)} (${pct(v, a)}%)`;
@@ -344,13 +344,13 @@ export function infographic(p, data, who = '', month = '') {
   const anyLy = m.last != null || m.lastByLevel?.GP != null || m.lastByLevel?.STEM != null;
   const S = m.range ? scaleOf(m.range.high, m.v, m.last) : 1;
   const targetBars = m.range
-    ? hbar('All teams', m.v, S, { parts: split, lo: m.range.low, hi: m.range.high, ly: m.last, right: vs(m.v, m.range.low, m.range.high) })
-      + hbar(LEVEL_NAMES.GP, gpN, S, { color: C.gp, lo: m.range.parts.GP[0], hi: m.range.parts.GP[1], ly: m.lastByLevel?.GP, right: vs(gpN, m.range.parts.GP[0], m.range.parts.GP[1]) })
-      + hbar(LEVEL_NAMES.STEM, stN, S, { color: C.stem, lo: m.range.parts.STEM[0], hi: m.range.parts.STEM[1], ly: m.lastByLevel?.STEM, right: vs(stN, m.range.parts.STEM[0], m.range.parts.STEM[1]) })
-      + segLegend + marks(anyLy)
-    : (m.target ? hbar('Teams so far', m.v, scaleOf(m.target, m.v, m.last), { parts: (gpN || stN) ? split : null, hi: m.target, ly: m.last, right: `${num(m.v)} / ${num(m.target)} (${pct(m.v, m.target)}%)` })
+    ? hbar('All teams', m.v, S, { lo: m.range.low, hi: m.range.high, ly: m.last, right: vs(m.v, m.range.low, m.range.high) })
+      + hbar(LEVEL_NAMES.GP, gpN, S, { color: C.v, lo: m.range.parts.GP[0], hi: m.range.parts.GP[1], ly: m.lastByLevel?.GP, right: vs(gpN, m.range.parts.GP[0], m.range.parts.GP[1]) })
+      + hbar(LEVEL_NAMES.STEM, stN, S, { color: C.v, lo: m.range.parts.STEM[0], hi: m.range.parts.STEM[1], ly: m.lastByLevel?.STEM, right: vs(stN, m.range.parts.STEM[0], m.range.parts.STEM[1]) })
+      + marks(anyLy)
+    : (m.target ? hbar('Teams so far', m.v, scaleOf(m.target, m.v, m.last), { hi: m.target, ly: m.last, right: `${num(m.v)} / ${num(m.target)} (${pct(m.v, m.target)}%)` })
       + (m.promised ? hbar('With promised', m.v + m.promised, scaleOf(m.target, m.v + m.promised, m.last), { parts: [{ v: m.v, c: C.v }, { v: m.promised, c: C.v2 }], hi: m.target, right: `${num(m.v + m.promised)} / ${num(m.target)} (${pct(m.v + m.promised, m.target)}%)` }) : '')
-      + segLegend + `<p class="lg"><span><em class="hi"></em>Target</span>${m.last != null ? '<span><em class="ly"></em>Last year\'s final count</span>' : ''}${m.promised ? `<span><i style="background:${C.v2}"></i>Promised, not registered yet</span>` : ''}</p>` : '<p class="lg">No target configured.</p>');
+      + `<p class="lg"><span><em class="hi"></em>Target</span>${m.last != null ? '<span><em class="ly"></em>Last year\'s final count</span>' : ''}${m.promised ? `<span><i style="background:${C.v2}"></i>Promised, not registered yet</span>` : ''}</p>` : '<p class="lg">No target configured.</p>');
 
   const tgtLow = m.range ? m.range.low : m.target;
   if (sd && m.range) {
@@ -365,22 +365,22 @@ export function infographic(p, data, who = '', month = '') {
     const take = m.v >= m.range.low
       ? `Reached the minimum target (${num(m.v)} teams) in the first ${dd} days — ${dly >= 0 ? `+${num(dly)}` : num(dly)} vs last year's first ${dd} days.`
       : `${num(m.v)} teams in the first ${dd} days (${pct(m.v, m.range.low)}% of minimum target); last year had ${num(sd.at.all)} ${sd.at.all === 1 ? 'team' : 'teams'} in its first ${dd} days.`;
-    out.push(chart('How close are we to the target?',
-      `A full bar = each row's minimum target. Coloured bar = this year's first ${dd} days; grey bar = last year's first ${dd} days on the same scale.`,
-      row('All teams', m.v, m.range.low, m.range.high, sd.at.all, C.all) + row(LEVEL_NAMES.GP, gpN, P.GP[0], P.GP[1], sd.at.GP, C.gp) + row(LEVEL_NAMES.STEM, stN, P.STEM[0], P.STEM[1], sd.at.STEM, C.stem),
+    tgt.push(chart('How close are we to the target?',
+      `A full bar = each row's minimum target. Dark bar = this year's first ${dd} days; light bar = last year's first ${dd} days on the same scale.`,
+      row('All teams', m.v, m.range.low, m.range.high, sd.at.all, C.v) + row(LEVEL_NAMES.GP, gpN, P.GP[0], P.GP[1], sd.at.GP, C.v) + row(LEVEL_NAMES.STEM, stN, P.STEM[0], P.STEM[1], sd.at.STEM, C.v),
       take, NOTES.target(m)));
   } else if (m.target) {
     const row = (label, v, t, color) => `<div class="tgr"><div class="tgh"><b>${esc(label)}</b><span>Target ${num(t)} · ${v < t ? `${num(t - v)} to go` : v > t ? `${num(v - t)} above` : 'reached'}</span></div>
         <div class="row"><span class="k">This year</span><div class="trk"><i style="width:${Math.max(v ? 1.5 : 0, Math.min(100, v / t * 100))}%;background:${color}"></i></div><span class="n">${num(v)} <small>${pct(v, t)}%</small></span></div></div>`;
     const up = TK.filter(x => x.target && x.n >= x.target), near = TK.filter(x => x.target && x.n < x.target).sort((a, b) => b.n / b.target - a.n / a.target)[0];
-    out.push(chart('How close are we to the target?', `A full bar = the target. % = ${m.unit} so far ÷ the target.${m.weeksLeft != null ? ` ${num(m.weeksLeft)} weeks left.` : ''}`,
-      row(`All ${m.unit}`, m.v, m.target, C.all) + TK.filter(x => x.target).map(x => row(x.label, x.n, x.target, x.color)).join(''),
+    tgt.push(chart('How close are we to the target?', `A full bar = the target. % = ${m.unit} so far ÷ the target.${m.weeksLeft != null ? ` ${num(m.weeksLeft)} weeks left.` : ''}`,
+      row(`All ${m.unit}`, m.v, m.target, C.v) + TK.filter(x => x.target).map(x => row(x.label, x.n, x.target, C.v)).join(''),
       m.v >= m.target ? `The target is reached with ${num(m.v)} ${m.unit}.` : !m.v ? `${num(m.target)} ${m.unit} is the target of this year.` : `${num(m.v)} ${m.unit} so far, ${pct(m.v, m.target)}% of the target: ${num(m.target - m.v)} to go.${up.length ? ` ${up.map(x => x.label).join(' and ')} reached ${up.length > 1 ? 'their' : 'the'} target.` : near ? ` ${near.label} ${leads(near.label) === 'lead' ? 'are' : 'is'} the closest (${pct(near.n, near.target)}%).` : ''}`, NOTES.target(m)));
   } else if (!F) {
     const take = tgtLow
       ? (m.v >= tgtLow ? `Reached the target with ${num(m.v)} ${m.unit}.` : `${num(m.v)} ${m.unit} so far (${pct(m.v, tgtLow)}% of target) — ${num(tgtLow - m.v)} more needed.`)
       : 'Add a target in Settings to track progress.';
-    out.push(chart('How close are we to the target?',
+    tgt.push(chart('How close are we to the target?',
       `% = teams so far ÷ ${m.range ? 'the minimum target' : 'the target'}. All bars share one scale${m.weeksLeft != null ? ` · ${num(m.weeksLeft)} weeks left` : ''}.`,
       targetBars, take, NOTES.target(m)));
   }
@@ -403,7 +403,7 @@ export function infographic(p, data, who = '', month = '') {
       ? `${L7} added ${num(last7)} ${tw}, after ${num(prev7)} in the 7 days before.`
       : `Last 7 days added ${num(last7)} ${tw} since ${openTxt}.`;
   const HD = highDays(p, data, days, m, getSettings(p.id).highDay);
-  if (!F || days.some(d => d[1])) out.push(chart(dailyQ,
+  if (!F || days.some(d => d[1])) cols.push(chart(dailyQ,
     ended ? `${cap(F.who)} registered each ${per} from ${openTxt} to ${dTxt(days[days.length - 1][0])}, and the running total.` : `Each ${per}'s new ${tw} and running total since ${openTxt}. ${firstWeek ? `Days 1–${num(days.length)}: ${num(last7)} ${tw}.` : `${m.fullDays ? L7 : 'Last 7 days (today included)'}: ${num(last7)}${prev7 != null ? ` vs ${num(prev7)} prior 7 days` : ''}.`}`,
     (long ? `<div class="ig-mons">${months.map(x => `<button type="button" data-mon="${x.key}" class="${x.key === cur ? 'on' : ''}"${x.n ? '' : ' disabled'}>${new Date(x.key + '-01T00:00').toLocaleDateString('en-GB', { month: 'short' })} <b>${num(x.n)}</b></button>`).join('')}</div>` : '')
       + trendSvg(shownDays, tw, (hd => hd.fromSettings ? hd : null)(HD), ended || (long && cur !== months[months.length - 1].key), 'day', long ? days : null),
@@ -411,14 +411,14 @@ export function infographic(p, data, who = '', month = '') {
 
   if (!m.range && m.v) {
     const topD = [...days].filter(d => d[1] > (m.v > 20 ? 1 : 0)).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? 1 : -1)).slice(0, 6), mx = topD[0]?.[1] || 1, full = k => new Date(k + 'T00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-    if (topD.length > 2 && mx > 1) out.push(chart(`Which days brought the most ${tw}?`, `The ${topD.length} days with the most ${tw}. Tap a day to see its ${tw}.`,
+    if (topD.length > 2 && mx > 1) topd.push(chart(`Which days brought the most ${tw}?`, `The ${topD.length} days with the most ${tw}. Tap a day to see its ${tw}.`,
       topD.map(([k, v]) => { return `<div class="row ig-day" data-drill="day" data-v="${k}" role="button" tabindex="0"><span class="k">${esc(full(k))}</span><div class="trk"><i style="width:${v / mx * 100}%;background:${C.v}"></i></div><span class="n">${num(v)}</span></div>`; }).join(''),
       `${full(topD[0][0])} was the best day: ${num(mx)} ${tw}, ${pct(mx, m.v)}% of all.`));
   }
 
   // Last year's final numbers, for a project that has them by track.
-  if (F && p.lastYear?.byTrack && m.v) { const L = p.lastYear, R = [[`All ${m.unit}`, m.v, L.total, C.v2], ...TK.filter(x => L.byTrack[x.key] != null).map(x => [x.label, x.n, L.byTrack[x.key], x.color])], S1 = w => Math.max(...w);
-    out.push(chart('This year so far vs last year', 'Registered teams this year until today, next to the final number of last year. The lighter bar is last year.',
+  if (F && p.lastYear?.byTrack && m.v) { const L = p.lastYear, R = [[`All ${m.unit}`, m.v, L.total, C.v], ...TK.filter(x => L.byTrack[x.key] != null).map(x => [x.label, x.n, L.byTrack[x.key], C.v])], S1 = w => Math.max(...w);
+    lyr.push(chart('This year so far vs last year', 'Registered teams this year until today, next to the final number of last year. The lighter bar is last year.',
       R.map(([l, a, b, c]) => { const top = S1([a, b, 1]), row = (k, v, o) => `<div class="row"><span class="k">${k}</span><div class="trk"><i style="width:${v / top * 100}%;background:${c};opacity:${o}"></i></div><span class="n">${num(v)}</span></div>`;
         return `<div class="tgr"><div class="tgh"><b>${esc(l)}</b><span>${a >= b ? '+' : '−'}${num(Math.abs(a - b))}</span></div>${row('This year', a, 1)}${row('Last year', b, .45)}</div>`; }).join(''),
       m.v >= L.total ? `${num(m.v)} ${m.unit} so far, ${num(m.v - L.total)} more than all of last year.` : `${num(m.v)} ${m.unit} so far, ${pct(m.v, L.total)}% of last year’s final number.`)); }
@@ -430,7 +430,7 @@ export function infographic(p, data, who = '', month = '') {
       ? `${tr[0][0]} and ${tr[1][0]} lead equally with ${num(tr[0][1])} ${m.unit} each.`
       : `${tr[0][0]} ${leads(tr[0][0])} with ${num(tr[0][1])} ${m.unit} (${pct(tr[0][1], m.v)}%).`;
     if (F?.group === 'stage') { const st_ = Object.entries(withAllTracks(p, data.byTrack)), mv = tracksOf(p)[0], late = TL.filter(mv.of).length;
-      halves.push(chart('What stage are the startups at?', 'Startups in each stage, the most first. Violet = MVP or later, green = idea or prototype.', columns(st_.sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ l: k, v, c: mv.of({ track: k }) ? TRACK_COLORS.gp : TRACK_COLORS.stm }))) + legend([['MVP or later', TRACK_COLORS.gp], ['Idea or prototype', TRACK_COLORS.stm]]), late ? `${num(late)} of ${num(m.v)} ${m.unit} (${pct(late, m.v)}%) are at MVP stage or later.` : take));
+      halves.push(chart('What stage are the startups at?', 'Startups in each stage, the most first.', columns(st_.sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ l: k, v, c: C.v }))), late ? `${num(late)} of ${num(m.v)} ${m.unit} (${pct(late, m.v)}%) are at MVP stage or later.` : take));
     } else halves.push(chart(F ? 'Which track has the most teams?' : 'Which category has the most teams?', `Share of ${m.unit} in each track.`, donutChart(TK.length ? TK.map(x => ({ l: x.label, v: x.n, c: x.color })) : classParts(tr)), take));
   }
   if (m.girlsPct != null) {
@@ -445,14 +445,13 @@ export function infographic(p, data, who = '', month = '') {
       donutChart([{ l: 'Paid teams', v: m.v, c: C.stem }, { l: 'Waiting to pay', v: data.pending, c: C.v2 }]),
       data.pending ? (m.v ? `${num(m.v)} of ${num(m.v + data.pending)} registered teams have paid (${paidPct}%).` : `None of the ${num(data.pending)} registered teams has paid yet.`) : `100% of ${num(m.v)} registered teams have paid.`));
   }
-  if (!m.range) { rounds.push(...halves.filter(x => !x.includes('ig-cols'))); out.push(...halves.filter(x => x.includes('ig-cols'))); }
-  else if (halves.length === 2) out.push(`<div class="grid2">${halves[0]}${halves[1]}</div>`); else out.push(...halves);
+  rounds.push(...halves.filter(x => !x.includes('ig-cols'))); cols.push(...halves.filter(x => x.includes('ig-cols')));
 
   if (p.levels && p.governorates === 'management') {
     const teamsList = data.lists?.teams || [];
-    const gpCard = orgInfographicCard(orgRanking(teamsList, 'GP'), 'GP', 'universities', C.gp);
-    const stemCard = orgInfographicCard(orgRanking(teamsList, 'STEM'), 'STEM', 'schools', C.stem);
-    out.push(`<div class="grid2">${gpCard}${stemCard}</div>`);
+    const gpCard = orgInfographicCard(orgRanking(teamsList, 'GP'), 'GP', 'universities', C.v);
+    const stemCard = orgInfographicCard(orgRanking(teamsList, 'STEM'), 'STEM', 'schools', C.v);
+    orgs.push(`<div class="grid2">${gpCard}${stemCard}</div>`);
   }
 
   const row4 = [];
@@ -467,7 +466,7 @@ export function infographic(p, data, who = '', month = '') {
     rounds.push(...duo);
     if (data.noTeam != null && data.people > data.noTeam) { const inTeam = data.people - data.noTeam, z = Object.entries(teamSizes(TL)), b3 = TL.filter(t => t.people >= 3).length;
       rounds.push(chart('How many people are in a team, and how many on their own?', 'On their own = no team name in the sheet.', donutChart([{ l: 'In a team', v: inTeam, c: C.v }, { l: 'On their own', v: data.noTeam, c: TRACK_COLORS.blu }]), `${num(inTeam)} of ${num(data.people)} people are in a team. A team has ${(inTeam / m.v).toFixed(1)} people on average.`), chart('How many people are in each team?', 'How many teams have 1 person, 2 people, 3 people and so on.', columns(z.sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ l: k, v, c: C.v }))), `${num(b3)} of ${num(m.v)} teams (${pct(b3, m.v)}%) have 3 people or more.`)); }
-    if (p.id === 'iot-ae') { const c = tracksOf(p).filter(x => x.one !== 'startup').map(x => orgInfographicCard(placeOrgRanking(TL, x.key), x.key, x.one === 'university' ? 'universities' : 'schools', x.color, true)); row4.unshift(`<div class="grid2">${c.join('')}</div>`); }
+    if (p.id === 'iot-ae') { const c = tracksOf(p).filter(x => x.one !== 'startup').map(x => orgInfographicCard(placeOrgRanking(TL, x.key), x.key, x.one === 'university' ? 'universities' : 'schools', C.v, true)); orgs.push(`<div class="grid2">${c.join('')}</div>`); }
   } else if (m.govs.length) {
     const g = m.govs.slice(0, 8), max = g[0][1];
     const lv = {};
@@ -494,14 +493,14 @@ export function infographic(p, data, who = '', month = '') {
   if (m.approved != null) {
     const ba = beforeAfter(data), max = Math.max(1, ba.before.teams), passP = pct(m.approved, ba.before.teams);
     const filVisual = `<div class="fil-vis">${ringSvg(passP, C.stem, 78)}<div class="fil-bars">
-      ${hbar('Registered', ba.before.teams, max, { color: m.range ? C.all2 : C.v, right: num(ba.before.teams) })}
+      ${hbar('Registered', ba.before.teams, max, { color: C.v, right: num(ba.before.teams) })}
       ${hbar('Approved', m.approved, max, { color: C.stem, right: `${num(m.approved)} (${passP}%)` })}
     </div></div>`;
     const leftN = Math.max(0, ba.before.teams - m.approved);
     const take = leftN ? `${num(m.approved)} of ${num(ba.before.teams)} registered ${m.unit} (${passP}%) passed filtration; ${num(leftN)} ${ended ? 'did not pass' : (leftN === 1 ? 'did not pass or is still under review' : 'did not pass or are still under review')}.` : `All ${num(m.approved)} registered ${m.unit} passed filtration.`;
-    (m.range ? row4 : rounds).push(chart(`How many ${m.unit} passed filtration?`, `Registered ${m.unit} compared with ${m.unit} approved after filtration.`, filVisual, take, ended ? null : NOTES.filtration(m)));
+    rounds.push(chart(`How many ${m.unit} passed filtration?`, `Registered ${m.unit} compared with ${m.unit} approved after filtration.`, filVisual, take, ended ? null : NOTES.filtration(m)));
   }
-  out.push(...row4);
+  out.push(...cols, ...topd, ...tgt, ...lyr, ...row4, ...orgs);
   if (rounds.length) { const g = []; while (rounds.length > 1) g.push(`<div class="grid2">${rounds.shift()}${rounds.shift()}</div>`); if (rounds.length) g.push(rounds.shift()); out.splice(roundsAt, 0, ...g); }
 
   out.push(`<div class="ft"><span>Prepared by ${esc(who || 'MARSAD')}</span><span>MARSAD · GIE Management Analytics · ${esc(when)}</span></div>`);
