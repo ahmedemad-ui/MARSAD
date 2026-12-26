@@ -370,11 +370,11 @@ export function highlightsOf(live) {
     if (sd && !robo && sd.day >= 1) {
       const ly = sd.at.all, d = sd.day, days = d === 1 ? 'first day' : `first ${fmt(d)} days`;
       const diff = tot - ly, up = ly ? Math.round(diff / ly * 100) : null;
-      const lead = diff > 0 ? (up != null && up >= 10 ? ` (+${fmt(up)}%)` : '') : '';
+      const lead = diff > 0 && ly >= 10 && up >= 10 ? ` (+${fmt(up)}%)` : ''; // a % over a very small base reads as noise
       const text = diff >= 0
         ? `${pl(tot, U[0], U[1])} in the ${days} of registration, vs ${pl(ly, U[0], U[1])} in last year's ${days}${lead}; ${work}.`
         : `${pl(tot, U[0], U[1])} in the ${days} of registration; last year's ${days} brought ${pl(ly, U[0], U[1])}, and ${work}.`;
-      out.push({ id, short, text, score: 200 + (ly ? Math.min(diff / ly, 20) : diff > 0 ? 5 : 0) * 10 });
+      out.push({ id, short, text, score: 200 + Math.max(-100, Math.min(diff, 5000)) / 50 }); // more extra teams = a stronger result
     } else {
       out.push({ id, short, text: `${pl(tot, U[0], U[1])} ${robo ? 'so far' : 'registered so far'}; ${work}.`, score: 100 + Math.min(tot, 999) / 10 });
     }
