@@ -534,3 +534,6 @@ Live: web + Windows from f5d7b9a (Actions 15:10 UTC+0), Mac by hand the same day
 - Cause: Refresh reread the open projects one after another (plus filtration in the same call): 39 s on V52, near the web's 40 s wait, so phones stayed on "Reading sheets and filtering…".
 - apps-script/FastRefresh.gs (loads last): filtration of changed projects runs right after in a one-off background trigger (refreshFilterBg); open projects are reread at the same time with UrlFetchApp.fetchAll to the web app's own URL (doPost action "fastOne", guarded by script property FAST_KEY). Falls back to one-by-one by itself.
 - Measured on the live web at phone width, 3 presses in a row: 27 s, 16 s, 17 s (server). Rollback: Version 53 (background filtration only) or 52 (original).
+
+## Dec 29 — 0.2.37
+- Windows + Mac 0.2.37 built from main (all web fixes incl. approved-card high day). Drive files replaced in place: Windows 15viLvILlgPukwxnMxYN_sHA8DY6xm4k- (122678367 bytes), Mac 1bl_3T1-vRQ3rCTwWAAgBhZUHG6v_FWXM (226876653 bytes). Links in the Dec 21/23 emails to Katatny unchanged.
